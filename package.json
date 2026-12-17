@@ -35,7 +35,6 @@
     "@playwright/test": "^1.66.0",
     "@typeonce/oxlint-plugin-ritmo": "^0.29.0",
     "@typeonce/ritmo-devtools": "^0.29.0",
-    "@typeonce/ritmo-tools": "^0.29.0",
     "@types/howler": "^2.2.13",
     "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",

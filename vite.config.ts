@@ -3,5 +3,18 @@ import {createSimulation} from './src/sim/index.ts'
 import {coop} from './src/net/vite.ts'
 
 export default defineConfig({
+  // Cache Three separately from the hangar and the changing procedural models.
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {name:'three-core',test:/[\\/]three[\\/]build[\\/]three\.core\.js$/},
+            {name:'three-webgl',test:/[\\/]three[\\/]build[\\/]three\.module\.js$/},
+          ],
+        },
+      },
+    },
+  },
   plugins: [coop({createSimulation,warmupMs:3000})],
 })
