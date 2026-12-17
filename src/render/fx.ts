@@ -408,10 +408,8 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
     const t = spare.pop() ?? {
       x: 0, z: 0, vx: 0, vz: 0, tick: 0, kind: b.kind, radius: 0, seen: 0, dist: 0, age: 0, rx: 0, rz: 0, px: 0, pz: 0, seed: 0,
     }
-    // Until two ticks are observed, guess the velocity unit from its magnitude.
-    const m = Math.hypot(b.vx, b.vz)
-    const scale = m > 0 && m < 3 ? 60 : 1
-    t.x = b.x; t.z = b.z; t.vx = b.vx * scale; t.vz = b.vz * scale
+    // Linear velocity is expressed in world units per second.
+    t.x = b.x; t.z = b.z; t.vx = b.vx; t.vz = b.vz
     t.tick = tick; t.kind = b.kind; t.radius = b.radius
     t.dist = 0; t.age = 0
     t.rx = b.x; t.rz = b.z; t.px = b.x; t.pz = b.z
@@ -435,9 +433,9 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
         const hw = (0.2 + t.radius * 1.3) * pulse
         const len = Math.min(clamp(sp * 0.05, 0.35, 1.4), cap)
         glow.push(x, y, z, -dx * len, 0, -dz * len, HOSTILE[0], HOSTILE[1], HOSTILE[2], 1.1, hw * 0.6, S.spark, 1, seed)
-        glow.push(x, y, z, 0, 0, 0, HOSTILE[0], HOSTILE[1], HOSTILE[2], 0.32, hw * 2.3, S.soft, 0, seed)
-        glow.push(x, y, z, 0, 0, 0, HOSTILE[0], HOSTILE[1], HOSTILE[2], 1.7, hw, S.orb, 0, seed)
-        ground.push(x, 0.03, z, HOSTILE[0], HOSTILE[1], HOSTILE[2], 0.42, hw * 3.2, G.pool, 0, 0)
+        glow.push(x, y, z, 0, 0, 0, HOSTILE[0], HOSTILE[1], HOSTILE[2], 0.21, hw * 2.1, S.soft, 0, seed)
+        glow.push(x, y, z, 0, 0, 0, HOSTILE[0], HOSTILE[1], HOSTILE[2], 1.25, hw, S.orb, 0, seed)
+        ground.push(x, 0.03, z, HOSTILE[0], HOSTILE[1], HOSTILE[2], 0.17, hw * 2.8, G.pool, 0, 0)
         break
       }
       case 'rifle': {
@@ -606,11 +604,11 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
     const b = 1 - flash * 0.65
     const halo = flash > 0.05 ? HOSTILE : CYAN
     const dodge = p.dodging
-    overlay.push(p.x, BULLET_Y, p.z, 0, 0, 0, r, g, b, dodge ? 0.55 : 1.4, 0.07, S.orb, 0, 0)
+    overlay.push(p.x, BULLET_Y, p.z, 0, 0, 0, r, g, b, dodge ? 0.55 : 1.4, 0.13, S.orb, 0, 0)
     overlay.push(p.x, BULLET_Y, p.z, 0, 0, 0, halo[0], halo[1], halo[2], dodge ? 0.2 : 0.4, 0.17, S.soft, 0, 0)
-    const rr = p.radius + 0.06
+    const rr = p.radius + 0.16
     const rc = flash > 0.05 ? HOSTILE_HOT : CYAN_HOT
-    ground.push(p.x, 0.04, p.z, rc[0], rc[1], rc[2], dodge ? 1.2 : 0.75, rr, G.ring, 0.035 / rr, 0)
+    ground.push(p.x, 0.04, p.z, rc[0], rc[1], rc[2], dodge ? 1.2 : 0.75, rr, G.ring, 0.054 / rr, 0)
     const fx = Math.sin(p.yaw)
     const fz = Math.cos(p.yaw)
     const o = rr + 0.24

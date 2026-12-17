@@ -124,7 +124,8 @@ varying vec4 vParam;
 varying float vSeed;
 void main(){
   vSeed = fract(iPos.x * 1.37 + iPos.z * 2.11);
-  vec3 p = iPos + vec3(position.x * iParam.x, 0.0, position.y * iParam.x);
+  // The CCW quad must face +Y when laid onto XZ.
+  vec3 p = iPos + vec3(position.x * iParam.x, 0.0, -position.y * iParam.x);
   vUv = position.xy;
   vColor = iColor;
   vParam = iParam;

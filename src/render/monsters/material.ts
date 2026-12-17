@@ -18,7 +18,7 @@ export interface Palette {
 
 export const PALETTES: Record<MapId, Palette> = {
   rain: {
-    shell: '#22343d',
+    shell: '#324858',
     flesh: '#4a2333',
     wet: 1,
     glow: { crawler: '#2fe0ff', spitter: '#b6ff3c', brute: '#6f9dff', wisp: '#9af2ff', boss: '#3ad8ff' },
@@ -114,7 +114,7 @@ const FRAG_EMISSIVE = /* glsl */ `
   float flash = vFx.x;
   float charge = vFx.y;
   float seed = vFx.z;
-  float pulse = 0.62 + 0.38 * sin(uTime * (2.6 + charge * 16.0) + seed * 6.2831 + vLocal.z * 3.0 * uDetail);
+  float pulse = 0.78 + 0.22 * sin(uTime * (2.6 + charge * 16.0) + seed * 6.2831 + vLocal.z * 3.0 * uDetail);
   float g = vPart.x * pulse * (1.0 + charge * 2.8);
   float crack = vPart.z * (1.0 - smoothstep(0.0, 0.045, abs(mN1 - 0.5)));
   crack += vPart.z * 0.55 * (1.0 - smoothstep(0.0, 0.03, abs(mN2 - 0.5)));
