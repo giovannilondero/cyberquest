@@ -25,6 +25,8 @@ import type {Peer, Seat} from './room.ts'
 
 export interface CoopOptions {
   createSimulation: (run: Run) => Simulation
+  /** Time for WebGL clients to initialize their arenas before the first tick. */
+  warmupMs?:number
   maxRooms?: number
   maxConnections?: number
   maxConnectionsPerAddress?: number
@@ -204,7 +206,7 @@ export function createCoop(options: CoopOptions): Coop {
     if (!room || !seat) return fail(client, messages.invalid)
     if (message._tag === 'start') {
       // Ignored when not allowed: the lobby may have changed while the request was in flight.
-      if (room.start(seat, now())) {
+      if (room.start(seat, now() + (options.warmupMs ?? 0))) {
         opened.set(room, now())
         startLoop()
       }
