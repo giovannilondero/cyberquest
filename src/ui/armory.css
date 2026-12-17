@@ -1,0 +1,200 @@
+@layer components {
+  .armory {
+    display: grid;
+    gap: 10px;
+  }
+  .armory legend {
+    margin: 0 0 2px;
+  }
+  .armory-help {
+    margin-top: 0;
+    color: var(--muted);
+    font-size: 9px;
+    text-transform: none;
+    letter-spacing: 0.04em;
+  }
+  .armory-slots {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .armory-slot {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto auto auto;
+    gap: 2px 8px;
+    padding: 9px 10px;
+    text-align: left;
+    background: var(--ink);
+    border: 1px solid var(--line);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
+  }
+  .armory-slot kbd {
+    grid-row: 1;
+    align-self: start;
+    padding: 2px 6px;
+    font-size: 10px;
+  }
+  .armory-slot .weapon {
+    grid-row: 1;
+    grid-column: 2;
+    width: 100%;
+    max-width: 74px;
+    height: auto;
+    justify-self: end;
+    color: var(--muted);
+  }
+  .armory-slot strong {
+    grid-column: 1 / -1;
+    font: 700 17px/1.05 var(--display);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-top: 4px;
+  }
+  .armory-slot .meta {
+    grid-column: 1 / -1;
+    color: var(--muted);
+    font-size: 9px;
+  }
+  .armory-slot:hover {
+    border-color: var(--text);
+  }
+  .armory-slot[aria-checked='true'] {
+    border-color: var(--accent);
+    background: linear-gradient(160deg, #ff592626, var(--ink) 75%);
+  }
+  .armory-slot[aria-checked='true'] .weapon {
+    color: var(--accent);
+  }
+  .armory-slot[aria-checked='true'] .meta {
+    color: #ff936e;
+  }
+  .armory-slot[aria-checked='true'] kbd {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--ink);
+  }
+  .armory-rack {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .armory-gun {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    padding: 8px 3px 7px;
+    background: var(--tint);
+    border: 1px solid var(--line);
+    text-align: center;
+    min-width: 0;
+  }
+  .armory-gun .weapon {
+    width: 82%;
+    height: auto;
+    color: var(--muted);
+  }
+  .armory-gun strong {
+    font: 500 10px/1.2 var(--mono);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .armory-gun .meta {
+    font-size: 8px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+  .armory-badge {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    min-width: 15px;
+    font: 700 10px/15px var(--mono);
+    text-align: center;
+    color: var(--ink);
+    background: var(--text);
+  }
+  .armory-badge:empty {
+    display: none;
+  }
+  .armory-gun:hover {
+    border-color: var(--text);
+    transform: translateY(-2px);
+  }
+  .armory-gun[aria-pressed='true'] .weapon {
+    color: var(--text);
+  }
+  .armory-gun[aria-pressed='false'] {
+    opacity: 0.78;
+  }
+  .armory-gun.current {
+    border-color: var(--accent);
+    background: #ff59261a;
+  }
+  .armory-gun.current .weapon,
+  .armory-gun.current strong {
+    color: #ff936e;
+  }
+  .armory-gun.current .armory-badge {
+    background: var(--accent);
+  }
+  .armory-detail {
+    font-size: 14px;
+    color: var(--muted);
+    min-height: 1.4em;
+  }
+  .armory-detail strong {
+    color: var(--text);
+    font: 700 16px var(--display);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .gun-strip {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+  }
+  .gun-strip .weapon {
+    width: 30px;
+    height: 14px;
+    color: var(--muted);
+  }
+  .gun-strip .weapon.start {
+    color: var(--accent);
+  }
+  .option .gun-strip {
+    margin-left: auto;
+  }
+  /* inside the hangar the column is narrower: two rows of four */
+  .hangar-grid .armory-rack {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .hangar-grid .armory-slot .weapon {
+    max-width: 56px;
+  }
+  @media (max-width: 770px) {
+    .armory-rack {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .armory-slots {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-height: 790px) and (min-width: 771px) {
+    .hangar-grid .armory-gun {
+      padding-block: 5px;
+    }
+    .hangar-grid .armory-slot {
+      padding-block: 6px;
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import { neutral, type Run, type Command } from './game.ts'
+import { getMission, missions } from './campaign.ts'
 import { createSimulation } from './sim/index.ts'
 import { HZ } from './sim/catalog.ts'
 import { createWorld } from './render/world.ts'
@@ -18,11 +19,22 @@ interface SessionOptions {
   audio: ReturnType<typeof createAudio>
   online: Connection | undefined
   changed: () => void
+  next: () => void
   retry: () => void
   exit: () => void
 }
 
-export function startSession({ run, id, profile, audio, online, changed, retry, exit }: SessionOptions) {
+export function startSession({
+  run,
+  id,
+  profile,
+  audio,
+  online,
+  changed,
+  next,
+  retry,
+  exit,
+}: SessionOptions) {
   const canvas = get<HTMLCanvasElement>('world')
   const overlay = get('hud')
   const simulation = createSimulation(run)
@@ -77,7 +89,7 @@ export function startSession({ run, id, profile, audio, online, changed, retry, 
     paused = false
     if (view.phase === 'draft') {
       audio.ui('draft')
-      progress = draft(local(), view.wave, controls.choose, exit)
+      progress = draft(local(), view.wave, controls.choose, exit, view.expedition?.level)
     } else if (view.phase === 'fight') {
       progress = undefined
       resume()
@@ -85,6 +97,13 @@ export function startSession({ run, id, profile, audio, online, changed, retry, 
     } else {
       finished = true
       const player = local()
+      if (run.mission && view.phase === 'won') {
+        if (!profile.completed.includes(run.mission)) profile.completed.push(run.mission)
+        if (online && run.mission === profile.mission && run.mission < missions.length) {
+          profile.mission++
+          profile.map = getMission(profile.mission).map
+        }
+      }
       profile.runs++
       profile.wins += Number(view.phase === 'won')
       profile.kills += player.kills
@@ -92,7 +111,7 @@ export function startSession({ run, id, profile, audio, online, changed, retry, 
       changed()
       audio.track('off')
       audio.ui(view.phase)
-      outcome(view, player, run.map, retry, exit, !!online)
+      outcome(view, player, run.map, retry, exit, !!online, next)
     }
   }
   function advance(commands: Command[], removed: number[]) {
@@ -106,6 +125,7 @@ export function startSession({ run, id, profile, audio, online, changed, retry, 
     view = simulation.step(commands)
     if (view.events.length) {
       audio.play(view.events, id)
+      if (view.expedition && view.events.some((e) => e.kind === 'wave' && e.value === 4)) audio.track('boss')
       world.emit(view)
       if (view.events.some((e) => e.kind === 'chain')) notify('Breccia concatenata  ·  +50% raggio')
     }
@@ -129,7 +149,7 @@ export function startSession({ run, id, profile, audio, online, changed, retry, 
           while (elapsed >= 1 && !finished) {
             elapsed--
             advance([command], [])
-            command.hack = command.dash = false
+            command.gear = command.hack = command.dash = false
             command.choice = -1
             if (view.phase === 'draft') {
               elapsed = 0

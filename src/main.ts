@@ -12,6 +12,7 @@ import { help, settings, promptName, closePanel, openPanel } from './ui/panel.ts
 import { garage, mapSelect, networkMenu, room } from './ui/setup.ts'
 import { connect, type Connection } from './net/client.ts'
 import { createAudio } from './audio/index.ts'
+import { getMission } from './campaign.ts'
 import type { Run } from './game.ts'
 import type { startSession } from './session.ts'
 
@@ -96,6 +97,13 @@ function start(create: typeof startSession, run: Run, id: number) {
       online: connection,
       changed,
       exit: home,
+      next: () => {
+        if (!run.mission || connection) return
+        profile.mission = run.mission + 1
+        profile.map = getMission(profile.mission).map
+        home()
+        choose(false)
+      },
       retry: () => {
         if (connection) {
           session?.dispose()
@@ -124,7 +132,8 @@ async function solo() {
     start(
       startSession,
       {
-        map: profile.map,
+        map: profile.mission ? getMission(profile.mission).map : profile.map,
+        ...(profile.mission ? { mission: profile.mission } : {}),
         seed: crypto.getRandomValues(new Uint32Array(1))[0]!,
         pilots: [{ id: 1, name: profile.name, loadout: profile.loadout }],
       },
@@ -143,7 +152,13 @@ async function lobby(code: string) {
     const { startSession } = await import('./session.ts')
     if (request !== loading) return
     connection = connect(
-      { code, map: profile.map, name: profile.name, loadout: profile.loadout },
+      {
+        code,
+        map: profile.map,
+        ...(profile.mission ? { mission: profile.mission } : {}),
+        name: profile.name,
+        loadout: profile.loadout,
+      },
       {
         lobby: (data) => updateLobby(data),
         start: (run, id) => start(startSession, run, id),

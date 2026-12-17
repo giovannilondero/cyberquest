@@ -1,4 +1,8 @@
-import { weaponIcon } from './weapon.ts'
+import './campaign.css'
+import './armory.css'
+import { armory, equipped, gunStrip, startingGun } from './armory.ts'
+import { campaignPicker, chooseMission, completedSet, selectedMission, two } from './campaign.ts'
+import { getMission, missions } from '../campaign.ts'
 import { maps, legs, armors, classes, type Loadout } from '../game.ts'
 import type { Profile } from '../profile.ts'
 import { stats } from '../sim/catalog.ts'
@@ -6,7 +10,7 @@ import { codeLength, parseCode } from '../net/protocol.ts'
 import type { Lobby } from '../net/client.ts'
 import { button, el, icon, notify } from './elements.ts'
 import { action, openPanel } from './panel.ts'
-import { modules, sectors, traits, arsenal } from './labels.ts'
+import { modules, sectors, traits } from './labels.ts'
 
 export function mapSelect(
   profile: Profile,
@@ -16,14 +20,23 @@ export function mapSelect(
   start: () => void,
 ) {
   const section = openPanel(
-    'Scegli il settore',
+    'Scegli la missione',
     coop ? 'Co-op   /   Crea stanza' : 'In solo   /   Nuova partita',
     back,
-    'wide',
+    'wide campaign-sheet',
   )
+  const heading = section.querySelector('h2')!
+  // tabs: campaign route or the classic four-sector arena
+  const tabs = el('div', 'campaign-tabs')
+  tabs.setAttribute('role', 'tablist')
+  tabs.ariaLabel = 'Modalità'
+  const picker = campaignPicker(profile)
+  const campaign = el('div', 'campaign-pane')
+  campaign.append(picker.root)
+  const arena = el('div', 'campaign-pane')
   const grid = el('div', 'sectors')
   const info = el('p', 'brief')
-  function select() {
+  function selectSector() {
     maps.forEach((map, i) => grid.children[i]?.setAttribute('aria-pressed', String(profile.map === map)))
     info.textContent = sectors[profile.map].info
   }
@@ -33,7 +46,8 @@ export function mapSelect(
       '',
       () => {
         profile.map = id
-        select()
+        chooseMission(profile, 0)
+        selectSector()
       },
       'sector',
     )
@@ -47,8 +61,48 @@ export function mapSelect(
     )
     grid.append(sector)
   }
-  select()
-  const bottom = el('div', 'actions')
+  arena.append(el('p', 'muted', 'Sopravvivi a tre ondate e sconfiggi il guardiano del settore.'), grid, info)
+  const panes = [campaign, arena] as const
+  const tabButtons = (['Campagna', 'Arena'] as const).map((text, i) => {
+    const tab = button(text, () => show(i), 'campaign-tab', i ? 'target' : 'radio')
+    tab.setAttribute('role', 'tab')
+    const pane = panes[i]!
+    tab.id = 'mode-tab-' + i
+    pane.id = 'mode-pane-' + i
+    pane.setAttribute('role', 'tabpanel')
+    pane.setAttribute('aria-labelledby', tab.id)
+    tab.setAttribute('aria-controls', pane.id)
+    tab.onkeydown = (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      e.preventDefault()
+      show(1 - i)
+      tabButtons[1 - i]!.focus()
+    }
+    tabs.append(tab)
+    return tab
+  })
+  if (completedSet(profile).size) {
+    const done = el(
+      'span',
+      'meta campaign-count',
+      completedSet(profile).size + '/' + missions.length + ' completate',
+    )
+    tabButtons[0]!.append(done)
+  }
+  function show(index: number) {
+    tabButtons.forEach((tab, i) => {
+      tab.setAttribute('aria-selected', String(i === index))
+      tab.tabIndex = i === index ? 0 : -1
+      panes[i]!.hidden = i !== index
+    })
+    heading.textContent = index ? 'Scegli il settore' : 'Scegli la missione'
+    if (index) chooseMission(profile, 0)
+    else picker.activate()
+    selectSector()
+  }
+  show(selectedMission(profile) === 0 ? 1 : 0)
+
+  const bottom = el('div', 'actions campaign-actions')
   const { role, legs: drive, armor } = profile.loadout
   const gear = button(
     modules.role[role] + ' · ' + modules.legs[drive] + ' · ' + modules.armor[armor],
@@ -56,11 +110,19 @@ export function mapSelect(
     'flat',
     'box',
   )
+  gear.prepend(gunStrip(equipped(profile), profile.weapon))
   gear.append(icon('edit'))
+  gear.ariaLabel = 'Modifica cyborg: ' + gear.textContent
   bottom.append(gear, action(coop ? 'Crea stanza' : 'Avvia missione', start))
   section.append(
-    grid,
-    info,
+    tabs,
+    campaign,
+    arena,
+    armory(
+      profile,
+      () => gear.querySelector('.gun-strip')?.replaceWith(gunStrip(equipped(profile), profile.weapon)),
+      true,
+    ),
     el(
       'p',
       'hint',
@@ -84,19 +146,6 @@ export function garage(
   const form = el('div', 'stack')
   const info = el('p', 'muted')
   const values = el('div', 'summary')
-  let weapon = profile.weapon
-  const guns = el('div', 'preview-guns')
-  function chooseGun(index: number) {
-    profile.weapon = weapon = index
-    arsenal.forEach((_, i) => guns.children[i]?.setAttribute('aria-pressed', String(i === index)))
-    update(weapon)
-  }
-  for (const [i, name] of arsenal.entries()) {
-    const item = button(name, () => chooseGun(i), 'chip')
-    item.prepend(weaponIcon(i))
-    item.setAttribute('aria-pressed', String(i === weapon))
-    guns.append(item)
-  }
   const render = () => {
     const s = stats(profile.loadout)
     info.textContent = traits[profile.loadout.role]
@@ -111,9 +160,9 @@ export function garage(
       cell.append(el('strong', '', String(value)))
       values.append(cell)
     }
-    update(weapon)
+    update(startingGun(profile))
   }
-  function field<K extends keyof Loadout>(
+  function field<K extends Exclude<keyof Loadout, 'guns'>>(
     label: string,
     key: K,
     options: readonly Loadout[K][],
@@ -130,7 +179,8 @@ export function garage(
         button(
           labels[value],
           () => {
-            profile.loadout[key] = value
+            const target: Loadout = profile.loadout
+            target[key] = value
             mark()
             render()
           },
@@ -145,9 +195,7 @@ export function garage(
   form.append(info)
   field('Armatura', 'armor', armors, modules.armor)
   field('Locomozione', 'legs', legs, modules.legs)
-  const weapons = el('fieldset')
-  weapons.append(el('legend', 'meta', 'Arma iniziale'), guns)
-  form.append(values, weapons, button('Conferma', done, 'row primary', 'check'))
+  form.append(values, armory(profile, update), button('Conferma', done, 'row primary', 'check'))
   split.append(showcase, form)
   section.append(split)
   render()
@@ -202,7 +250,11 @@ export function room(back: () => void, start: () => void) {
   const launch = action('Avvia missione', start)
   const status = el('p', 'muted')
   return (data: Lobby) => {
-    section.querySelector('h2')!.textContent = sectors[data.map].name
+    const mission = data.mission ? getMission(data.mission) : undefined
+    section.querySelector('h2')!.textContent = mission?.name ?? sectors[data.map].name
+    section.querySelector('.kicker')!.textContent = mission
+      ? 'Co-op   /   Missione ' + two(mission.id) + ' · ' + sectors[mission.map].name
+      : 'Co-op   /   Arena · ' + sectors[data.map].type
     if (!section.contains(code))
       section.append(
         el('p', 'muted', 'Condividi il codice con gli altri hacker.'),
@@ -217,6 +269,7 @@ export function room(back: () => void, start: () => void) {
     for (const pilot of data.pilots) {
       const row = el('div', 'option', pilot.name + (data.id === pilot.id ? ' (tu)' : ''))
       row.append(
+        gunStrip(pilot.loadout.guns),
         el('span', 'meta', (pilot.id === data.host ? 'Host · ' : '') + modules.role[pilot.loadout.role]),
       )
       pilots.append(row)
@@ -227,7 +280,7 @@ export function room(back: () => void, start: () => void) {
       data.pilots.length +
       '/4  ·  ' +
       (data.ready < data.pilots.length
-        ? data.ready + ' pronti per la rivincita'
+        ? data.ready + ' pronti a partire'
         : launch.hidden
           ? 'In attesa dell’host'
           : launch.disabled

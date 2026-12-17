@@ -133,6 +133,7 @@ export function help(back: () => void) {
     ['Cambia arma', '1 – 4 / Rotella'],
     ['Scatto', 'Spazio'],
     ['Breccia', 'E / Tasto destro'],
+    ['Usa strumento', 'F / Y / △'],
     ['Pausa / Menu', 'Esc'],
   ] as const) {
     const row = el('div', 'option', name)
@@ -150,6 +151,16 @@ export function help(back: () => void) {
       'p',
       'muted',
       'Gamepad · Muoviti e spara con le levette, cambia arma con i dorsali. Usa il grilletto sinistro per lo scatto e il destro per la Breccia.',
+    ),
+    el(
+      'p',
+      'muted',
+      'Spedizioni · Spara a cancelli e reattori. Resta nel cerchio per violare o difendere un terminale. Completa gli obiettivi e raggiungi il guardiano.',
+    ),
+    el(
+      'p',
+      'muted',
+      'Il medikit ripara lo scafo. La saldatrice apre un cancello vicino, rianima un compagno o ripara lo scafo più danneggiato. L’estintore blocca i nemici e cancella i colpi nel raggio. La torretta spara per 24 secondi.',
     ),
     el('p', 'muted', 'Co-op · Rimani accanto a un compagno a terra per rianimarlo.'),
   )

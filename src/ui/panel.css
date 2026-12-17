@@ -406,3 +406,94 @@
     }
   }
 }
+@layer components {
+  .upgrade .cost {
+    color: #ffcc78;
+    display: block;
+    margin-top: 1em;
+  }
+  .upgrade:disabled {
+    opacity: 0.63;
+  }
+}
+@layer components {
+  .hangar-grid .armory-help {
+    font: 400 14px/1.2 var(--body, sans-serif);
+    letter-spacing: normal;
+    margin-top: 2px;
+  }
+  @media (min-width: 771px) and (max-height: 1000px) {
+    .sheet:has(.hangar-grid) {
+      padding: clamp(14px, 2.4vh, 24px) clamp(22px, 2.6vw, 40px);
+      gap: 1.6vh;
+    }
+    .sheet:has(.hangar-grid) .sheet-head {
+      padding-bottom: 1.3vh;
+    }
+    .hangar-grid .stack {
+      gap: clamp(7px, 1.25vh, 14px);
+    }
+    .hangar-grid fieldset:not(.armory) legend {
+      float: left;
+      width: 23%;
+      margin: 0;
+      line-height: 37px;
+    }
+    .hangar-grid .summary {
+      padding-block: 9px;
+    }
+    .hangar-grid .summary strong {
+      font-size: 24px;
+      margin-top: 4px;
+    }
+    .hangar-grid .armory {
+      gap: 7px;
+    }
+    .hangar-grid .armory-gun .weapon {
+      max-height: 29px;
+    }
+    .hangar-grid .armory-gun .meta {
+      display: none;
+    }
+    .hangar-grid .chip {
+      padding-block: 9px;
+    }
+    .hangar-grid .armory-slot {
+      padding: 7px;
+    }
+    .hangar-grid .armory-slot strong {
+      font-size: clamp(14px, 1.35vw, 17px);
+    }
+    .hangar-grid .armory-detail {
+      font-size: 14px;
+    }
+  }
+  @media (min-width: 771px) and (max-height: 755px) {
+    .sheet:has(.hangar-grid) .kicker,
+    .hangar-grid .armory legend {
+      display: none;
+    }
+    .hangar-grid .stack {
+      gap: 7px;
+    }
+    .hangar-grid .armory-slot .meta {
+      display: none;
+    }
+    .hangar-grid .row {
+      min-height: 44px;
+      padding-block: 8px;
+    }
+    .hangar-grid .armory-slot strong {
+      margin-top: 0;
+    }
+    .hangar-grid .armory-detail {
+      line-height: 1.05;
+    }
+    .hangar-grid .armory-gun .weapon {
+      max-height: 22px;
+    }
+    .hangar-grid .muted {
+      font-size: 14px;
+    }
+  }
+}

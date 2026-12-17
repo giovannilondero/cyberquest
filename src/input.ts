@@ -2,6 +2,7 @@ import { Gamepad, Keyboard } from '@typeonce/ritmo-browser'
 import type { Controls, Player } from './game.ts'
 import type { World } from './render/world.ts'
 import { el } from './ui/elements.ts'
+import { reticle } from './ui/reticle.ts'
 
 function stick(parent: HTMLElement, side: 'left' | 'right') {
   const base = el('div', 'stick ' + side)
@@ -48,6 +49,7 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     }),
     dash: [' ', 'Shift'],
     hack: ['e'],
+    gear: ['f'],
     pause: ['Escape', 'p'],
     one: ['1'],
     two: ['2'],
@@ -59,6 +61,7 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     aim: Gamepad.vector({ stick: 'right' }),
     dash: ['leftTrigger', 'south'],
     hack: ['rightTrigger', 'west'],
+    gear: ['north'],
     next: ['rightBumper'],
     previous: ['leftBumper'],
     pause: ['start'],
@@ -70,25 +73,54 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     tapped = false,
     hack = false,
     dash = false,
+    gear = false,
     choice = -1
   let px = innerWidth * 0.5,
     py = innerHeight * 0.25,
     yaw = Math.PI,
     mouse = true
+  // The reticle replaces the system cursor only while a real mouse aims at the
+  // arena during play: touch, gamepad, arrow keys, menus and HUD buttons hide it.
+  const sight = reticle(hud)
+  let directional = false,
+    hovering = false,
+    live = false
+  function sync() {
+    const on = hovering && mouse && live
+    sight.show(live && (on || directional))
+    canvas.classList.toggle('aiming', on)
+  }
   const stop = new AbortController()
   const opts = { signal: stop.signal }
   function point(e: PointerEvent) {
     mouse = true
+    directional = false
     px = e.clientX
     py = e.clientY
+    const fine = e.pointerType === 'mouse'
+    if (fine) sight.move(px, py)
+    if (fine !== hovering) {
+      hovering = fine
+      sync()
+    }
   }
   canvas.addEventListener('pointermove', point, opts)
+  canvas.addEventListener('pointerenter', point, opts)
+  canvas.addEventListener(
+    'pointerleave',
+    () => {
+      hovering = false
+      sync()
+    },
+    opts,
+  )
   canvas.addEventListener(
     'pointerdown',
     (e) => {
       point(e)
       canvas.setPointerCapture(e.pointerId)
       if (e.button === 0) held = tapped = true
+      sight.firing(held)
       if (e.button === 2) hack = true
     },
     opts,
@@ -97,6 +129,7 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     'pointerup',
     () => {
       held = false
+      sight.firing(false)
     },
     opts,
   )
@@ -104,6 +137,7 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     'lostpointercapture',
     () => {
       held = false
+      sight.firing(false)
     },
     opts,
   )
@@ -116,8 +150,11 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     opts,
   )
   function clear() {
-    held = tapped = hack = dash = false
+    held = tapped = hack = dash = gear = false
     choice = -1
+    live = directional = false
+    sight.firing(false)
+    sync()
     left.release()
     right.release()
     keyboard.snapshot()
@@ -133,6 +170,9 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     },
     dash: () => {
       dash = true
+    },
+    gear: () => {
+      gear = true
     },
     choose: (i: number) => {
       choice = i
@@ -150,10 +190,16 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
       const analog = gamepad.vectors.aim
       const aim = Math.hypot(touch.x, touch.y) > 0.2 ? touch : analog.x || analog.y ? analog : vectors.aim
       const shooting = aim.x !== 0 || aim.y !== 0
+      directional = shooting
       if (shooting) {
         mouse = false
         yaw = Math.atan2(aim.x, aim.y)
+        const lead = innerWidth < innerHeight ? 4.6 : 6.5
+        const pip = world.project(p.x + Math.sin(yaw) * lead, 0.85, p.z + Math.cos(yaw) * lead)
+        sight.move(pip.x, pip.y)
       } else if (mouse) yaw = world.aim(px, py, p)
+      live = active
+      sync()
       const move = left.read()
       const controls: Controls = {
         x: active ? move.x || vectors.move.x || gamepad.vectors.move.x : 0,
@@ -164,13 +210,16 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
         fire: active && (held || tapped || shooting),
         dash: active && (dash || actions.dash.pressed || buttons.dash.pressed),
         hack: active && (hack || actions.hack.pressed || buttons.hack.pressed),
+        gear: active && (gear || actions.gear.pressed || buttons.gear.pressed),
       }
       choice = -1
-      tapped = dash = hack = false
+      tapped = dash = hack = gear = false
       return { controls, pause: active && (actions.pause.pressed || buttons.pause.pressed) }
     },
     dispose() {
       stop.abort()
+      sight.dispose()
+      canvas.classList.remove('aiming')
       keyboard.dispose()
       pad.dispose()
     },
