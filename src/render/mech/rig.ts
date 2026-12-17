@@ -18,7 +18,7 @@ export function config(legs: Legs, armor: Armor, accent: number): Config {
 }
 
 export const RIG = {
-  pelvisY: 1.06,
+  pelvisY: 1.04,
   hip: [0.165, -0.045, 0] as const,
   thigh: 0.48,
   shin: 0.48,

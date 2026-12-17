@@ -428,7 +428,7 @@ export function pauldron(kit: Kit, cfg: Config, side: 1 | -1): void {
   const heavy = cfg.armor === 'heavy'
   // Pauldrons are the widest part of the silhouette (~1.4–1.55 m across).
   sided(kit, side, () =>
-    kit.at({ s: 1.12 }, () => {
+    kit.at({ s: 1.18 }, () => {
       kit.add(ccyl(0.06, 0.05, 'x'), 'metal', C.steel, { p: [0.055, 0, 0] })
       kit.at({ p: [0.075, 0.03, 0], r: [0, 0, -0.38] }, () => {
         kit.add(dome(0.175 * A, 0.15 * A, 0.2 * A, { floor: -0.62, seg: 7, crease: 0.25 }), 'paint', C.white)

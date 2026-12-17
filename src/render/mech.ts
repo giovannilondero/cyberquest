@@ -195,10 +195,7 @@ const damp = (from: number, to: number, rate: number, dt: number): number =>
 /** Cheap smooth 1D noise in [-1, 1]. */
 function wobble(t: number, seed: number): number {
   return (
-    (Math.sin(t * 1.0 + seed) * 0.5 +
-      Math.sin(t * 2.3 + seed * 1.7) * 0.3 +
-      Math.sin(t * 4.1 + seed * 2.9) * 0.2) /
-    1.0
+    Math.sin(t + seed) * 0.5 + Math.sin(t * 2.3 + seed * 1.7) * 0.3 + Math.sin(t * 4.1 + seed * 2.9) * 0.2
   )
 }
 
@@ -207,9 +204,7 @@ interface Piston {
   readonly pa: THREE.Vector3
   readonly b: THREE.Object3D
   readonly pb: THREE.Vector3
-  /** Barrel and rod lengths. */
-  readonly lb: number
-  readonly lr: number
+  /** Radial scale. */
   readonly r: number
 }
 
@@ -324,7 +319,7 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
   ): void => {
     const va = new THREE.Vector3(...pa)
     const vb = new THREE.Vector3(...pb)
-    pistons.push({ a, pa: va, b, pb: vb, lb: 0, lr: 0, r })
+    pistons.push({ a, pa: va, b, pb: vb, r })
   }
 
   if (legs === 'biped') {
@@ -345,7 +340,7 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
         lower: shinG,
         foot: footG,
         hip,
-        neutral: new THREE.Vector3(0.2 * side, RIG.ankle, side === 1 ? 0.07 : -0.05),
+        neutral: new THREE.Vector3(0.23 * side, RIG.ankle, side === 1 ? 0.09 : -0.07),
         phase: side === 1 ? 0 : 0.5,
       })
       P(pelvis, [0.25 * side, -0.07, 0.03], shinG, [0.085 * side, -0.09, 0.0])
@@ -498,7 +493,9 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
       showWeapon(wi)
     } else if (wi !== target) {
       target = wi
-      swapT = swapT >= 1 || shown === target ? 0 : Math.min(swapT, 1 - swapT)
+      // Start a lower→swap→raise cycle, or turn the current one around.
+      if (swapT >= 1) swapT = 0
+      else if (shown === target ? swapT < 0.5 : swapT > 0.5) swapT = 1 - swapT
     }
     if (swapT < 1) {
       swapT = Math.min(1, swapT + dt / SWAP_TIME)
@@ -612,7 +609,7 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
         leg.lower.quaternion.copy(ik.lower)
         if (leg.foot) {
           // Foot flat on the ground (plus roll-off pitch and a slight splay).
-          footQ.setFromEuler(_e.set(pitch, 0.1 * leg.side, 0, 'YXZ'))
+          footQ.setFromEuler(_e.set(pitch, (0.05 + 0.09 * idle) * leg.side, 0, 'YXZ'))
           _q2.copy(pelvis.quaternion).multiply(ik.lowerWorld).invert()
           leg.foot.quaternion.copy(_q2).multiply(footQ)
         }
