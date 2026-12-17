@@ -237,7 +237,7 @@ export class Battle {
   // ── Pilots ────────────────────────────────────────────────────────────
 
   pilots(random: Random): void {
-    if (this.phase === "won" || this.phase === "lost") return
+    if (this.phase !== "fight") return
     for (const p of this.players) {
       p.flash = Math.max(0, p.flash - 1)
       p.recoil = Math.max(0, p.recoil - 1)
@@ -394,8 +394,11 @@ export class Battle {
   private openDraft(random: Random): void {
     this.phase = "draft"
     this.draftLeft = this.solo ? 0 : ticks(DRAFT_SECONDS)
-    this.clearHostile()
+    this.bullets = []
     for (const p of this.players) {
+      p.dashLeft = 0
+      p.cooldown = 0
+      p.dashCd = 0
       if (p.downed) { p.downed = false; p.revive = 0; p.hp = p.maxHp * 0.5; this.emit("revive", p.x, p.z, p.hp, p.pilot.id) }
       p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.3)
       p.breach = 1
@@ -673,8 +676,8 @@ export class Battle {
       case "rain":
         // Diluvio: a curtain falling from the far edge, with lanes to read.
         if (k % Math.max(4, 10 - phase * 2) === 0) {
-          const lane = random.integer(0, 11)
-          this.addBullet({ kind: "hostile", x: -ARENA.x + 2 + lane * 3.8 + random.range(-0.6, 0.6), z: ARENA.z - 0.5, vx: random.range(-0.8, 0.8), vz: -9, radius: 0.28, damage: 12 })
+          const lane = random.integer(0, 12)
+          this.addBullet({ kind: "hostile", x: (lane - 5.5) * (2 * ARENA.x / 12) + random.range(-0.6, 0.6), z: ARENA.z - 0.5, vx: random.range(-0.8, 0.8), vz: -9, radius: 0.28, damage: 12 })
         }
         break
       case "lava":
@@ -757,7 +760,7 @@ export class Battle {
     if (killer) {
       killer.kills++
       killer.breach = Math.min(1, killer.breach + enemyStats[e.kind].breach)
-      killer.hp = Math.min(killer.maxHp, killer.hp + killer.mods.leech)
+      if (!killer.downed) killer.hp = Math.min(killer.maxHp, killer.hp + killer.mods.leech)
       for (let i = 0; i < killer.mods.shrapnel; i++) {
         const a = (i * TAU) / killer.mods.shrapnel + e.seed
         this.addBullet({ kind: "rifle", x: e.x, z: e.z, vx: dirX(a) * 22, vz: dirZ(a) * 22, radius: 0.18, damage: 8 * killer.mods.damage, life: 20, owner, hits: [e.id] })
@@ -800,7 +803,7 @@ export class Battle {
       keep.push(b)
     }
     const merged = [...keep, ...this.bullets]
-    this.bullets = this.purged ? merged.filter((b) => b.kind !== "hostile") : merged
+    this.bullets = (this.purged ? merged.filter((b) => b.kind !== "hostile") : merged).slice(0, MAX_BULLETS)
   }
 
   private purged = false
@@ -836,7 +839,7 @@ export class Battle {
       const r = PLAYER_RADIUS + b.radius
       if (d2 < r * r && this.hurt(p, b.damage)) return true
       const g = r + 1 + (roles[p.pilot.loadout.role].graze > 1 ? 0.4 : 0)
-      if (d2 < g * g && !b.grazed.includes(p.pilot.id) && d2 >= r * r * 0.25) {
+      if (p.mercy === 0 && d2 < g * g && !b.grazed.includes(p.pilot.id) && d2 >= r * r * 0.25) {
         b.grazed.push(p.pilot.id)
         p.breach = Math.min(1, p.breach + 0.025 * p.mods.graze)
         this.emit("graze", b.x, b.z, p.breach, p.pilot.id)

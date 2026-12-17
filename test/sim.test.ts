@@ -288,3 +288,34 @@ test("malformed commands are ignored safely", () => {
   assert.ok(p && Number.isFinite(p.x) && Number.isFinite(p.z) && Number.isFinite(p.yaw))
   assert.equal(p.weapon, 0)
 })
+
+test('grace after a hit does not reward absorbing the rest of a volley', () => {
+ const b=new Battle(run(99))
+ const rng=Random.make(9)
+ tickBattle(b,rng)
+ quiet(b,rng)
+ const p=b.players[0]!
+ p.breach=0
+ for(let i=0;i<20;i++) b.addBullet({kind:'hostile',x:p.x+.85,z:p.z,vx:0,vz:3})
+ tickBattle(b,rng,[idle(1)])
+ assert.equal(b.events.filter(e=>e.kind==='hurt').length,1)
+ assert.equal(p.breach,0)
+})
+test('draft holds pilot movement, cooldowns and regeneration until selection',()=>{
+ const b=new Battle(run(78))
+ const rng=Random.make(2)
+ tickBattle(b,rng)
+ b.enemies=[]
+ b.queue=[]
+ const p=b.players[0]!
+ p.mods.regen=10
+ p.hp=10
+ tickBattle(b,rng)
+ assert.equal(b.phase,'draft')
+ const before=b.view().players[0]!
+ for(let i=0;i<180;i++)tickBattle(b,rng,[{...idle(1),x:1,fire:true}])
+ const after=b.view().players[0]!
+ assert.equal(after.x,before.x)
+ assert.equal(after.hp,before.hp)
+ assert.equal(b.bullets.length,0)
+})
