@@ -1,22 +1,22 @@
 // End-to-end tests over real sockets: browser client ⇄ hub, the production
 // server and the Vite dev/preview plugin. The simulation is a fake (DI).
 import assert from 'node:assert/strict'
-import {mkdtemp, mkdir, rm, writeFile} from 'node:fs/promises'
-import {createServer as createHttpServer, request as httpRequest} from 'node:http'
-import type {AddressInfo} from 'node:net'
-import {tmpdir} from 'node:os'
-import {join} from 'node:path'
-import {after, test} from 'node:test'
-import {neutral, standard} from '../src/game.ts'
-import type {Biome, Command, Run, Simulation, View} from '../src/game.ts'
-import {connect} from '../src/net/client.ts'
-import type {Lobby} from '../src/net/client.ts'
-import {createCoop} from '../src/net/coop.ts'
-import type {CoopOptions} from '../src/net/coop.ts'
-import {checksumInterval, messages, version} from '../src/net/protocol.ts'
-import {createSimulation as realSimulation} from '../src/sim/index.ts'
-import {createServer} from '../src/net/server.ts'
-import {coop as coopPlugin} from '../src/net/vite.ts'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { createServer as createHttpServer, request as httpRequest } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+import { neutral, standard } from '../src/game.ts'
+import type { Biome, Command, Run, Simulation, View } from '../src/game.ts'
+import { connect } from '../src/net/client.ts'
+import type { Lobby } from '../src/net/client.ts'
+import { createCoop } from '../src/net/coop.ts'
+import type { CoopOptions } from '../src/net/coop.ts'
+import { checksumInterval, messages, version } from '../src/net/protocol.ts'
+import { createSimulation as realSimulation } from '../src/sim/index.ts'
+import { createServer } from '../src/net/server.ts'
+import { coop as coopPlugin } from '../src/net/vite.ts'
 
 // ------------------------------------------------------------------ harness
 
@@ -29,7 +29,7 @@ const fakeView = (tick: number, endAt = Infinity): View => ({
   draftSeconds: 0,
   players: [],
   enemies: [],
-  bullets: [{id: 1, x: tick * 0.1, z: -0, vx: 1, vz: 0, radius: 0.2, kind: 'rifle'}],
+  bullets: [{ id: 1, x: tick * 0.1, z: -0, vx: 1, vz: 0, radius: 0.2, kind: 'rifle' }],
   events: [],
 })
 
@@ -50,14 +50,14 @@ function fakeSimulation(endAt = Infinity) {
       remove: (id) => void log.push(`remove ${id}`),
     }
   }
-  return {create, log, commands}
+  return { create, log, commands }
 }
 
 type Event =
-  | {kind: 'lobby'; lobby: Lobby}
-  | {kind: 'start'; run: Run; id: number}
-  | {kind: 'frame'; commands: Command[]; removed: number[]}
-  | {kind: 'error'; message: string}
+  | { kind: 'lobby'; lobby: Lobby }
+  | { kind: 'start'; run: Run; id: number }
+  | { kind: 'frame'; commands: Command[]; removed: number[] }
+  | { kind: 'error'; message: string }
 
 /** A client connection that records every callback. */
 class Player {
@@ -76,32 +76,40 @@ class Player {
       this.#wake()
     }
     this.connection = connect(
-      {code, map, name, loadout: standard},
+      { code, map, name, loadout: standard },
       {
-        lobby: (lobby) => record({kind: 'lobby', lobby}),
-        start: (run, id) => record({kind: 'start', run, id}),
+        lobby: (lobby) => record({ kind: 'lobby', lobby }),
+        start: (run, id) => record({ kind: 'start', run, id }),
         frame: (commands, removed) => {
-          record({kind: 'frame', commands, removed})
+          record({ kind: 'frame', commands, removed })
           return step?.(commands, removed, this)
         },
-        error: (message) => record({kind: 'error', message}),
+        error: (message) => record({ kind: 'error', message }),
       },
-      {url},
+      { url },
     )
   }
-  of<K extends Event['kind']>(kind: K): Extract<Event, {kind: K}>[] {
-    return this.events.filter((event): event is Extract<Event, {kind: K}> => event.kind === kind)
+  of<K extends Event['kind']>(kind: K): Extract<Event, { kind: K }>[] {
+    return this.events.filter((event): event is Extract<Event, { kind: K }> => event.kind === kind)
   }
   lobby(): Lobby | undefined {
     return this.of('lobby').at(-1)?.lobby
   }
   /** Resolves with the first truthy result of `check`, re-evaluated after every event. */
   until<T>(check: (player: Player) => T | undefined | false, ms = 3000): Promise<T> {
-    return waitFor(() => check(this), ms, (wake) => (this.#wake = wake))
+    return waitFor(
+      () => check(this),
+      ms,
+      (wake) => (this.#wake = wake),
+    )
   }
 }
 
-async function waitFor<T>(check: () => T | undefined | false, ms = 3000, hook?: (wake: () => void) => void): Promise<T> {
+async function waitFor<T>(
+  check: () => T | undefined | false,
+  ms = 3000,
+  hook?: (wake: () => void) => void,
+): Promise<T> {
   const deadline = Date.now() + ms
   for (;;) {
     const result = check()
@@ -122,20 +130,20 @@ after(async () => {
 })
 
 async function hub(options: Partial<CoopOptions> = {}, simulation = fakeSimulation()) {
-  const coop = createCoop({createSimulation: simulation.create, report: () => {}, ...options})
+  const coop = createCoop({ createSimulation: simulation.create, report: () => {}, ...options })
   const server = createHttpServer((_request, response) => response.writeHead(404).end())
   server.on('upgrade', (request, socket, head) => {
     if (!coop.handleUpgrade(request, socket, head)) socket.destroy()
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const {port} = server.address() as AddressInfo
+  const { port } = server.address() as AddressInfo
   const close = async () => {
     await coop.close()
     server.closeAllConnections()
     await new Promise((resolve) => server.close(resolve))
   }
   cleanups.push(close)
-  return {coop, simulation, url: `ws://127.0.0.1:${port}/coop`, port, close}
+  return { coop, simulation, url: `ws://127.0.0.1:${port}/coop`, port, close }
 }
 
 /** A host plus guests, all seated in the same lobby. */
@@ -149,7 +157,7 @@ async function lobby(url: string, guests = 1) {
     players.push(guest)
   }
   await host.until((player) => player.lobby()?.pilots.length === guests + 1)
-  return {code, players, host}
+  return { code, players, host }
 }
 
 /** Talks the protocol by hand, to test what a hostile or broken client can do. */
@@ -164,17 +172,22 @@ async function raw(url: string) {
     socket.onerror = reject
   })
   const join = (code = '') =>
-    socket.send(JSON.stringify({_tag: 'join', version, code, map: 'rain', name: 'Raw', loadout: standard}))
+    socket.send(JSON.stringify({ _tag: 'join', version, code, map: 'rain', name: 'Raw', loadout: standard }))
   const error = () =>
-    waitFor(() => closed && (received.map((text) => JSON.parse(text)).find((message) => message._tag === 'error')?.message as string))
-  return {socket, received, join, error, isClosed: () => closed}
+    waitFor(
+      () =>
+        closed &&
+        (received.map((text) => JSON.parse(text)).find((message) => message._tag === 'error')
+          ?.message as string),
+    )
+  return { socket, received, join, error, isClosed: () => closed }
 }
 
 // ------------------------------------------------------------------ lobby
 
 test('players create and join rooms; the host migrates when it leaves', async () => {
-  const {url, coop} = await hub()
-  const {code, players} = await lobby(url, 2)
+  const { url, coop } = await hub()
+  const { code, players } = await lobby(url, 2)
   const [host, first, second] = players as [Player, Player, Player]
   assert.match(code, /^[A-HJKMNP-Z2-9]{6}$/)
   assert.deepEqual(host.lobby(), {
@@ -183,9 +196,9 @@ test('players create and join rooms; the host migrates when it leaves', async ()
     host: 1,
     map: 'lava',
     pilots: [
-      {id: 1, name: 'Host', loadout: standard},
-      {id: 2, name: 'Guest0', loadout: standard},
-      {id: 3, name: 'Guest1', loadout: standard},
+      { id: 1, name: 'Host', loadout: standard },
+      { id: 2, name: 'Guest0', loadout: standard },
+      { id: 3, name: 'Guest1', loadout: standard },
     ],
     ready: 3,
   })
@@ -198,7 +211,7 @@ test('players create and join rooms; the host migrates when it leaves', async ()
   await delay(50)
   assert.equal(host.of('error').length, 0, 'closing by hand triggers no callback')
   assert.equal(host.of('lobby').length, 3)
-  assert.deepEqual(coop.stats(), {rooms: 1, connections: 2})
+  assert.deepEqual(coop.stats(), { rooms: 1, connections: 2 })
 
   first.connection.close()
   second.connection.close()
@@ -206,7 +219,7 @@ test('players create and join rooms; the host migrates when it leaves', async ()
 })
 
 test('joining fails with a clear message: unknown, malformed, full or started rooms', async () => {
-  const {url} = await hub()
+  const { url } = await hub()
   const unknown = new Player(url, 'ZZZZZZ')
   assert.equal(await unknown.until((player) => player.of('error')[0]?.message), messages.notFound)
   const malformed = new Player(url, 'nope')
@@ -214,7 +227,7 @@ test('joining fails with a clear message: unknown, malformed, full or started ro
   const nameless = new Player(url, '', '  ')
   assert.equal(await nameless.until((player) => player.of('error')[0]?.message), messages.name)
 
-  const {code, host} = await lobby(url, 3)
+  const { code, host } = await lobby(url, 3)
   const fifth = new Player(url, code)
   assert.equal(await fifth.until((player) => player.of('error')[0]?.message), messages.full)
 
@@ -225,11 +238,11 @@ test('joining fails with a clear message: unknown, malformed, full or started ro
 })
 
 test('only the host can start, and only with two pilots', async () => {
-  const {url} = await hub()
+  const { url } = await hub()
   const alone = new Player(url)
   await alone.until((player) => player.lobby())
   alone.connection.start()
-  const {players, host} = await lobby(url)
+  const { players, host } = await lobby(url)
   const guest = players[1] as Player
   guest.connection.start()
   await delay(100)
@@ -249,23 +262,26 @@ test('only the host can start, and only with two pilots', async () => {
 
 test('every client receives the same frames the server simulated', async () => {
   const simulation = fakeSimulation()
-  const {url} = await hub({}, simulation)
-  const {host, players} = await lobby(url)
+  const { url } = await hub({}, simulation)
+  const { host, players } = await lobby(url)
   const guest = players[1] as Player
   host.connection.start()
   await guest.until((player) => player.of('start')[0])
 
   // A dash pressed for a single animation frame must survive the next input.
-  host.connection.send({...neutral, x: 1, dash: true})
-  host.connection.send({...neutral, x: 1})
-  guest.connection.send({...neutral, z: -0, yaw: 1.25, choice: 2})
+  host.connection.send({ ...neutral, x: 1, dash: true })
+  host.connection.send({ ...neutral, x: 1 })
+  guest.connection.send({ ...neutral, z: -0, yaw: 1.25, choice: 2 })
   await guest.until((player) => player.of('frame').length >= 30)
   host.connection.close()
   guest.connection.close()
 
   const frames = (player: Player) => player.of('frame').slice(0, 30)
   assert.deepEqual(frames(host), frames(guest))
-  assert.deepEqual(frames(host).map((frame) => frame.commands), simulation.commands.slice(0, 30))
+  assert.deepEqual(
+    frames(host).map((frame) => frame.commands),
+    simulation.commands.slice(0, 30),
+  )
 
   const dashes = simulation.commands.flat().filter((command) => command.id === 1 && command.dash)
   assert.equal(dashes.length, 1, 'the dash happened exactly once')
@@ -273,16 +289,16 @@ test('every client receives the same frames the server simulated', async () => {
   assert.equal(choices.length, 1)
   const last = simulation.commands[29]
   assert.deepEqual(last, [
-    {...neutral, x: 1, id: 1},
-    {...neutral, yaw: 1.25, id: 2},
+    { ...neutral, x: 1, id: 1 },
+    { ...neutral, yaw: 1.25, id: 2 },
   ])
   assert.ok(Object.is(last?.[1]?.z, 0), 'no -0 reaches the simulation')
 })
 
 test('a disconnect removes the pilot on the same tick for everyone', async () => {
   const simulation = fakeSimulation()
-  const {url} = await hub({}, simulation)
-  const {host, players} = await lobby(url, 2)
+  const { url } = await hub({}, simulation)
+  const { host, players } = await lobby(url, 2)
   const [, first, second] = players as [Player, Player, Player]
   host.connection.start()
   await second.until((player) => player.of('frame').length >= 5)
@@ -291,25 +307,28 @@ test('a disconnect removes the pilot on the same tick for everyone', async () =>
   const removal = (player: Player) =>
     player.until((self) => {
       const index = self.of('frame').findIndex((frame) => frame.removed.length > 0)
-      return index >= 0 && {tick: index + 1, removed: self.of('frame')[index]?.removed}
+      return index >= 0 && { tick: index + 1, removed: self.of('frame')[index]?.removed }
     })
   const [seenByFirst, seenBySecond] = await Promise.all([removal(first), removal(second)])
   assert.deepEqual(seenByFirst, seenBySecond)
   assert.deepEqual(seenByFirst.removed, [1])
   const index = simulation.log.indexOf('remove 1')
   assert.equal(simulation.log[index + 1], `step ${seenByFirst.tick} 2,3`)
-  assert.equal(first.of('frame')[seenByFirst.tick - 1]?.commands.some((command) => command.id === 1), false)
+  assert.equal(
+    first.of('frame')[seenByFirst.tick - 1]?.commands.some((command) => command.id === 1),
+    false,
+  )
   assert.equal(first.of('error').length, 0)
 })
 
 test('a finished run keeps the room: the host restarts once everyone asked for a rematch', async () => {
-  const {url, coop} = await hub({}, fakeSimulation(20))
-  const {host, players} = await lobby(url, 2)
+  const { url, coop } = await hub({}, fakeSimulation(20))
+  const { host, players } = await lobby(url, 2)
   const [, guest, leaver] = players as [Player, Player, Player]
   host.connection.start()
   await Promise.all(players.map((player) => player.until((self) => self.of('frame').length === 20)))
   await delay(50)
-  assert.deepEqual(coop.stats(), {rooms: 1, connections: 3}, 'nobody is disconnected')
+  assert.deepEqual(coop.stats(), { rooms: 1, connections: 3 }, 'nobody is disconnected')
   const lobbies = players.map((player) => player.of('lobby').length)
   for (const player of players) {
     assert.equal(player.of('frame').length, 20)
@@ -317,7 +336,10 @@ test('a finished run keeps the room: the host restarts once everyone asked for a
   }
 
   host.connection.rematch()
-  assert.equal((await host.until((self) => self.of('lobby').length > (lobbies[0] ?? 0) && self.lobby()))?.ready, 1)
+  assert.equal(
+    (await host.until((self) => self.of('lobby').length > (lobbies[0] ?? 0) && self.lobby()))?.ready,
+    1,
+  )
   host.connection.start()
   await delay(50)
   assert.equal(host.of('start').length, 1, 'cannot start while others look at the results')
@@ -337,7 +359,10 @@ test('a finished run keeps the room: the host restarts once everyone asked for a
     guest.until((self) => self.of('start')[1]),
   ])
   assert.deepEqual(first.run, second.run)
-  assert.deepEqual(first.run.pilots.map((pilot) => pilot.id), [1, 2])
+  assert.deepEqual(
+    first.run.pilots.map((pilot) => pilot.id),
+    [1, 2],
+  )
   await guest.until((self) => self.of('frame').length >= 40)
   assert.equal(leaver.of('lobby').length, lobbies[2])
   assert.equal(leaver.events.at(-1)?.kind, 'frame', 'the leaver gets no callback')
@@ -345,8 +370,8 @@ test('a finished run keeps the room: the host restarts once everyone asked for a
 })
 
 test('pilots who never ask for a rematch are dropped silently with the lobby lifetime', async () => {
-  const {url, coop} = await hub({lobbyTimeoutMs: 400, heartbeatMs: 40}, fakeSimulation(5))
-  const {host, players} = await lobby(url)
+  const { url, coop } = await hub({ lobbyTimeoutMs: 400, heartbeatMs: 40 }, fakeSimulation(5))
+  const { host, players } = await lobby(url)
   const guest = players[1] as Player
   host.connection.start()
   await guest.until((self) => self.of('frame').length === 5)
@@ -358,12 +383,17 @@ test('pilots who never ask for a rematch are dropped silently with the lobby lif
   await waitFor(() => coop.stats().connections === 0)
   assert.equal(guest.events.at(-1)?.kind, 'frame', 'the results stay on screen')
   guest.connection.rematch()
-  assert.deepEqual(guest.events.at(-1), {kind: 'error', message: messages.expired}, 'until they ask to play again')
+  assert.deepEqual(
+    guest.events.at(-1),
+    { kind: 'error', message: messages.expired },
+    'until they ask to play again',
+  )
 })
 
 test('a frame whose view differs from the server checksum is reported as a desync', async () => {
-  const {url} = await hub({}, fakeSimulation())
-  const good = (_commands: Command[], _removed: number[], player: Player) => fakeView(player.of('frame').length)
+  const { url } = await hub({}, fakeSimulation())
+  const good = (_commands: Command[], _removed: number[], player: Player) =>
+    fakeView(player.of('frame').length)
   const host = new Player(url, '', 'Host', 'rain', good)
   const code = (await host.until((self) => self.lobby())).code
   const bad = new Player(url, code, 'Bad', 'rain', (_commands, _removed, player) => {
@@ -381,8 +411,8 @@ test('a frame whose view differs from the server checksum is reported as a desyn
   assert.equal(host.of('error').length + silent.of('error').length, 0)
 })
 
-test('clients stepping the real simulation match the server checksums', {timeout: 10_000}, async () => {
-  const {url} = await hub({}, {create: realSimulation, log: [], commands: []})
+test('clients stepping the real simulation match the server checksums', { timeout: 10_000 }, async () => {
+  const { url } = await hub({}, { create: realSimulation, log: [], commands: [] })
   const simulations = new Map<Player, Simulation>()
   const step = (commands: Command[], removed: number[], player: Player) => {
     const simulation = simulations.get(player)
@@ -396,19 +426,21 @@ test('clients stepping the real simulation match the server checksums', {timeout
   await host.until((self) => self.lobby()?.pilots.length === 2)
   host.connection.start()
   for (const player of [host, guest]) {
-    const {run} = await player.until((self) => self.of('start')[0])
+    const { run } = await player.until((self) => self.of('start')[0])
     simulations.set(player, realSimulation(run))
   }
-  host.connection.send({...neutral, fire: true, x: 1, yaw: 0.5})
-  guest.connection.send({...neutral, fire: true, z: -1, yaw: -2, weapon: 1})
-  await Promise.all([host, guest].map((player) => player.until((self) => self.of('frame').length > checksumInterval * 4)))
+  host.connection.send({ ...neutral, fire: true, x: 1, yaw: 0.5 })
+  guest.connection.send({ ...neutral, fire: true, z: -1, yaw: -2, weapon: 1 })
+  await Promise.all(
+    [host, guest].map((player) => player.until((self) => self.of('frame').length > checksumInterval * 4)),
+  )
   for (const player of [host, guest]) assert.deepEqual(player.of('error'), [])
   assert.deepEqual(simulations.get(host)?.view(), simulations.get(guest)?.view())
 })
 
 test('the last pilot standing keeps playing, an empty game is dropped', async () => {
-  const {url, coop} = await hub()
-  const {host, players} = await lobby(url)
+  const { url, coop } = await hub()
+  const { host, players } = await lobby(url)
   host.connection.start()
   const guest = players[1] as Player
   await guest.until((player) => player.of('frame').length > 0)
@@ -422,17 +454,26 @@ test('the last pilot standing keeps playing, an empty game is dropped', async ()
 // ------------------------------------------------------------------ hostile clients and limits
 
 test('malformed messages and protocol violations disconnect with an error', async () => {
-  const {url} = await hub()
+  const { url } = await hub()
   const garbage = await raw(url)
   garbage.socket.send('{"_tag":"join"')
   assert.equal(await garbage.error(), messages.invalid)
 
   const early = await raw(url)
-  early.socket.send(JSON.stringify({_tag: 'input', controls: neutral}))
+  early.socket.send(JSON.stringify({ _tag: 'input', controls: neutral }))
   assert.equal(await early.error(), messages.invalid)
 
   const outdated = await raw(url)
-  outdated.socket.send(JSON.stringify({_tag: 'join', version: version + 1, code: '', map: 'rain', name: 'Old', loadout: standard}))
+  outdated.socket.send(
+    JSON.stringify({
+      _tag: 'join',
+      version: version + 1,
+      code: '',
+      map: 'rain',
+      name: 'Old',
+      loadout: standard,
+    }),
+  )
   assert.equal(await outdated.error(), messages.version)
 
   const binary = await raw(url)
@@ -447,19 +488,19 @@ test('malformed messages and protocol violations disconnect with an error', asyn
   const cheater = await raw(url)
   cheater.join()
   await waitFor(() => cheater.received.length > 0)
-  cheater.socket.send(JSON.stringify({_tag: 'input', controls: {...neutral, x: 5}}))
+  cheater.socket.send(JSON.stringify({ _tag: 'input', controls: { ...neutral, x: 5 } }))
   assert.equal(await cheater.error(), messages.invalid)
 })
 
 test('oversized messages, floods and idle sockets are cut off', async () => {
-  const {url} = await hub({maxMessageRate: 10, joinTimeoutMs: 100})
+  const { url } = await hub({ maxMessageRate: 10, joinTimeoutMs: 100 })
   const big = await raw(url)
   big.socket.send('x'.repeat(10_000))
   await waitFor(() => big.isClosed())
 
   const flood = await raw(url)
   flood.join()
-  for (let i = 0; i < 30; i++) flood.socket.send(JSON.stringify({_tag: 'input', controls: neutral}))
+  for (let i = 0; i < 30; i++) flood.socket.send(JSON.stringify({ _tag: 'input', controls: neutral }))
   assert.equal(await flood.error(), messages.flood)
 
   const idle = await raw(url)
@@ -467,7 +508,7 @@ test('oversized messages, floods and idle sockets are cut off', async () => {
 })
 
 test('connection, room and guessing limits hold', async () => {
-  const {url} = await hub({maxConnectionsPerAddress: 2, maxRooms: 1, maxFailedJoins: 2})
+  const { url } = await hub({ maxConnectionsPerAddress: 2, maxRooms: 1, maxFailedJoins: 2 })
   const first = new Player(url)
   await first.until((player) => player.lobby())
   const second = new Player(url)
@@ -479,7 +520,11 @@ test('connection, room and guessing limits hold', async () => {
     await delay(50)
   }
   const right = new Player(url, first.lobby()?.code)
-  assert.equal(await right.until((player) => player.of('error')[0]?.message), messages.attempts, 'even with the right code')
+  assert.equal(
+    await right.until((player) => player.of('error')[0]?.message),
+    messages.attempts,
+    'even with the right code',
+  )
   await delay(50)
 
   const a = await raw(url)
@@ -489,21 +534,21 @@ test('connection, room and guessing limits hold', async () => {
 })
 
 test('a stale lobby expires', async () => {
-  const {url, coop} = await hub({lobbyTimeoutMs: 50, heartbeatMs: 40})
+  const { url, coop } = await hub({ lobbyTimeoutMs: 50, heartbeatMs: 40 })
   const player = new Player(url)
   assert.equal(await player.until((self) => self.of('error')[0]?.message), messages.expired)
   assert.equal(coop.stats().rooms, 0)
 })
 
 test('shutting down tells players why', async () => {
-  const {url, close} = await hub()
-  const {players} = await lobby(url)
+  const { url, close } = await hub()
+  const { players } = await lobby(url)
   await close()
   for (const player of players) assert.equal(player.of('error')[0]?.message, messages.shutdown)
 })
 
 test('an unreachable server is reported once', async () => {
-  const {port, close} = await hub()
+  const { port, close } = await hub()
   await close()
   const player = new Player(`ws://127.0.0.1:${port}/coop`)
   assert.equal(await player.until((self) => self.of('error')[0]?.message), messages.unreachable)
@@ -515,7 +560,7 @@ test('an unreachable server is reported once', async () => {
 
 async function distFolder() {
   const root = await mkdtemp(join(tmpdir(), 'cyberquest-net-'))
-  cleanups.push(() => rm(root, {recursive: true, force: true}))
+  cleanups.push(() => rm(root, { recursive: true, force: true }))
   await mkdir(join(root, 'assets'))
   await writeFile(join(root, 'index.html'), '<!doctype html><title>CyberQuest</title>')
   await writeFile(join(root, 'assets', 'game.js'), 'console.log(1)')
@@ -523,26 +568,28 @@ async function distFolder() {
 }
 
 function get(port: number, path: string) {
-  return new Promise<{status: number; headers: Record<string, string | string[] | undefined>; body: string}>(
-    (resolve, reject) => {
-      const request = httpRequest({host: '127.0.0.1', port, path}, (response) => {
-        let body = ''
-        response.setEncoding('utf8')
-        response.on('data', (chunk) => (body += chunk))
-        response.on('end', () => resolve({status: response.statusCode ?? 0, headers: response.headers, body}))
-      })
-      request.on('error', reject)
-      request.end()
-    },
-  )
+  return new Promise<{
+    status: number
+    headers: Record<string, string | string[] | undefined>
+    body: string
+  }>((resolve, reject) => {
+    const request = httpRequest({ host: '127.0.0.1', port, path }, (response) => {
+      let body = ''
+      response.setEncoding('utf8')
+      response.on('data', (chunk) => (body += chunk))
+      response.on('end', () => resolve({ status: response.statusCode ?? 0, headers: response.headers, body }))
+    })
+    request.on('error', reject)
+    request.end()
+  })
 }
 
 test('the production server serves the build and co-op on one port', async () => {
   const root = await distFolder()
-  const game = createServer({root, createSimulation: fakeSimulation().create})
+  const game = createServer({ root, createSimulation: fakeSimulation().create })
   cleanups.push(() => game.close())
   await new Promise<void>((resolve) => game.server.listen(0, '127.0.0.1', resolve))
-  const {port} = game.server.address() as AddressInfo
+  const { port } = game.server.address() as AddressInfo
 
   const index = await get(port, '/')
   assert.equal(index.status, 200)
@@ -557,7 +604,7 @@ test('the production server serves the build and co-op on one port', async () =>
   const dotted = await get(port, '/%2e%2e/%2e%2e/etc/passwd')
   assert.equal(dotted.body, index.body, 'dot segments resolve inside the root')
 
-  const {host, players} = await lobby(`ws://127.0.0.1:${port}/coop`)
+  const { host, players } = await lobby(`ws://127.0.0.1:${port}/coop`)
   host.connection.start()
   await (players[1] as Player).until((player) => player.of('frame').length > 3)
   await game.close()
@@ -565,18 +612,18 @@ test('the production server serves the build and co-op on one port', async () =>
 })
 
 test('the Vite plugin hosts co-op next to HMR in dev and preview', async () => {
-  const {createServer: createViteServer, preview} = await import('vite')
+  const { createServer: createViteServer, preview } = await import('vite')
   const root = await distFolder()
-  const plugin = coopPlugin({createSimulation: fakeSimulation().create, report: () => {}})
-  const shared = {root, configFile: false as const, logLevel: 'silent' as const, plugins: [plugin]}
+  const plugin = coopPlugin({ createSimulation: fakeSimulation().create, report: () => {} })
+  const shared = { root, configFile: false as const, logLevel: 'silent' as const, plugins: [plugin] }
 
-  const dev = await createViteServer({...shared, server: {port: 0, host: '127.0.0.1'}})
+  const dev = await createViteServer({ ...shared, server: { port: 0, host: '127.0.0.1' } })
   await dev.listen()
   cleanups.push(() => dev.close())
   assert.ok(dev.httpServer)
   const devPort = (dev.httpServer.address() as AddressInfo).port
   assert.equal((await get(devPort, '/')).status, 200)
-  const {host} = await lobby(`ws://127.0.0.1:${devPort}/coop`)
+  const { host } = await lobby(`ws://127.0.0.1:${devPort}/coop`)
   const hmr = new WebSocket(`ws://127.0.0.1:${devPort}/`, 'vite-hmr')
   await new Promise((resolve, reject) => {
     hmr.onmessage = resolve
@@ -586,7 +633,11 @@ test('the Vite plugin hosts co-op next to HMR in dev and preview', async () => {
   await dev.close()
   assert.equal(host.of('error')[0]?.message, messages.shutdown, 'stopping Vite stops co-op')
 
-  const served = await preview({...shared, build: {outDir: root}, preview: {port: 0, host: '127.0.0.1'}})
+  const served = await preview({
+    ...shared,
+    build: { outDir: root },
+    preview: { port: 0, host: '127.0.0.1' },
+  })
   cleanups.push(() => served.close())
   const previewPort = (served.httpServer.address() as AddressInfo).port
   assert.equal((await get(previewPort, '/')).status, 200)

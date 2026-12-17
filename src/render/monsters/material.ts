@@ -155,10 +155,12 @@ export function createMonsterMaterial(map: MapId, kind: KindId, detail: number):
   const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.2 })
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms)
-    shader.vertexShader = VERT_HEAD + shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      '#include <begin_vertex>\nvLocal = position; vPart = aPart; vFx = instFx;',
-    )
+    shader.vertexShader =
+      VERT_HEAD +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvLocal = position; vPart = aPart; vFx = instFx;',
+      )
     shader.fragmentShader = (FRAG_HEAD + shader.fragmentShader)
       .replace('#include <color_fragment>', FRAG_COLOR)
       .replace('#include <roughnessmap_fragment>', FRAG_ROUGH)

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {maps} from '../src/game.ts'
-import {pilot} from './pilot.ts'
+import { maps } from '../src/game.ts'
+import { pilot } from './pilot.ts'
 import { createSimulation } from '../src/sim/index.ts'
 import { HZ, MAX_BULLETS } from '../src/sim/catalog.ts'
 

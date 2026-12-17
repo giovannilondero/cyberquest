@@ -98,7 +98,9 @@ test('two browsers enter one room and both see combat', async ({ page, browser }
     await action(guest, /entra nella stanza/i).click()
     await action(page, /avvia missione/i).click()
     for (const client of [page, guest]) await expect(client.locator('.status')).toContainText(/ondata 01/i)
-    await Promise.all([page,guest].map(client=>expect(client.locator('.zone')).not.toContainText('00:00')))
+    await Promise.all(
+      [page, guest].map((client) => expect(client.locator('.zone')).not.toContainText('00:00')),
+    )
     await page.close()
     await expect(guest.getByText(/ha lasciato la partita/i)).toBeVisible()
     expect(messages).toEqual([[], []])
@@ -108,26 +110,45 @@ test('two browsers enter one room and both see combat', async ({ page, browser }
 })
 
 test('touch controls stay separate after rotating a phone', async ({ browser }) => {
- const page=await browser.newPage({hasTouch:true,viewport:{width:375,height:720}})
- try {
-  await prepare(page)
-  await action(page,/gioca in solo/i).tap()
-  await action(page,/avvia missione/i).tap()
-  const controls=page.locator('.stick, .slot, .ability')
-  await expect(page.locator('.stick')).toHaveCount(2)
-  for(const viewport of [{width:375,height:720},{width:844,height:390}]){
-    await page.setViewportSize(viewport)
-    await expect.poll(()=>controls.evaluateAll(nodes=>{
-      const rects=nodes.map(n=>n.getBoundingClientRect())
-      return rects.every((a,i)=>a.width>0&&a.height>0&&a.top>=0&&a.bottom<=innerHeight&&a.left>=0&&a.right<=innerWidth&&
-        rects.slice(i+1).every(b=>b.left>=a.right||b.right<=a.left||b.top>=a.bottom||b.bottom<=a.top))
-    })).toBe(true)
+  const page = await browser.newPage({ hasTouch: true, viewport: { width: 375, height: 720 } })
+  try {
+    await prepare(page)
+    await action(page, /gioca in solo/i).tap()
+    await action(page, /avvia missione/i).tap()
+    const controls = page.locator('.stick, .slot, .ability')
+    await expect(page.locator('.stick')).toHaveCount(2)
+    for (const viewport of [
+      { width: 375, height: 720 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await expect
+        .poll(() =>
+          controls.evaluateAll((nodes) => {
+            const rects = nodes.map((n) => n.getBoundingClientRect())
+            return rects.every(
+              (a, i) =>
+                a.width > 0 &&
+                a.height > 0 &&
+                a.top >= 0 &&
+                a.bottom <= innerHeight &&
+                a.left >= 0 &&
+                a.right <= innerWidth &&
+                rects
+                  .slice(i + 1)
+                  .every(
+                    (b) => b.left >= a.right || b.right <= a.left || b.top >= a.bottom || b.bottom <= a.top,
+                  ),
+            )
+          }),
+        )
+        .toBe(true)
+    }
+    await page.locator('.slot').last().tap()
+    await expect(page.locator('.slot.active')).toContainText('Plasma')
+    await page.locator('.ability').last().tap()
+    await expect(page.locator('.ability').last()).not.toHaveClass(/ready/)
+  } finally {
+    await page.close()
   }
-  await page.locator('.slot').last().tap()
-  await expect(page.locator('.slot.active')).toContainText('Plasma')
-  await page.locator('.ability').last().tap()
-  await expect(page.locator('.ability').last()).not.toHaveClass(/ready/)
- }finally{
-  await page.close()
- }
 })

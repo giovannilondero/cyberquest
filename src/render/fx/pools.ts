@@ -1,15 +1,21 @@
-import type {Decals, Sprites} from './batch.ts'
-import {G} from './batch.ts'
+import type { Decals, Sprites } from './batch.ts'
+import { G } from './batch.ts'
 
 export type Rgb = readonly [number, number, number]
 
 /** Spawn description; every omitted field takes a neutral default. */
 export interface Spark {
-  x: number; y: number; z: number
-  vx?: number; vy?: number; vz?: number
+  x: number
+  y: number
+  z: number
+  vx?: number
+  vy?: number
+  vz?: number
   life: number
-  size: number; size1?: number
-  c: Rgb; c1?: Rgb
+  size: number
+  size1?: number
+  c: Rgb
+  c1?: Rgb
   a?: number
   shape?: number
   drag?: number
@@ -17,7 +23,9 @@ export interface Spark {
   /** Tail length in seconds of velocity (velocity streak). */
   stretch?: number
   /** Fixed tail axis instead of velocity streak. */
-  ax?: number; ay?: number; az?: number
+  ax?: number
+  ay?: number
+  az?: number
   tail?: number
   bounce?: number
   jitter?: number
@@ -28,13 +36,37 @@ export interface Spark {
 }
 
 class Particle {
-  x = 0; y = 0; z = 0; vx = 0; vy = 0; vz = 0
-  age = 0; life = 0
-  s0 = 0; s1 = 0
-  r0 = 0; g0 = 0; b0 = 0; r1 = 0; g1 = 0; b1 = 0
-  a = 0; shape = 0; drag = 0; grav = 0; stretch = 0
-  ax = 0; ay = 0; az = 0; fixed = false
-  tail = 0; bounce = 0; jitter = 0; fade = 1.5; rise = 0; seed = 0
+  x = 0
+  y = 0
+  z = 0
+  vx = 0
+  vy = 0
+  vz = 0
+  age = 0
+  life = 0
+  s0 = 0
+  s1 = 0
+  r0 = 0
+  g0 = 0
+  b0 = 0
+  r1 = 0
+  g1 = 0
+  b1 = 0
+  a = 0
+  shape = 0
+  drag = 0
+  grav = 0
+  stretch = 0
+  ax = 0
+  ay = 0
+  az = 0
+  fixed = false
+  tail = 0
+  bounce = 0
+  jitter = 0
+  fade = 1.5
+  rise = 0
+  seed = 0
 }
 
 export class Particles {
@@ -65,18 +97,30 @@ export class Particles {
     }
     if (p === undefined) return
     const c1 = s.c1 ?? s.c
-    p.x = s.x; p.y = s.y; p.z = s.z
-    p.vx = s.vx ?? 0; p.vy = s.vy ?? 0; p.vz = s.vz ?? 0
-    p.age = 0; p.life = Math.max(s.life, 0.001)
-    p.s0 = s.size; p.s1 = s.size1 ?? s.size
-    p.r0 = s.c[0]; p.g0 = s.c[1]; p.b0 = s.c[2]
-    p.r1 = c1[0]; p.g1 = c1[1]; p.b1 = c1[2]
+    p.x = s.x
+    p.y = s.y
+    p.z = s.z
+    p.vx = s.vx ?? 0
+    p.vy = s.vy ?? 0
+    p.vz = s.vz ?? 0
+    p.age = 0
+    p.life = Math.max(s.life, 0.001)
+    p.s0 = s.size
+    p.s1 = s.size1 ?? s.size
+    p.r0 = s.c[0]
+    p.g0 = s.c[1]
+    p.b0 = s.c[2]
+    p.r1 = c1[0]
+    p.g1 = c1[1]
+    p.b1 = c1[2]
     p.a = s.a ?? 1
     p.shape = s.shape ?? 1
     p.drag = s.drag ?? 0
     p.grav = s.grav ?? 0
     p.stretch = s.stretch ?? 0
-    p.ax = s.ax ?? 0; p.ay = s.ay ?? 0; p.az = s.az ?? 0
+    p.ax = s.ax ?? 0
+    p.ay = s.ay ?? 0
+    p.az = s.az ?? 0
     p.fixed = s.ax !== undefined || s.ay !== undefined || s.az !== undefined
     p.tail = s.tail ?? (p.stretch > 0 || p.fixed ? 1 : 0)
     p.bounce = s.bounce ?? 0
@@ -101,14 +145,19 @@ export class Particles {
       alive++
       if (p.drag > 0) {
         const k = Math.exp(-p.drag * dt)
-        p.vx *= k; p.vy *= k; p.vz *= k
+        p.vx *= k
+        p.vy *= k
+        p.vz *= k
       }
       p.vy += p.grav * dt
-      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt
+      p.x += p.vx * dt
+      p.y += p.vy * dt
+      p.z += p.vz * dt
       if (p.bounce > 0 && p.y < 0.03 && p.vy < 0) {
         p.y = 0.03
         p.vy = -p.vy * p.bounce
-        p.vx *= 0.55; p.vz *= 0.55
+        p.vx *= 0.55
+        p.vz *= 0.55
       }
       if (p.jitter > 0 && Math.random() < dt * 9) {
         p.x += (Math.random() - 0.5) * p.jitter
@@ -122,9 +171,13 @@ export class Particles {
       const g = p.g0 + (p.g1 - p.g0) * t
       const b = p.b0 + (p.b1 - p.b0) * t
       const size = p.s0 + (p.s1 - p.s0) * t
-      let ax = p.ax, ay = p.ay, az = p.az
+      let ax = p.ax,
+        ay = p.ay,
+        az = p.az
       if (!p.fixed && p.stretch > 0) {
-        ax = -p.vx * p.stretch; ay = -p.vy * p.stretch; az = -p.vz * p.stretch
+        ax = -p.vx * p.stretch
+        ay = -p.vy * p.stretch
+        az = -p.vz * p.stretch
       }
       out.push(p.x, p.y, p.z, ax, ay, az, r, g, b, k, size, p.shape, p.tail, p.seed)
     }
@@ -134,8 +187,10 @@ export class Particles {
 
 /** Expanding/static ground decal description. */
 export interface Wave {
-  x: number; z: number
-  r0: number; r1?: number
+  x: number
+  z: number
+  r0: number
+  r1?: number
   life: number
   delay?: number
   c: Rgb
@@ -151,8 +206,23 @@ export interface Wave {
 }
 
 class Ring {
-  x = 0; z = 0; y = 0.03; r0 = 0; r1 = 0; age = 0; life = 0; delay = 0
-  r = 0; g = 0; b = 0; a = 0; shape = 0; th = 0; extra = 0; ease = 3; fade = 1.4
+  x = 0
+  z = 0
+  y = 0.03
+  r0 = 0
+  r1 = 0
+  age = 0
+  life = 0
+  delay = 0
+  r = 0
+  g = 0
+  b = 0
+  a = 0
+  shape = 0
+  th = 0
+  extra = 0
+  ease = 3
+  fade = 1.4
 }
 
 export class Rings {
@@ -179,10 +249,17 @@ export class Rings {
       this.cursor = (this.cursor + 1) % n
       if (p === undefined) return
     }
-    p.x = w.x; p.z = w.z; p.y = w.y ?? 0.03
-    p.r0 = w.r0; p.r1 = w.r1 ?? w.r0
-    p.age = 0; p.life = Math.max(w.life, 0.001); p.delay = w.delay ?? 0
-    p.r = w.c[0]; p.g = w.c[1]; p.b = w.c[2]
+    p.x = w.x
+    p.z = w.z
+    p.y = w.y ?? 0.03
+    p.r0 = w.r0
+    p.r1 = w.r1 ?? w.r0
+    p.age = 0
+    p.life = Math.max(w.life, 0.001)
+    p.delay = w.delay ?? 0
+    p.r = w.c[0]
+    p.g = w.c[1]
+    p.b = w.c[2]
     p.a = w.a ?? 1
     p.shape = w.shape ?? G.ring
     p.th = w.th ?? 0.08
@@ -200,7 +277,20 @@ export class Rings {
       const e = 1 - Math.pow(1 - t, p.ease)
       const radius = p.r0 + (p.r1 - p.r0) * e
       const k = p.a * Math.pow(1 - t, p.fade)
-      if (p.shape === G.scorch) dark.push(p.x, p.y - 0.01, p.z, p.r, p.g, p.b, k, radius, p.shape, 0, p.extra * Math.max(0, 1 - t * 6))
+      if (p.shape === G.scorch)
+        dark.push(
+          p.x,
+          p.y - 0.01,
+          p.z,
+          p.r,
+          p.g,
+          p.b,
+          k,
+          radius,
+          p.shape,
+          0,
+          p.extra * Math.max(0, 1 - t * 6),
+        )
       else glow.push(p.x, p.y, p.z, p.r, p.g, p.b, k, radius, p.shape, p.th / Math.max(radius, 0.01), p.extra)
     }
   }

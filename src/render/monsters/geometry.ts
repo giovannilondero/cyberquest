@@ -94,7 +94,15 @@ export function warp(geo: BufferGeometry, fn: (p: Vector3) => void): BufferGeome
 // ------------------------------------------------------------ primitives ---
 
 /** Noisy ellipsoid centred at the origin. */
-export function blob(rx: number, ry: number, rz: number, rough = 0.06, freq = 3, seed = 0, seg = 18): BufferGeometry {
+export function blob(
+  rx: number,
+  ry: number,
+  rz: number,
+  rough = 0.06,
+  freq = 3,
+  seed = 0,
+  seg = 18,
+): BufferGeometry {
   const g = new SphereGeometry(1, seg, Math.max(8, Math.round(seg * 0.7)))
   g.scale(rx, ry, rz)
   return roughen(g, rough * Math.min(rx, ry, rz) * 3, freq / Math.max(rx, rz), seed)

@@ -1,6 +1,6 @@
-import {defineConfig} from 'vite'
-import {createSimulation} from './src/sim/index.ts'
-import {coop} from './src/net/vite.ts'
+import { defineConfig } from 'vite'
+import { createSimulation } from './src/sim/index.ts'
+import { coop } from './src/net/vite.ts'
 
 export default defineConfig({
   // Cache Three separately from the hangar and the changing procedural models.
@@ -9,12 +9,12 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            {name:'three-core',test:/[\\/]three[\\/]build[\\/]three\.core\.js$/},
-            {name:'three-webgl',test:/[\\/]three[\\/]build[\\/]three\.module\.js$/},
+            { name: 'three-core', test: /[\\/]three[\\/]build[\\/]three\.core\.js$/ },
+            { name: 'three-webgl', test: /[\\/]three[\\/]build[\\/]three\.module\.js$/ },
           ],
         },
       },
     },
   },
-  plugins: [coop({createSimulation,warmupMs:3000})],
+  plugins: [coop({ createSimulation, warmupMs: 3000 })],
 })

@@ -7,12 +7,26 @@
 // computed on the CPU per frame and streamed as instance matrices; surface
 // detail, glowing weak spots and hit flashes are done in the shader.
 
-import { Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, Vector3, type Scene } from 'three'
+import {
+  Color,
+  DynamicDrawUsage,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Matrix4,
+  Vector3,
+  type Scene,
+} from 'three'
 import { bossRig } from './monsters/bosses.ts'
 import { bruteRig } from './monsters/brute.ts'
 import { crawlerRig } from './monsters/crawler.ts'
 import { GroundFx } from './monsters/ground.ts'
-import { PALETTES, createMonsterMaterial, type KindId, type MapId, type MonsterMaterial } from './monsters/material.ts'
+import {
+  PALETTES,
+  createMonsterMaterial,
+  type KindId,
+  type MapId,
+  type MonsterMaterial,
+} from './monsters/material.ts'
 import { at, clamp01, scratchFor, type PoseCtx, type Rig } from './monsters/rig.ts'
 import { spitterRig } from './monsters/spitter.ts'
 import { wispRig } from './monsters/wisp.ts'

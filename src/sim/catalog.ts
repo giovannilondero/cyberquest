@@ -1,4 +1,4 @@
-import type { Biome, Enemy, Loadout } from "../game.ts"
+import type { Biome, Enemy, Loadout } from '../game.ts'
 
 /** Simulation rate: every duration below is in ticks of this clock. */
 export const HZ = 60
@@ -10,8 +10,8 @@ export const PLAYER_RADIUS = 0.75
 /** Seconds a multiplayer draft waits before picking for the undecided. */
 export const DRAFT_SECONDS = 15
 
-export type Kind = Enemy["kind"]
-export const kinds = ["crawler", "spitter", "brute", "wisp", "boss"] as const satisfies readonly Kind[]
+export type Kind = Enemy['kind']
+export const kinds = ['crawler', 'spitter', 'brute', 'wisp', 'boss'] as const satisfies readonly Kind[]
 
 export interface EnemyStats {
   hp: number
@@ -34,7 +34,7 @@ export const enemyStats = {
 } as const satisfies Record<Kind, EnemyStats>
 
 export interface WaveSpec {
-  roster: Partial<Record<Exclude<Kind, "boss">, number>>
+  roster: Partial<Record<Exclude<Kind, 'boss'>, number>>
   /** Ticks between spawn bursts, burst size, and how many may be alive at once (solo). */
   interval: number
   burst: number
@@ -72,7 +72,7 @@ export const weapons = [
   { cooldown: 58, damage: 60, speed: 70, radius: 0.3, life: 40, pellets: 1, spread: 0, kick: 1 },
   { cooldown: 30, damage: 20, speed: 17, radius: 0.42, life: 80, pellets: 1, spread: 0.02, kick: 0.7 },
 ] as const satisfies readonly WeaponSpec[]
-export const bulletKinds = ["rifle", "shotgun", "rail", "plasma"] as const
+export const bulletKinds = ['rifle', 'shotgun', 'rail', 'plasma'] as const
 export const PLASMA_BLAST = { radius: 2.8, damage: 26 } as const
 
 interface RoleSpec {
@@ -92,23 +92,59 @@ interface RoleSpec {
 
 /** Assault hits hardest, Ghost lives in the bullets, Engineer owns the Breccia. */
 export const roles = {
-  assault: { hp: 10, speed: 0, damage: 1.2, cooldown: 1, iframes: 0.28, graze: 1, hackRadius: 6, hackDamage: 1, regen: 0, fireRate: 0.88, pellets: 2 },
-  ghost: { hp: -10, speed: 0.6, damage: 1, cooldown: 0.7, iframes: 0.45, graze: 1.6, hackRadius: 6, hackDamage: 1, regen: 0, fireRate: 1, pellets: 0 },
-  engineer: { hp: 0, speed: 0, damage: 0.9, cooldown: 1, iframes: 0.28, graze: 1, hackRadius: 8.5, hackDamage: 1.7, regen: 1.2, fireRate: 1, pellets: 0 },
-} as const satisfies Record<Loadout["role"], RoleSpec>
+  assault: {
+    hp: 10,
+    speed: 0,
+    damage: 1.2,
+    cooldown: 1,
+    iframes: 0.28,
+    graze: 1,
+    hackRadius: 6,
+    hackDamage: 1,
+    regen: 0,
+    fireRate: 0.88,
+    pellets: 2,
+  },
+  ghost: {
+    hp: -10,
+    speed: 0.6,
+    damage: 1,
+    cooldown: 0.7,
+    iframes: 0.45,
+    graze: 1.6,
+    hackRadius: 6,
+    hackDamage: 1,
+    regen: 0,
+    fireRate: 1,
+    pellets: 0,
+  },
+  engineer: {
+    hp: 0,
+    speed: 0,
+    damage: 0.9,
+    cooldown: 1,
+    iframes: 0.28,
+    graze: 1,
+    hackRadius: 8.5,
+    hackDamage: 1.7,
+    regen: 1.2,
+    fireRate: 1,
+    pellets: 0,
+  },
+} as const satisfies Record<Loadout['role'], RoleSpec>
 
 export const armorSpecs = {
   light: { hp: 80, speed: 0.9, cooldown: -0.15 },
   medium: { hp: 110, speed: 0, cooldown: 0 },
   heavy: { hp: 150, speed: -1, cooldown: 0.3 },
-} as const satisfies Record<Loadout["armor"], { hp: number; speed: number; cooldown: number }>
+} as const satisfies Record<Loadout['armor'], { hp: number; speed: number; cooldown: number }>
 
 /** Tracks steady the aim; spiders dash often. */
 export const legSpecs = {
   biped: { hp: 0, speed: 7, cooldown: 1.4, spread: 1 },
   tracks: { hp: 25, speed: 6, cooldown: 1.9, spread: 0.5 },
   spider: { hp: -10, speed: 8.2, cooldown: 1, spread: 1 },
-} as const satisfies Record<Loadout["legs"], { hp: number; speed: number; cooldown: number; spread: number }>
+} as const satisfies Record<Loadout['legs'], { hp: number; speed: number; cooldown: number; spread: number }>
 
 /** Pilot stats: speed in units/s, damage as a multiplier, cooldown as dash seconds. */
 export const stats = (loadout: Loadout): { hp: number; speed: number; damage: number; cooldown: number } => {
@@ -124,20 +160,23 @@ export const stats = (loadout: Loadout): { hp: number; speed: number; damage: nu
 }
 
 export const upgrades = {
-  overclock: { name: "Overclock", description: "Tutte le armi sparano il 15% più velocemente." },
-  calibro: { name: "Calibro pesante", description: "+20% danni con ogni arma." },
-  servo: { name: "Servomotori", description: "+12% velocità di movimento." },
-  piastre: { name: "Piastre reattive", description: "+25 integrità massima, ripristinata subito." },
-  nanoriparazione: { name: "Nanoriparazione", description: "Riparazione completa e +1 integrità al secondo." },
-  propulsori: { name: "Propulsori", description: "Lo scatto si ricarica il 25% più in fretta." },
-  fase: { name: "Fase fantasma", description: "Lo scatto rende intangibile per 0,15 s in più." },
-  breccia: { name: "Breccia ampia", description: "Il raggio dell'hack cresce del 30%." },
-  rasoio: { name: "Rasoio", description: "Sfiorare i proiettili carica la Breccia il 50% in più." },
-  sifone: { name: "Sifone", description: "Ogni nemico abbattuto ripara 3 integrità." },
-  frammenti: { name: "Frammentazione", description: "I nemici abbattuti esplodono in 5 schegge amiche." },
-  gemella: { name: "Canna gemella", description: "+1 proiettile al fucile, +3 pallini a pompa." },
-  condensatore: { name: "Condensatore", description: "La Breccia si ricarica da sola del 3% al secondo." },
-  traccianti: { name: "Traccianti", description: "Fucile e plasma curvano verso il nemico più vicino." },
+  overclock: { name: 'Overclock', description: 'Tutte le armi sparano il 15% più velocemente.' },
+  calibro: { name: 'Calibro pesante', description: '+20% danni con ogni arma.' },
+  servo: { name: 'Servomotori', description: '+12% velocità di movimento.' },
+  piastre: { name: 'Piastre reattive', description: '+25 integrità massima, ripristinata subito.' },
+  nanoriparazione: {
+    name: 'Nanoriparazione',
+    description: 'Riparazione completa e +1 integrità al secondo.',
+  },
+  propulsori: { name: 'Propulsori', description: 'Lo scatto si ricarica il 25% più in fretta.' },
+  fase: { name: 'Fase fantasma', description: 'Lo scatto rende intangibile per 0,15 s in più.' },
+  breccia: { name: 'Breccia ampia', description: "Il raggio dell'hack cresce del 30%." },
+  rasoio: { name: 'Rasoio', description: 'Sfiorare i proiettili carica la Breccia il 50% in più.' },
+  sifone: { name: 'Sifone', description: 'Ogni nemico abbattuto ripara 3 integrità.' },
+  frammenti: { name: 'Frammentazione', description: 'I nemici abbattuti esplodono in 5 schegge amiche.' },
+  gemella: { name: 'Canna gemella', description: '+1 proiettile al fucile, +3 pallini a pompa.' },
+  condensatore: { name: 'Condensatore', description: 'La Breccia si ricarica da sola del 3% al secondo.' },
+  traccianti: { name: 'Traccianti', description: 'Fucile e plasma curvano verso il nemico più vicino.' },
 } as const satisfies Record<string, { name: string; description: string }>
 
 export type UpgradeId = keyof typeof upgrades
@@ -145,14 +184,29 @@ export const upgradeIds = Object.keys(upgrades) as UpgradeId[]
 export const isUpgrade = (id: string): id is UpgradeId => id in upgrades
 /** Stacks an upgrade may reach; past it the draft stops offering it. */
 export const upgradeLimit: Record<UpgradeId, number> = {
-  overclock: 3, calibro: 3, servo: 2, piastre: 3, nanoriparazione: 2, propulsori: 2, fase: 2,
-  breccia: 2, rasoio: 2, sifone: 2, frammenti: 2, gemella: 2, condensatore: 2, traccianti: 1,
+  overclock: 3,
+  calibro: 3,
+  servo: 2,
+  piastre: 3,
+  nanoriparazione: 2,
+  propulsori: 2,
+  fase: 2,
+  breccia: 2,
+  rasoio: 2,
+  sifone: 2,
+  frammenti: 2,
+  gemella: 2,
+  condensatore: 2,
+  traccianti: 1,
 }
 
 /** Per-biome flavour applied to every hostile pattern. */
 export const biomes = {
-  rain: { bulletSpeed: 1.1, crawlerSpeed: 1, bossAdds: "crawler" },
-  lava: { bulletSpeed: 0.9, crawlerSpeed: 1.15, bossAdds: "crawler" },
-  forest: { bulletSpeed: 1, crawlerSpeed: 1, bossAdds: "wisp" },
-  abyss: { bulletSpeed: 1, crawlerSpeed: 0.85, bossAdds: "wisp" },
-} as const satisfies Record<Biome, { bulletSpeed: number; crawlerSpeed: number; bossAdds: Exclude<Kind, "boss"> }>
+  rain: { bulletSpeed: 1.1, crawlerSpeed: 1, bossAdds: 'crawler' },
+  lava: { bulletSpeed: 0.9, crawlerSpeed: 1.15, bossAdds: 'crawler' },
+  forest: { bulletSpeed: 1, crawlerSpeed: 1, bossAdds: 'wisp' },
+  abyss: { bulletSpeed: 1, crawlerSpeed: 0.85, bossAdds: 'wisp' },
+} as const satisfies Record<
+  Biome,
+  { bulletSpeed: number; crawlerSpeed: number; bossAdds: Exclude<Kind, 'boss'> }
+>

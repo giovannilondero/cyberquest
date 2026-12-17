@@ -26,15 +26,34 @@ function body(): Kit {
     const w = 0.3 + 0.05 * Math.sin(i * 1.1) - (i > 3 ? 0.05 : 0)
     const y = 0.47 + (i >= 2 ? 0.04 : 0) - i * 0.008
     k.add(plate(w, 0.085, 0.16, 0.7, i), { shell: 1, at: [0, y, z], rot: [-0.1, 0, 0] })
-    k.add(horn(0.13 + 0.03 * (i % 2), 0.035, -0.35, 0.6), { shell: 1, at: [0, y + 0.07, z - 0.02], rot: [-0.75, 0, 0] })
-    k.add(horn(0.11, 0.03, 0.25, 0.7), { shell: 1, at: [w * 0.92, y - 0.04, z], rot: [-0.3, 0, -1.25], mirror: true })
+    k.add(horn(0.13 + 0.03 * (i % 2), 0.035, -0.35, 0.6), {
+      shell: 1,
+      at: [0, y + 0.07, z - 0.02],
+      rot: [-0.75, 0, 0],
+    })
+    k.add(horn(0.11, 0.03, 0.25, 0.7), {
+      shell: 1,
+      at: [w * 0.92, y - 0.04, z],
+      rot: [-0.3, 0, -1.25],
+      mirror: true,
+    })
     if (i > 0 && i < plates - 1)
-      k.add(new SphereGeometry(1, 8, 6), { glow: 1, at: [w * 0.85, y - 0.08, z + 0.11], scale: [0.04, 0.03, 0.06], mirror: true })
+      k.add(new SphereGeometry(1, 8, 6), {
+        glow: 1,
+        at: [w * 0.85, y - 0.08, z + 0.11],
+        scale: [0.04, 0.03, 0.06],
+        mirror: true,
+      })
   }
   // head
   k.add(blob(0.17, 0.12, 0.2, 0.05, 4, 3), { shell: 1, at: [0, H - 0.02, 0.43] })
   k.add(plate(0.2, 0.06, 0.14, 0.6, 7), { shell: 1, at: [0, H + 0.07, 0.47], rot: [0.22, 0, 0] })
-  k.add(horn(0.17, 0.032, 0.55, 0.8), { shell: 1, at: [0.08, H + 0.1, 0.5], rot: [1.05, 0, -0.35], mirror: true })
+  k.add(horn(0.17, 0.032, 0.55, 0.8), {
+    shell: 1,
+    at: [0.08, H + 0.1, 0.5],
+    rot: [1.05, 0, -0.35],
+    mirror: true,
+  })
   const eye = new SphereGeometry(1, 8, 6)
   k.add(eye.clone(), { glow: 1, at: [0.07, H + 0.04, 0.58], scale: 0.03, mirror: true })
   k.add(eye.clone(), { glow: 1, at: [0.12, H + 0.02, 0.52], scale: 0.024, mirror: true })
@@ -46,7 +65,10 @@ function body(): Kit {
 
 function tail(): Kit {
   const k = new Kit()
-  k.add(limb(0.46, 0.1, 0.035, { claw: 0.35, spurs: 2, spurLen: 0.08, seed: 5 }), { shell: 1, rot: [0, Math.PI, Math.PI] })
+  k.add(limb(0.46, 0.1, 0.035, { claw: 0.35, spurs: 2, spurLen: 0.08, seed: 5 }), {
+    shell: 1,
+    rot: [0, Math.PI, Math.PI],
+  })
   k.add(blob(0.055, 0.05, 0.08, 0.04, 6, 9), { glow: 1, at: [0, 0.03, -0.34] })
   return k
 }
@@ -59,9 +81,16 @@ export function crawlerRig(): Rig {
     { geometry: body().build(), count: 1 },
     { geometry: tail().build(), count: 1 },
     { geometry: mandible, count: 2 },
-    { geometry: new Kit().add(limb(A, 0.055, 0.035, { spurs: 1, spurLen: 0.09, seed: 1 }), { shell: 1 }).build(), count: 6 },
     {
-      geometry: new Kit().add(limb(B, 0.038, 0.012, { claw: 0.2, spurs: 2, spurLen: 0.06, seed: 2 }), { shell: 1 }).build(),
+      geometry: new Kit()
+        .add(limb(A, 0.055, 0.035, { spurs: 1, spurLen: 0.09, seed: 1 }), { shell: 1 })
+        .build(),
+      count: 6,
+    },
+    {
+      geometry: new Kit()
+        .add(limb(B, 0.038, 0.012, { claw: 0.2, spurs: 2, spurLen: 0.06, seed: 2 }), { shell: 1 })
+        .build(),
       count: 6,
     },
   ]
@@ -89,8 +118,18 @@ export function crawlerRig(): Rig {
       )
       at(out, 0)[0]?.copy(B0)
       const tailM = at(at(out, 1), 0)
-      child(tailM, B0, 0, H + 0.06, -0.72, 0.55 + 0.75 * c + Math.sin(t * 3.1 + ctx.seed * 5) * 0.08, Math.sin(t * 2.2 + ctx.seed * 7) * 0.3, 0)
-      const open = 0.25 + 0.75 * c + ctx.recoil * -0.5 + Math.max(0, Math.sin(t * (6 + 20 * c) + ctx.seed * 3)) * 0.18
+      child(
+        tailM,
+        B0,
+        0,
+        H + 0.06,
+        -0.72,
+        0.55 + 0.75 * c + Math.sin(t * 3.1 + ctx.seed * 5) * 0.08,
+        Math.sin(t * 2.2 + ctx.seed * 7) * 0.3,
+        0,
+      )
+      const open =
+        0.25 + 0.75 * c + ctx.recoil * -0.5 + Math.max(0, Math.sin(t * (6 + 20 * c) + ctx.seed * 3)) * 0.18
       const mands = at(out, 2)
       child(at(mands, 0), B0, 0.06, H - 0.05, 0.6, 0.1, open, 0)
       child(at(mands, 1), B0, -0.06, H - 0.05, 0.6, 0.1, -open, Math.PI)

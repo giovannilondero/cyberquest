@@ -1,80 +1,80 @@
-import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 /** Playable rectangle (half extents around origin). */
-export const HX = 22;
-export const HZ = 16;
+export const HX = 22
+export const HZ = 16
 
-export type Updater = (time: number, x: number, z: number) => void;
+export type Updater = (time: number, x: number, z: number) => void
 
 export interface Ctx {
-  readonly scene: THREE.Scene;
-  readonly root: THREE.Group;
-  readonly high: boolean;
-  readonly uTime: { value: number };
-  readonly uPlayer: { value: THREE.Vector3 };
-  readonly uFogColor: { value: THREE.Color };
-  readonly uFogDensity: { value: number };
-  readonly updaters: Updater[];
-  readonly rng: () => number;
+  readonly scene: THREE.Scene
+  readonly root: THREE.Group
+  readonly high: boolean
+  readonly uTime: { value: number }
+  readonly uPlayer: { value: THREE.Vector3 }
+  readonly uFogColor: { value: THREE.Color }
+  readonly uFogDensity: { value: number }
+  readonly updaters: Updater[]
+  readonly rng: () => number
 }
 
 export function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
+  let a = seed >>> 0
   return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
 }
 
 /** Signed distance from point to the playable rectangle (negative inside). */
 export function rectSd(x: number, z: number, hx = HX, hz = HZ): number {
-  const dx = Math.abs(x) - hx;
-  const dz = Math.abs(z) - hz;
-  const ox = Math.max(dx, 0);
-  const oz = Math.max(dz, 0);
-  return Math.hypot(ox, oz) + Math.min(Math.max(dx, dz), 0);
+  const dx = Math.abs(x) - hx
+  const dz = Math.abs(z) - hz
+  const ox = Math.max(dx, 0)
+  const oz = Math.max(dz, 0)
+  return Math.hypot(ox, oz) + Math.min(Math.max(dx, dz), 0)
 }
 
 export const smooth = (e0: number, e1: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
-  return t * t * (3 - 2 * t);
-};
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)))
+  return t * t * (3 - 2 * t)
+}
 
 /** Cheap CPU value noise (deterministic). */
 function hash2(x: number, z: number): number {
-  const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453123;
-  return s - Math.floor(s);
+  const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453123
+  return s - Math.floor(s)
 }
 export function noise2(x: number, z: number): number {
-  const ix = Math.floor(x);
-  const iz = Math.floor(z);
-  const fx = x - ix;
-  const fz = z - iz;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uz = fz * fz * (3 - 2 * fz);
-  const a = hash2(ix, iz);
-  const b = hash2(ix + 1, iz);
-  const c = hash2(ix, iz + 1);
-  const d = hash2(ix + 1, iz + 1);
-  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+  const ix = Math.floor(x)
+  const iz = Math.floor(z)
+  const fx = x - ix
+  const fz = z - iz
+  const ux = fx * fx * (3 - 2 * fx)
+  const uz = fz * fz * (3 - 2 * fz)
+  const a = hash2(ix, iz)
+  const b = hash2(ix + 1, iz)
+  const c = hash2(ix, iz + 1)
+  const d = hash2(ix + 1, iz + 1)
+  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz
 }
 export function fbm2(x: number, z: number, oct = 4): number {
-  let s = 0;
-  let a = 0.5;
-  let px = x;
-  let pz = z;
+  let s = 0
+  let a = 0.5
+  let px = x
+  let pz = z
   for (let i = 0; i < oct; i++) {
-    s += a * noise2(px, pz);
-    const nx = 1.6 * px + 1.2 * pz;
-    pz = -1.2 * px + 1.6 * pz;
-    px = nx;
-    a *= 0.5;
+    s += a * noise2(px, pz)
+    const nx = 1.6 * px + 1.2 * pz
+    pz = -1.2 * px + 1.6 * pz
+    px = nx
+    a *= 0.5
   }
-  return s;
+  return s
 }
 
 /* ------------------------------------------------------------------ GLSL */
@@ -98,7 +98,7 @@ float caustic(vec2 p, float t){ vec2 i = p; float c = 1.; const float inten = .0
     i = p + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
     c += 1. / length(vec2(p.x / (sin(i.x + tt) / inten), p.y / (cos(i.y + tt) / inten))); }
   c /= 4.; c = 1.17 - pow(c, 1.4); return pow(abs(c), 8.); }
-`;
+`
 
 export const GLSL_NOISE = /* glsl */ `${GLSL_NOISE_BASE}
 // screen-space derivative bump (view-space normal in, view-space normal out)
@@ -107,39 +107,39 @@ vec3 bumpN(vec3 n, float h, float k){ vec3 p = -vViewPosition; vec3 dpx = dFdx(p
   float det = dot(dpx, r1); vec3 g = sign(det) * (dhx * r1 + dhy * r2); return normalize(abs(det) * n - g); }
 vec3 toWorldN(vec3 n){ return normalize((vec4(n, 0.) * viewMatrix).xyz); }
 vec3 toViewN(vec3 n){ return normalize((viewMatrix * vec4(n, 0.)).xyz); }
-`;
+`
 
 /* -------------------------------------------------------- material patch */
 
 export interface Patch {
   /** extra uniforms (shared objects allowed) */
-  readonly uniforms?: Record<string, THREE.IUniform>;
-  readonly vertexHead?: string;
+  readonly uniforms?: Record<string, THREE.IUniform>
+  readonly vertexHead?: string
   /** runs after begin_vertex; may modify `transformed`; has `instO` (instance world origin) */
-  readonly vertex?: string;
-  readonly fragHead?: string;
+  readonly vertex?: string
+  readonly fragHead?: string
   /** runs after map_fragment; declare shared locals here; has vW, vWN, vIO */
-  readonly pre?: string;
-  readonly roughness?: string;
-  readonly metalness?: string;
+  readonly pre?: string
+  readonly roughness?: string
+  readonly metalness?: string
   /** modify view-space `normal` */
-  readonly normal?: string;
-  readonly emissive?: string;
+  readonly normal?: string
+  readonly emissive?: string
   /** modify `outgoingLight` */
-  readonly post?: string;
+  readonly post?: string
 }
 
-let patchSerial = 0;
+let patchSerial = 0
 
 export function patch<M extends THREE.MeshStandardMaterial>(mat: M, ctx: Ctx, p: Patch): M {
-  const key = `arena-patch-${patchSerial++}`;
+  const key = `arena-patch-${patchSerial++}`
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms['uTime'] = ctx.uTime;
-    shader.uniforms['uPlayer'] = ctx.uPlayer;
-    if (p.uniforms) Object.assign(shader.uniforms, p.uniforms);
+    shader.uniforms['uTime'] = ctx.uTime
+    shader.uniforms['uPlayer'] = ctx.uPlayer
+    if (p.uniforms) Object.assign(shader.uniforms, p.uniforms)
     const uniDecl = Object.keys(p.uniforms ?? {})
       .map((k) => {
-        const v = (p.uniforms ?? {})[k]?.value as unknown;
+        const v = (p.uniforms ?? {})[k]?.value as unknown
         const t =
           typeof v === 'number'
             ? 'float'
@@ -153,12 +153,12 @@ export function patch<M extends THREE.MeshStandardMaterial>(mat: M, ctx: Ctx, p:
                     ? 'sampler2D'
                     : Array.isArray(v)
                       ? `vec3`
-                      : 'float';
-        if (Array.isArray(v)) return `uniform vec3 ${k}[${v.length}];`;
-        return `uniform ${t} ${k};`;
+                      : 'float'
+        if (Array.isArray(v)) return `uniform vec3 ${k}[${v.length}];`
+        return `uniform ${t} ${k};`
       })
-      .join('\n');
-    const head = `uniform float uTime;\nuniform vec3 uPlayer;\n${uniDecl}\nvarying vec3 vW;\nvarying vec3 vWN;\nvarying vec3 vIO;\n`;
+      .join('\n')
+    const head = `uniform float uTime;\nuniform vec3 uPlayer;\n${uniDecl}\nvarying vec3 vW;\nvarying vec3 vWN;\nvarying vec3 vIO;\n`
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${head}\n${GLSL_NOISE_VERT}\n${p.vertexHead ?? ''}`)
       .replace(
@@ -182,7 +182,7 @@ ${p.vertex ?? ''}`,
 aw = instanceMatrix * aw;
 #endif
 vW = (modelMatrix * aw).xyz; }`,
-      );
+      )
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${head}\n${GLSL_NOISE}\n${p.fragHead ?? ''}`)
       .replace('#include <map_fragment>', `#include <map_fragment>\n${p.pre ?? ''}`)
@@ -190,10 +190,10 @@ vW = (modelMatrix * aw).xyz; }`,
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${p.metalness ?? ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${p.normal ?? ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${p.emissive ?? ''}`)
-      .replace('#include <opaque_fragment>', `${p.post ?? ''}\n#include <opaque_fragment>`);
-  };
-  mat.customProgramCacheKey = () => key;
-  return mat;
+      .replace('#include <opaque_fragment>', `${p.post ?? ''}\n#include <opaque_fragment>`)
+  }
+  mat.customProgramCacheKey = () => key
+  return mat
 }
 
 /** Vertex-side noise (subset; avoids bumpN which needs vViewPosition in frag). */
@@ -201,7 +201,7 @@ export const GLSL_NOISE_VERT = /* glsl */ `
 float vhash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoiseV(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3. - 2. * f);
   return mix(mix(vhash12(i), vhash12(i + vec2(1., 0.)), u.x), mix(vhash12(i + vec2(0., 1.)), vhash12(i + 1.), u.x), u.y); }
-`;
+`
 
 /* ---------------------------------------------------------- geometry kit */
 
@@ -213,16 +213,16 @@ export function heightfield(
   step: number,
   h: (x: number, z: number) => number,
 ): THREE.BufferGeometry {
-  const nx = Math.round((x1 - x0) / step);
-  const nz = Math.round((z1 - z0) / step);
-  const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, nx, nz);
-  g.rotateX(-Math.PI / 2);
-  g.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
-  const pos = g.attributes['position'] as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) pos.setY(i, h(pos.getX(i), pos.getZ(i)));
-  g.computeVertexNormals();
-  g.deleteAttribute('uv');
-  return g;
+  const nx = Math.round((x1 - x0) / step)
+  const nz = Math.round((z1 - z0) / step)
+  const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, nx, nz)
+  g.rotateX(-Math.PI / 2)
+  g.translate((x0 + x1) / 2, 0, (z0 + z1) / 2)
+  const pos = g.attributes['position'] as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) pos.setY(i, h(pos.getX(i), pos.getZ(i)))
+  g.computeVertexNormals()
+  g.deleteAttribute('uv')
+  return g
 }
 
 /** Rejection-sample positions within bounds. */
@@ -236,72 +236,87 @@ export function scatter(
   accept: (x: number, z: number) => boolean,
   maxTries = 40,
 ): Array<[number, number]> {
-  const out: Array<[number, number]> = [];
-  let tries = 0;
+  const out: Array<[number, number]> = []
+  let tries = 0
   while (out.length < count && tries < count * maxTries) {
-    tries++;
-    const x = x0 + rng() * (x1 - x0);
-    const z = z0 + rng() * (z1 - z0);
-    if (accept(x, z)) out.push([x, z]);
+    tries++
+    const x = x0 + rng() * (x1 - x0)
+    const z = z0 + rng() * (z1 - z0)
+    if (accept(x, z)) out.push([x, z])
   }
-  return out;
+  return out
 }
 
 export function merge(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const norm = geos.map((g) => {
-    const n = g.index ? g.toNonIndexed() : g;
-    for (const k of Object.keys(n.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') n.deleteAttribute(k);
-    if (!n.attributes['normal']) n.computeVertexNormals();
-    return n;
-  });
-  const m = mergeGeometries(norm, false);
-  if (!m) throw new Error('arena: merge failed');
-  for (const g of geos) g.dispose();
-  return m;
+    const n = g.index ? g.toNonIndexed() : g
+    for (const k of Object.keys(n.attributes))
+      if (k !== 'position' && k !== 'normal' && k !== 'color') n.deleteAttribute(k)
+    if (!n.attributes['normal']) n.computeVertexNormals()
+    return n
+  })
+  const m = mergeGeometries(norm, false)
+  if (!m) throw new Error('arena: merge failed')
+  for (const g of geos) g.dispose()
+  return m
 }
 
 /** Displace vertices of a geometry along normal by noise (organic rocks). */
-export function jitter(g: THREE.BufferGeometry, amp: number, freq: number, seed: number): THREE.BufferGeometry {
-  const pos = g.attributes['position'] as THREE.BufferAttribute;
-  const v = new THREE.Vector3();
+export function jitter(
+  g: THREE.BufferGeometry,
+  amp: number,
+  freq: number,
+  seed: number,
+): THREE.BufferGeometry {
+  const pos = g.attributes['position'] as THREE.BufferAttribute
+  const v = new THREE.Vector3()
   for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i);
-    const len = v.length() || 1;
-    const n = fbm2(v.x * freq + seed, v.z * freq + v.y * freq * 0.7 + seed * 1.3, 3) - 0.5;
-    v.multiplyScalar(1 + (n * amp) / len);
-    pos.setXYZ(i, v.x, v.y, v.z);
+    v.fromBufferAttribute(pos, i)
+    const len = v.length() || 1
+    const n = fbm2(v.x * freq + seed, v.z * freq + v.y * freq * 0.7 + seed * 1.3, 3) - 0.5
+    v.multiplyScalar(1 + (n * amp) / len)
+    pos.setXYZ(i, v.x, v.y, v.z)
   }
-  g.computeVertexNormals();
-  return g;
+  g.computeVertexNormals()
+  return g
 }
 
 export function instanced(
   ctx: Ctx,
   geo: THREE.BufferGeometry,
   mat: THREE.Material,
-  items: Array<{ x: number; y: number; z: number; s: number | THREE.Vector3; ry?: number; rx?: number; rz?: number; c?: THREE.Color }>,
+  items: Array<{
+    x: number
+    y: number
+    z: number
+    s: number | THREE.Vector3
+    ry?: number
+    rx?: number
+    rz?: number
+    c?: THREE.Color
+  }>,
   shadows: { cast: boolean; receive: boolean },
 ): THREE.InstancedMesh {
-  const m = new THREE.InstancedMesh(geo, mat, Math.max(1, items.length));
-  m.count = items.length;
-  const o = new THREE.Object3D();
+  const m = new THREE.InstancedMesh(geo, mat, Math.max(1, items.length))
+  m.count = items.length
+  const o = new THREE.Object3D()
   items.forEach((it, i) => {
-    o.position.set(it.x, it.y, it.z);
-    o.rotation.set(it.rx ?? 0, it.ry ?? 0, it.rz ?? 0);
-    if (typeof it.s === 'number') o.scale.setScalar(it.s);
-    else o.scale.copy(it.s);
-    o.updateMatrix();
-    m.setMatrixAt(i, o.matrix);
-    if (it.c) m.setColorAt(i, it.c);
-  });
-  m.instanceMatrix.needsUpdate = true;
-  if (m.instanceColor) m.instanceColor.needsUpdate = true;
-  m.castShadow = shadows.cast;
-  m.receiveShadow = shadows.receive;
-  m.computeBoundingSphere();
-  m.frustumCulled = false;
-  ctx.root.add(m);
-  return m;
+    o.position.set(it.x, it.y, it.z)
+    o.rotation.set(it.rx ?? 0, it.ry ?? 0, it.rz ?? 0)
+    if (typeof it.s === 'number') o.scale.setScalar(it.s)
+    else o.scale.copy(it.s)
+    o.updateMatrix()
+    m.setMatrixAt(i, o.matrix)
+    if (it.c) m.setColorAt(i, it.c)
+  })
+  m.instanceMatrix.needsUpdate = true
+  if (m.instanceColor) m.instanceColor.needsUpdate = true
+  m.castShadow = shadows.cast
+  m.receiveShadow = shadows.receive
+  m.computeBoundingSphere()
+  m.frustumCulled = false
+  ctx.root.add(m)
+  return m
 }
 
 /* --------------------------------------------------------------- lights */
@@ -313,64 +328,64 @@ export function addSun(
   dir: THREE.Vector3,
   extent = 32,
 ): THREE.DirectionalLight {
-  const l = new THREE.DirectionalLight(color, intensity);
-  l.castShadow = true;
-  const size = ctx.high ? 2048 : 1024;
-  l.shadow.mapSize.set(size, size);
-  const cam = l.shadow.camera;
-  cam.left = -extent;
-  cam.right = extent;
-  cam.top = extent;
-  cam.bottom = -extent;
-  cam.near = 1;
-  cam.far = 160;
-  l.shadow.bias = -0.0005;
-  l.shadow.normalBias = 0.04;
-  l.shadow.radius = 3;
-  ctx.root.add(l, l.target);
-  const d = dir.clone().normalize().multiplyScalar(70);
-  const texel = (extent * 2) / size;
+  const l = new THREE.DirectionalLight(color, intensity)
+  l.castShadow = true
+  const size = ctx.high ? 2048 : 1024
+  l.shadow.mapSize.set(size, size)
+  const cam = l.shadow.camera
+  cam.left = -extent
+  cam.right = extent
+  cam.top = extent
+  cam.bottom = -extent
+  cam.near = 1
+  cam.far = 160
+  l.shadow.bias = -0.0005
+  l.shadow.normalBias = 0.04
+  l.shadow.radius = 3
+  ctx.root.add(l, l.target)
+  const d = dir.clone().normalize().multiplyScalar(70)
+  const texel = (extent * 2) / size
   ctx.updaters.push((_t, x, z) => {
-    const sx = Math.round(x / texel) * texel;
-    const sz = Math.round(z / texel) * texel;
-    l.target.position.set(sx, 0, sz);
-    l.position.set(sx + d.x, d.y, sz + d.z);
-  });
-  return l;
+    const sx = Math.round(x / texel) * texel
+    const sz = Math.round(z / texel) * texel
+    l.target.position.set(sx, 0, sz)
+    l.position.set(sx + d.x, d.y, sz + d.z)
+  })
+  return l
 }
 
 /* ------------------------------------------------------------ particles */
 
 export interface ParticleOpts {
-  readonly count: number;
-  readonly box: THREE.Vector3;
+  readonly count: number
+  readonly box: THREE.Vector3
   /** y of box bottom */
-  readonly y0: number;
-  readonly vel: THREE.Vector3;
-  readonly size: THREE.Vector2;
-  readonly color: THREE.Color;
-  readonly opacity: number;
-  readonly mode: 'streak' | 'soft' | 'splash' | 'leaf';
-  readonly jitter?: number;
-  readonly additive?: boolean;
+  readonly y0: number
+  readonly vel: THREE.Vector3
+  readonly size: THREE.Vector2
+  readonly color: THREE.Color
+  readonly opacity: number
+  readonly mode: 'streak' | 'soft' | 'splash' | 'leaf'
+  readonly jitter?: number
+  readonly additive?: boolean
   /** optional rect mask (x0,z0,x1,z1) in world where particles may appear */
-  readonly mask?: THREE.Vector4;
+  readonly mask?: THREE.Vector4
   /** splash cycle rate */
-  readonly rate?: number;
+  readonly rate?: number
   /** flicker / twinkle amount */
-  readonly twinkle?: number;
-  readonly color2?: THREE.Color;
+  readonly twinkle?: number
+  readonly color2?: THREE.Color
 }
 
 export function particles(ctx: Ctx, o: ParticleOpts): THREE.Mesh {
-  const base = new THREE.PlaneGeometry(1, 1);
-  const geo = new THREE.InstancedBufferGeometry();
-  geo.index = base.index;
-  geo.setAttribute('position', base.attributes['position'] as THREE.BufferAttribute);
-  const seeds = new Float32Array(o.count * 4);
-  for (let i = 0; i < seeds.length; i++) seeds[i] = ctx.rng();
-  geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
-  geo.instanceCount = o.count;
+  const base = new THREE.PlaneGeometry(1, 1)
+  const geo = new THREE.InstancedBufferGeometry()
+  geo.index = base.index
+  geo.setAttribute('position', base.attributes['position'] as THREE.BufferAttribute)
+  const seeds = new Float32Array(o.count * 4)
+  for (let i = 0; i < seeds.length; i++) seeds[i] = ctx.rng()
+  geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4))
+  geo.instanceCount = o.count
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: ctx.uTime,
@@ -472,18 +487,18 @@ export function particles(ctx: Ctx, o: ParticleOpts): THREE.Mesh {
     depthWrite: false,
     blending: o.additive === false ? THREE.NormalBlending : THREE.AdditiveBlending,
     side: THREE.DoubleSide,
-  });
+  })
   if (o.mode === 'leaf') {
-    mat.transparent = false;
-    mat.depthWrite = true;
-    mat.blending = THREE.NormalBlending;
-    mat.alphaTest = 0.5;
+    mat.transparent = false
+    mat.depthWrite = true
+    mat.blending = THREE.NormalBlending
+    mat.alphaTest = 0.5
   }
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 5;
-  ctx.root.add(mesh);
-  return mesh;
+  const mesh = new THREE.Mesh(geo, mat)
+  mesh.frustumCulled = false
+  mesh.renderOrder = 5
+  ctx.root.add(mesh)
+  return mesh
 }
 
 /** A soft additive light shaft (god ray). */
@@ -493,27 +508,27 @@ export function lightShafts(
   color: THREE.Color,
   strength: number,
 ): THREE.Mesh {
-  const geos: THREE.BufferGeometry[] = [];
+  const geos: THREE.BufferGeometry[] = []
   for (const it of items) {
-    const g = new THREE.PlaneGeometry(it.w, it.h, 1, 1);
-    g.translate(0, it.h / 2, 0);
-    g.rotateZ(it.tilt);
-    g.rotateY(it.ry);
-    g.translate(it.x, 0, it.z);
-    const n = g.attributes['position'] as THREE.BufferAttribute;
-    const uv = new Float32Array(n.count * 2);
-    const src = g.attributes['uv'] as THREE.BufferAttribute;
+    const g = new THREE.PlaneGeometry(it.w, it.h, 1, 1)
+    g.translate(0, it.h / 2, 0)
+    g.rotateZ(it.tilt)
+    g.rotateY(it.ry)
+    g.translate(it.x, 0, it.z)
+    const n = g.attributes['position'] as THREE.BufferAttribute
+    const uv = new Float32Array(n.count * 2)
+    const src = g.attributes['uv'] as THREE.BufferAttribute
     for (let i = 0; i < n.count; i++) {
-      uv[i * 2] = src.getX(i);
-      uv[i * 2 + 1] = src.getY(i);
+      uv[i * 2] = src.getX(i)
+      uv[i * 2 + 1] = src.getY(i)
     }
-    const seed = new Float32Array(n.count).fill(ctx.rng());
-    g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
-    geos.push(g);
+    const seed = new Float32Array(n.count).fill(ctx.rng())
+    g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1))
+    geos.push(g)
   }
-  const geo = mergeGeometries(geos, false);
-  for (const g of geos) g.dispose();
-  if (!geo) throw new Error('arena: shafts merge failed');
+  const geo = mergeGeometries(geos, false)
+  for (const g of geos) g.dispose()
+  if (!geo) throw new Error('arena: shafts merge failed')
   const mat = new THREE.ShaderMaterial({
     uniforms: { uTime: ctx.uTime, uColor: { value: color }, uK: { value: strength } },
     vertexShader: /* glsl */ `attribute float aSeed; varying vec2 vUv; varying float vS; void main(){ vUv = uv; vS = aSeed; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
@@ -527,23 +542,27 @@ export function lightShafts(
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
-  });
-  const m = new THREE.Mesh(geo, mat);
-  m.renderOrder = 6;
-  ctx.root.add(m);
-  return m;
+  })
+  const m = new THREE.Mesh(geo, mat)
+  m.renderOrder = 6
+  ctx.root.add(m)
+  return m
 }
 
 /** Simple procedural canvas texture. */
-export function canvasTexture(size: number, draw: (g: CanvasRenderingContext2D, s: number) => void, srgb = true): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d');
-  if (!g) throw new Error('arena: no 2d context');
-  draw(g, size);
-  const t = new THREE.CanvasTexture(c);
-  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  t.generateMipmaps = true;
-  return t;
+export function canvasTexture(
+  size: number,
+  draw: (g: CanvasRenderingContext2D, s: number) => void,
+  srgb = true,
+): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const g = c.getContext('2d')
+  if (!g) throw new Error('arena: no 2d context')
+  draw(g, size)
+  const t = new THREE.CanvasTexture(c)
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 4
+  t.generateMipmaps = true
+  return t
 }

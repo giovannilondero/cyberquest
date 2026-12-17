@@ -10,9 +10,9 @@
 // A finished game sends `end` but keeps the room: each peer that sends
 // `rematch` gets the lobby again, and the host can start a new run once every
 // remaining pilot is ready.
-import {Option, Schema} from 'effect'
-import {armors, classes, legs, maps} from '../game.ts'
-import type {Controls} from '../game.ts'
+import { Option, Schema } from 'effect'
+import { armors, classes, legs, maps } from '../game.ts'
+import type { Controls } from '../game.ts'
 
 /** Bumped whenever the wire format or the lockstep contract changes. */
 export const version = 2
@@ -52,7 +52,7 @@ export const messages = {
 
 // ---------------------------------------------------------------- schemas
 
-const between = (minimum: number, maximum: number) => Schema.isBetween({minimum, maximum})
+const between = (minimum: number, maximum: number) => Schema.isBetween({ minimum, maximum })
 const Id = Schema.Int.check(between(0, 1_000_000))
 const Axis = Schema.Finite.check(between(-1, 1))
 const Text = (max: number) => Schema.String.check(Schema.isMaxLength(max))
@@ -75,8 +75,8 @@ const LoadoutSchema = Schema.Struct({
   legs: Schema.Literals(legs),
 })
 const BiomeSchema = Schema.Literals(maps)
-const PilotSchema = Schema.Struct({id: Id, name: Text(maxName), loadout: LoadoutSchema})
-const CommandSchema = Schema.Struct({...ControlsFields, id: Id})
+const PilotSchema = Schema.Struct({ id: Id, name: Text(maxName), loadout: LoadoutSchema })
+const CommandSchema = Schema.Struct({ ...ControlsFields, id: Id })
 const RunSchema = Schema.Struct({
   seed: Schema.Int.check(between(0, 0xffff_ffff)),
   map: BiomeSchema,
@@ -94,7 +94,7 @@ const ClientMessage = Schema.Union([
   }),
   Schema.TaggedStruct('start', {}),
   Schema.TaggedStruct('rematch', {}),
-  Schema.TaggedStruct('input', {controls: Schema.Struct(ControlsFields)}),
+  Schema.TaggedStruct('input', { controls: Schema.Struct(ControlsFields) }),
 ])
 
 const ServerMessage = Schema.Union([
@@ -107,7 +107,7 @@ const ServerMessage = Schema.Union([
     /** How many of `pilots` are ready to play: the host can start only when all are. */
     ready: Schema.Int.check(between(0, maxPilots)),
   }),
-  Schema.TaggedStruct('start', {run: RunSchema, id: Id}),
+  Schema.TaggedStruct('start', { run: RunSchema, id: Id }),
   Schema.TaggedStruct('frame', {
     tick: Schema.Int,
     commands: List(CommandSchema, maxPilots),
@@ -115,13 +115,13 @@ const ServerMessage = Schema.Union([
     /** `checksum` of the view after this tick, on every `checksumInterval`-th tick. */
     hash: Schema.optionalKey(Schema.Int.check(between(0, 0xffff_ffff))),
   }),
-  Schema.TaggedStruct('error', {message: Text(200)}),
+  Schema.TaggedStruct('error', { message: Text(200) }),
   Schema.TaggedStruct('end', {}),
 ])
 
 export type ClientMessage = typeof ClientMessage.Type
 export type ServerMessage = typeof ServerMessage.Type
-export type JoinMessage = Extract<ClientMessage, {_tag: 'join'}>
+export type JoinMessage = Extract<ClientMessage, { _tag: 'join' }>
 
 const decodeClient = Schema.decodeUnknownOption(Schema.fromJsonString(ClientMessage))
 const decodeServer = Schema.decodeUnknownOption(Schema.fromJsonString(ServerMessage))
@@ -149,7 +149,10 @@ export function parseCode(raw: string): string | undefined {
 
 /** Removes control characters and redundant spaces; `undefined` when nothing printable is left. */
 export function parseName(raw: string): string | undefined {
-  const name = raw.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim()
+  const name = raw
+    .replace(/[\p{Cc}\p{Cf}]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
   const short = Array.from(name).slice(0, maxName).join('').trim()
   return short === '' ? undefined : short
 }
@@ -182,6 +185,12 @@ export const mergeControls = (older: Controls, newer: Controls): Controls => ({
 })
 
 /** The same controls with every one-tick action cleared. */
-export const settle = (controls: Controls): Controls => ({...controls, dash: false, hack: false, choice: -1})
+export const settle = (controls: Controls): Controls => ({
+  ...controls,
+  dash: false,
+  hack: false,
+  choice: -1,
+})
 
-export const hasActions = (controls: Controls): boolean => controls.dash || controls.hack || controls.choice >= 0
+export const hasActions = (controls: Controls): boolean =>
+  controls.dash || controls.hack || controls.choice >= 0

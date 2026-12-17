@@ -1,54 +1,77 @@
-import * as THREE from 'three';
-import { type Ctx, GLSL_NOISE_BASE, HX, HZ, addSun, fbm2, heightfield, instanced, jitter, particles, patch, rectSd, scatter, smooth } from './common.ts';
-import { AUX_FRAG_HEAD, AUX_VERT, AUX_VERT_HEAD, Bake, clump, pebble, slab } from './ground.ts';
+import * as THREE from 'three'
+import {
+  type Ctx,
+  GLSL_NOISE_BASE,
+  HX,
+  HZ,
+  addSun,
+  fbm2,
+  heightfield,
+  instanced,
+  jitter,
+  particles,
+  patch,
+  rectSd,
+  scatter,
+  smooth,
+} from './common.ts'
+import { AUX_FRAG_HEAD, AUX_VERT, AUX_VERT_HEAD, Bake, clump, pebble, slab } from './ground.ts'
 
 /** Volcanic basalt island surrounded by a flowing lava moat. */
 
-const LAVA_Y = -0.55;
+const LAVA_Y = -0.55
 
 function lavaHeight(x: number, z: number): number {
-  const sd = rectSd(x, z);
-  if (sd < 0.35) return 0;
-  const n = fbm2(x * 0.09, z * 0.09, 4);
-  const rough = fbm2(x * 0.35 + 11, z * 0.35 - 3, 3);
+  const sd = rectSd(x, z)
+  if (sd < 0.35) return 0
+  const n = fbm2(x * 0.09, z * 0.09, 4)
+  const rough = fbm2(x * 0.35 + 11, z * 0.35 - 3, 3)
   // jagged island cliff
-  const cliff = -1.7 * smooth(0.35, 1.5 + rough * 0.6, sd);
+  const cliff = -1.7 * smooth(0.35, 1.5 + rough * 0.6, sd)
   // outer rising crags
-  const rise = smooth(5 + n * 3, 13, sd) * (2.5 + n * 7 + Math.pow(rough, 2) * 4);
-  let h = cliff + rise;
+  const rise = smooth(5 + n * 3, 13, sd) * (2.5 + n * 7 + Math.pow(rough, 2) * 4)
+  let h = cliff + rise
   // lava rivers flowing away
-  const rv = Math.abs(fbm2(x * 0.035 + 4, z * 0.035 - 7, 3) - 0.48);
-  h = Math.min(h, -1.7 + smooth(0.025, 0.07, rv) * 40);
+  const rv = Math.abs(fbm2(x * 0.035 + 4, z * 0.035 - 7, 3) - 0.48)
+  h = Math.min(h, -1.7 + smooth(0.025, 0.07, rv) * 40)
   // distant volcano to the north
-  const vd = Math.hypot(x + 12, z + 72);
-  h = Math.max(h, 40 * Math.exp(-vd * 0.065) - 4 - (vd < 7 ? (7 - vd) * 2.2 : 0) + rough * 2);
+  const vd = Math.hypot(x + 12, z + 72)
+  h = Math.max(h, 40 * Math.exp(-vd * 0.065) - 4 - (vd < 7 ? (7 - vd) * 2.2 : 0) + rough * 2)
   // keep the camera side low so nothing occludes the arena
-  if (z > HZ) h = Math.min(h, -1.7 + (z - HZ - 4) * 0.9);
-  return h;
+  if (z > HZ) h = Math.min(h, -1.7 + (z - HZ - 4) * 0.9)
+  return h
 }
 
 /** Low-lying volcanic debris baked into one mesh: heaved crust slabs, toppled basalt columns, obsidian shards, scoria. */
 function lavaFloor(ctx: Ctx): void {
-  const r = ctx.rng;
-  const b = new Bake();
+  const r = ctx.rng
+  const b = new Bake()
   const C = (r0: number, g0: number, b0: number, v = 0.3): THREE.Color => {
-    const k = 1 - v / 2 + r() * v;
-    return new THREE.Color(r0 * k, g0 * k, b0 * k);
-  };
-  const ok = (x: number, z: number, m = 0.4): boolean => rectSd(x, z) < -m;
+    const k = 1 - v / 2 + r() * v
+    return new THREE.Color(r0 * k, g0 * k, b0 * k)
+  }
+  const ok = (x: number, z: number, m = 0.4): boolean => rectSd(x, z) < -m
   // heaved crust: a broken plate in 2-4 pieces, edges lifted, hot seams between them
-  const slabs = Array.from({ length: 6 }, () => slab(r, 5 + Math.floor(r() * 3), 1, 0.18));
-  const groups = scatter(r, 16, -HX + 2, HX - 2, -HZ + 2, HZ - 2, (x, z) => Math.hypot(x, z) > 4 && ok(x, z, 1.5));
+  const slabs = Array.from({ length: 6 }, () => slab(r, 5 + Math.floor(r() * 3), 1, 0.18))
+  const groups = scatter(
+    r,
+    16,
+    -HX + 2,
+    HX - 2,
+    -HZ + 2,
+    HZ - 2,
+    (x, z) => Math.hypot(x, z) > 4 && ok(x, z, 1.5),
+  )
   for (const [cx, cz] of groups) {
-    const n = 2 + Math.floor(r() * 3);
-    const base = r() * 6.28;
-    const w = 0.7 + r() * 0.6;
+    const n = 2 + Math.floor(r() * 3)
+    const base = r() * 6.28
+    const w = 0.7 + r() * 0.6
     for (let i = 0; i < n; i++) {
-      const a = base + (i / n) * 6.28 + (r() - 0.5) * 0.5;
-      const d = w * (0.55 + r() * 0.25);
-      const x = cx + Math.cos(a) * d;
-      const z = cz + Math.sin(a) * d;
-      const s = w * (0.55 + r() * 0.35);
+      const a = base + (i / n) * 6.28 + (r() - 0.5) * 0.5
+      const d = w * (0.55 + r() * 0.25)
+      const x = cx + Math.cos(a) * d
+      const z = cz + Math.sin(a) * d
+      const s = w * (0.55 + r() * 0.35)
       // tilt so the outer edge lifts (pressure ridge)
       b.add(slabs[Math.floor(r() * slabs.length)]!, x, -0.06, z, {
         ry: r() * 6.28,
@@ -58,56 +81,89 @@ function lavaFloor(ctx: Ctx): void {
         c: C(0.045, 0.04, 0.04),
         kind: 0,
         seed: r(),
-      });
+      })
     }
     // crumbs around the heave
     for (const [x, z] of clump(r, cx, cz, 6 + Math.floor(r() * 8), w * 1.8)) {
-      const s2 = 0.06 + r() * 0.1;
-      if (ok(x, z)) b.add(slabs[Math.floor(r() * slabs.length)]!, x, -0.01, z, { ry: r() * 6.28, rx: (r() - 0.5) * 0.5, rz: (r() - 0.5) * 0.5, s: new THREE.Vector3(s2, s2 * 0.6, s2 * 0.8), c: C(0.04, 0.035, 0.035), kind: 0, seed: r() });
+      const s2 = 0.06 + r() * 0.1
+      if (ok(x, z))
+        b.add(slabs[Math.floor(r() * slabs.length)]!, x, -0.01, z, {
+          ry: r() * 6.28,
+          rx: (r() - 0.5) * 0.5,
+          rz: (r() - 0.5) * 0.5,
+          s: new THREE.Vector3(s2, s2 * 0.6, s2 * 0.8),
+          c: C(0.04, 0.035, 0.035),
+          kind: 0,
+          seed: r(),
+        })
     }
   }
   // toppled basalt column segments, broken in rows near the rim
-  const colGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1).rotateZ(Math.PI / 2);
-  const colSpots = scatter(r, 12, -HX, HX, -HZ, HZ, (x, z) => rectSd(x, z) > -3.2 && ok(x, z, 0.7));
+  const colGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1).rotateZ(Math.PI / 2)
+  const colSpots = scatter(r, 12, -HX, HX, -HZ, HZ, (x, z) => rectSd(x, z) > -3.2 && ok(x, z, 0.7))
   for (const [cx, cz] of colSpots) {
-    const ry = r() * 6.28;
-    const rad = 0.11 + r() * 0.07;
-    let off = 0;
-    const segs = 2 + Math.floor(r() * 3);
+    const ry = r() * 6.28
+    const rad = 0.11 + r() * 0.07
+    let off = 0
+    const segs = 2 + Math.floor(r() * 3)
     for (let i = 0; i < segs; i++) {
-      const len = 0.3 + r() * 0.35;
-      const x = cx + Math.cos(ry) * (off + len / 2);
-      const z = cz - Math.sin(ry) * (off + len / 2);
-      off += len + 0.04 + r() * 0.18;
-      if (!ok(x, z, 0.5)) continue;
-      b.add(colGeo, x, rad * 0.82, z, { ry: ry + (r() - 0.5) * 0.35, rx: r() * 1.05, s: new THREE.Vector3(len, rad, rad), c: C(0.085, 0.075, 0.07), kind: 1, seed: r() });
+      const len = 0.3 + r() * 0.35
+      const x = cx + Math.cos(ry) * (off + len / 2)
+      const z = cz - Math.sin(ry) * (off + len / 2)
+      off += len + 0.04 + r() * 0.18
+      if (!ok(x, z, 0.5)) continue
+      b.add(colGeo, x, rad * 0.82, z, {
+        ry: ry + (r() - 0.5) * 0.35,
+        rx: r() * 1.05,
+        s: new THREE.Vector3(len, rad, rad),
+        c: C(0.085, 0.075, 0.07),
+        kind: 1,
+        seed: r(),
+      })
     }
   }
   // obsidian shards: glassy blades jutting from the cracks, in small sprays
-  const shard = new THREE.ConeGeometry(1, 1, 4, 1).translate(0, 0.5, 0).scale(1, 1, 0.35);
-  const shardSpots = scatter(r, 22, -HX, HX, -HZ, HZ, (x, z) => ok(x, z, 0.8) && Math.hypot(x, z) > 3);
+  const shard = new THREE.ConeGeometry(1, 1, 4, 1).translate(0, 0.5, 0).scale(1, 1, 0.35)
+  const shardSpots = scatter(r, 22, -HX, HX, -HZ, HZ, (x, z) => ok(x, z, 0.8) && Math.hypot(x, z) > 3)
   for (const [cx, cz] of shardSpots) {
     for (const [x, z] of clump(r, cx, cz, 3 + Math.floor(r() * 5), 0.35)) {
-      const h = 0.07 + Math.pow(r(), 2) * 0.22;
-      b.add(shard, x, -0.02, z, { ry: r() * 6.28, rx: (r() - 0.5) * 1.1, rz: (r() - 0.5) * 1.1, s: new THREE.Vector3(h * 0.22, h, h * 0.3), c: C(0.012, 0.01, 0.016, 0.2), kind: 2, seed: r() });
+      const h = 0.07 + Math.pow(r(), 2) * 0.22
+      b.add(shard, x, -0.02, z, {
+        ry: r() * 6.28,
+        rx: (r() - 0.5) * 1.1,
+        rz: (r() - 0.5) * 1.1,
+        s: new THREE.Vector3(h * 0.22, h, h * 0.3),
+        c: C(0.012, 0.01, 0.016, 0.2),
+        kind: 2,
+        seed: r(),
+      })
     }
   }
   // scoria gravel and ash-dusted cinders, drifting along the cracks
-  const pebs = [0, 1, 2].map((i) => pebble(i * 2.3 + 1, 0));
-  const gravel = scatter(r, 40, -HX, HX, -HZ, HZ, (x, z) => ok(x, z, 0.3));
+  const pebs = [0, 1, 2].map((i) => pebble(i * 2.3 + 1, 0))
+  const gravel = scatter(r, 40, -HX, HX, -HZ, HZ, (x, z) => ok(x, z, 0.3))
   for (const [cx, cz] of gravel) {
     for (const [x, z] of clump(r, cx, cz, 6 + Math.floor(r() * 14), 0.4 + r() * 0.6)) {
-      if (!ok(x, z, 0.2)) continue;
-      const s = 0.02 + Math.pow(r(), 2.2) * 0.07;
-      const red = r() < 0.35;
-      b.add(pebs[Math.floor(r() * 3)]!, x, s * 0.1, z, { ry: r() * 6.28, s: new THREE.Vector3(s * 1.2, s * 0.8, s), c: red ? C(0.1, 0.035, 0.02) : C(0.035, 0.032, 0.032), kind: 3, seed: r() });
+      if (!ok(x, z, 0.2)) continue
+      const s = 0.02 + Math.pow(r(), 2.2) * 0.07
+      const red = r() < 0.35
+      b.add(pebs[Math.floor(r() * 3)]!, x, s * 0.1, z, {
+        ry: r() * 6.28,
+        s: new THREE.Vector3(s * 1.2, s * 0.8, s),
+        c: red ? C(0.1, 0.035, 0.02) : C(0.035, 0.032, 0.032),
+        kind: 3,
+        seed: r(),
+      })
     }
   }
-  const mat = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, envMapIntensity: 0.4 }), ctx, {
-    vertexHead: AUX_VERT_HEAD,
-    vertex: AUX_VERT,
-    fragHead: AUX_FRAG_HEAD,
-    pre: /* glsl */ `
+  const mat = patch(
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, envMapIntensity: 0.4 }),
+    ctx,
+    {
+      vertexHead: AUX_VERT_HEAD,
+      vertex: AUX_VERT,
+      fragHead: AUX_FRAG_HEAD,
+      pre: /* glsl */ `
 float kind = floor(vAux.z + .5);
 float rn = fbm3(vW.xz * 6. + vW.y * 4. + vAux.w * 11.);
 vec3 c = vCol * (.7 + .6 * rn);
@@ -119,28 +175,30 @@ float cr = (1. - smoothstep(0., .05, vr.y)) * (kind < .5 ? 1. : kind < 1.5 ? .6 
 float under = (1. - smoothstep(.2, .7, abs(vWN.y))) * exp(-max(vW.y + .02, 0.) * 7.);
 float glassy = kind == 2. ? 1. : 0.;
 diffuseColor.rgb = c * (1. - cr * .6);`,
-    roughness: 'roughnessFactor = mix(.9 - up * .1, .06, glassy);',
-    normal: 'normal = bumpN(normal, rn * .06 - cr * .04 + (1. - glassy) * vnoise(vW.xz * 30. + vW.y * 20.) * .01, 1.);',
-    emissive: /* glsl */ `
+      roughness: 'roughnessFactor = mix(.9 - up * .1, .06, glassy);',
+      normal:
+        'normal = bumpN(normal, rn * .06 - cr * .04 + (1. - glassy) * vnoise(vW.xz * 30. + vW.y * 20.) * .01, 1.);',
+      emissive: /* glsl */ `
 float pl = .55 + .45 * sin(uTime * 1.5 + vW.x * .4 + vW.z * .3 + vAux.w * 6.);
 totalEmissiveRadiance += vec3(1., .28, .04) * (cr * (.25 + .7 * pl) * (kind < .5 ? up : .3) + under * (kind < .5 ? 3. : kind < 1.5 ? 1.2 : .4) * (.4 + .6 * pl));
 totalEmissiveRadiance += vec3(1., .35, .1) * glassy * pow(max(vWN.y, 0.), 6.) * .03;`,
-  });
-  const mesh = new THREE.Mesh(b.build(), mat);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  ctx.root.add(mesh);
+    },
+  )
+  const mesh = new THREE.Mesh(b.build(), mat)
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  mesh.frustumCulled = false
+  ctx.root.add(mesh)
 }
 
 export function buildLava(ctx: Ctx): void {
-  ctx.uFogColor.value.setRGB(0.07, 0.03, 0.022);
-  ctx.uFogDensity.value = 0.0155;
+  ctx.uFogColor.value.setRGB(0.07, 0.03, 0.022)
+  ctx.uFogDensity.value = 0.0155
 
   /* ------------------------------------------------------------ lights */
-  ctx.root.add(new THREE.HemisphereLight(0x4a2a22, 0xff4a10, 0.55));
-  addSun(ctx, 0xffa070, 0.75, new THREE.Vector3(0.35, 1, -0.6));
-  const lavaLights: THREE.PointLight[] = [];
+  ctx.root.add(new THREE.HemisphereLight(0x4a2a22, 0xff4a10, 0.55))
+  addSun(ctx, 0xffa070, 0.75, new THREE.Vector3(0.35, 1, -0.6))
+  const lavaLights: THREE.PointLight[] = []
   const spots: Array<[number, number]> = ctx.high
     ? [
         [-HX - 3.5, -6],
@@ -157,24 +215,27 @@ export function buildLava(ctx: Ctx): void {
         [HX + 3.5, 0],
         [0, -HZ - 3.5],
         [0, HZ + 3.5],
-      ];
+      ]
   for (const [x, z] of spots) {
-    const l = new THREE.PointLight(0xff5a14, 30, 15, 1.6);
-    l.position.set(x, 0.6, z);
-    ctx.root.add(l);
-    lavaLights.push(l);
+    const l = new THREE.PointLight(0xff5a14, 30, 15, 1.6)
+    l.position.set(x, 0.6, z)
+    ctx.root.add(l)
+    lavaLights.push(l)
   }
   ctx.updaters.push((t) => {
     lavaLights.forEach((l, i) => {
-      l.intensity = 26 + 7 * Math.sin(t * 1.7 + i * 2.1) + 4 * Math.sin(t * 5.3 + i);
-    });
-  });
+      l.intensity = 26 + 7 * Math.sin(t * 1.7 + i * 2.1) + 4 * Math.sin(t * 5.3 + i)
+    })
+  })
 
   /* ----------------------------------------------------------- terrain */
-  const terrainMat = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, envMapIntensity: 0.25 }), ctx, {
-    fragHead: /* glsl */ `
+  const terrainMat = patch(
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, envMapIntensity: 0.25 }),
+    ctx,
+    {
+      fragHead: /* glsl */ `
 float pulse(vec2 p, float t){ return .5 + .5 * sin(dot(p, vec2(.21, .17)) - t * 1.3) * sin(dot(p, vec2(-.13, .23)) + t * .9); }`,
-    pre: /* glsl */ `
+      pre: /* glsl */ `
 vec2 p = vW.xz;
 float sd = rectSd(p, vec2(${HX}., ${HZ}.));
 float n1 = fbm(p * .22);
@@ -214,11 +275,11 @@ bas *= 1. - craze * .35;
 diffuseColor.rgb = bas * (1. - crack * .7);
 float heat = exp(-max(vW.y - ${LAVA_Y}, 0.) * 4.5);
 `,
-    roughness: `roughnessFactor = mix(mix(.88, .65, crack), .12, obs) + ashA * .08 - ropeA * rope * .2;`,
-    normal: /* glsl */ `
+      roughness: `roughnessFactor = mix(mix(.88, .65, crack), .12, obs) + ashA * .08 - ropeA * rope * .2;`,
+      normal: /* glsl */ `
 float hh = n2 * .04 - crack * .07 - crack2 * .025 + fbm3(p * .8) * .15 * (1. - inA * .7) + rope * ropeA * .035 - craze * .012 + (1. - smoothstep(0., .4, vo.y)) * vo.y * .12 * inA;
 normal = bumpN(normal, hh, 1.);`,
-    emissive: /* glsl */ `
+      emissive: /* glsl */ `
 float pl = pulse(p, uTime);
 float vein = crack * mix((.05 + 1.3 * pl) * live, (.3 + 1.2 * pl) * (.25 + live), 1. - inA);
 float hot = smoothstep(.3, 1., crack) * (1. - inA * .55);
@@ -232,12 +293,13 @@ totalEmissiveRadiance += vec3(1., .45, .1) * edge * (2.2 + .8 * sin(uTime * 2.4 
 totalEmissiveRadiance += vec3(1., .2, .03) * rim * rim * .35 * (.6 + .4 * pl);
 // dull ember bleed in the soot beside live seams
 totalEmissiveRadiance += vec3(.9, .18, .02) * nearC * live * inA * (.03 + .1 * pl);`,
-  });
-  const step = ctx.high ? 0.5 : 0.8;
-  const terrain = new THREE.Mesh(heightfield(-80, 80, -95, 50, step, lavaHeight), terrainMat);
-  terrain.receiveShadow = true;
-  terrain.castShadow = true;
-  ctx.root.add(terrain);
+    },
+  )
+  const step = ctx.high ? 0.5 : 0.8
+  const terrain = new THREE.Mesh(heightfield(-80, 80, -95, 50, step, lavaHeight), terrainMat)
+  terrain.receiveShadow = true
+  terrain.castShadow = true
+  ctx.root.add(terrain)
 
   /* --------------------------------------------------------------- lava */
   const lavaMat = new THREE.ShaderMaterial({
@@ -261,32 +323,39 @@ ${GLSL_NOISE_BASE}
         float f = 1. - exp(-uFogDensity * uFogDensity * vD * vD);
         gl_FragColor = vec4(mix(col, uFogColor * 1.4, f), 1.);
       }`,
-  });
-  const lava = new THREE.Mesh(new THREE.PlaneGeometry(220, 180).rotateX(-Math.PI / 2).translate(0, LAVA_Y, -25), lavaMat);
-  ctx.root.add(lava);
+  })
+  const lava = new THREE.Mesh(
+    new THREE.PlaneGeometry(220, 180).rotateX(-Math.PI / 2).translate(0, LAVA_Y, -25),
+    lavaMat,
+  )
+  ctx.root.add(lava)
 
   /* -------------------------------------------------------------- rocks */
-  const rockMat = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0 }), ctx, {
-    pre: /* glsl */ `
+  const rockMat = patch(
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0 }),
+    ctx,
+    {
+      pre: /* glsl */ `
 float rn = fbm3(vW.xz * 1.3 + vW.y * 1.1);
 vec3 rc = mix(vec3(.03, .028, .028), vec3(.12, .1, .09), rn);
 float glassy = smoothstep(.55, .65, vnoise(vW.xz * .9 + vW.y * .7 + vIO.xz));
 diffuseColor.rgb = mix(rc, vec3(.012, .01, .016), glassy);
 float heat = exp(-max(vW.y - ${LAVA_Y}, 0.) * 1.6);`,
-    roughness: `roughnessFactor = mix(.85, .1, glassy);`,
-    emissive: /* glsl */ `
+      roughness: `roughnessFactor = mix(.85, .1, glassy);`,
+      emissive: /* glsl */ `
 vec3 vr = voronoi(vW.xz * 2.2 + vW.y * 1.7);
 float cr = 1. - smoothstep(0., .05, vr.y);
 totalEmissiveRadiance += vec3(1., .3, .05) * (heat * (.5 + 1.8 * cr) + cr * .12) * (.7 + .3 * sin(uTime * 1.6 + vIO.x));`,
-  });
+    },
+  )
   // boulders
-  const boulderGeo = jitter(new THREE.IcosahedronGeometry(1, 2), 0.55, 1.3, 3);
-  const r = ctx.rng;
+  const boulderGeo = jitter(new THREE.IcosahedronGeometry(1, 2), 0.55, 1.3, 3)
+  const r = ctx.rng
   const boulders = scatter(r, ctx.high ? 160 : 90, -60, 60, -60, 32, (x, z) => {
-    const sd = rectSd(x, z);
-    return sd > 1.2 && (z < HZ || sd < 6) && lavaHeight(x, z) > -1.2;
+    const sd = rectSd(x, z)
+    return sd > 1.2 && (z < HZ || sd < 6) && lavaHeight(x, z) > -1.2
   }).map(([x, z]) => {
-    const s = 0.35 + Math.pow(r(), 2.5) * (z > HZ ? 0.8 : 2.2);
+    const s = 0.35 + Math.pow(r(), 2.5) * (z > HZ ? 0.8 : 2.2)
     return {
       x,
       y: lavaHeight(x, z) - s * 0.25,
@@ -294,63 +363,94 @@ totalEmissiveRadiance += vec3(1., .3, .05) * (heat * (.5 + 1.8 * cr) + cr * .12)
       s: new THREE.Vector3(s * (0.8 + r() * 0.6), s * (0.6 + r() * 0.5), s * (0.8 + r() * 0.6)),
       ry: r() * 6.28,
       rx: (r() - 0.5) * 0.4,
-    };
-  });
+    }
+  })
   // rim rocks hugging the island edge (border definition)
   for (let i = 0; i < (ctx.high ? 110 : 60); i++) {
-    const t = r() * 2 * (HX * 2 + HZ * 2);
-    let x: number;
-    let z: number;
+    const t = r() * 2 * (HX * 2 + HZ * 2)
+    let x: number
+    let z: number
     if (t < HX * 2) {
-      x = -HX + t;
-      z = -HZ - 0.9;
+      x = -HX + t
+      z = -HZ - 0.9
     } else if (t < HX * 4) {
-      x = -HX + (t - HX * 2);
-      z = HZ + 0.9;
+      x = -HX + (t - HX * 2)
+      z = HZ + 0.9
     } else if (t < HX * 4 + HZ * 2) {
-      x = -HX - 0.9;
-      z = -HZ + (t - HX * 4);
+      x = -HX - 0.9
+      z = -HZ + (t - HX * 4)
     } else {
-      x = HX + 0.9;
-      z = -HZ + (t - HX * 4 - HZ * 2);
+      x = HX + 0.9
+      z = -HZ + (t - HX * 4 - HZ * 2)
     }
-    x += Math.sign(x) * r() * 0.5;
-    z += Math.sign(z) * r() * 0.5;
-    const s = 0.25 + r() * 0.45;
-    boulders.push({ x, y: lavaHeight(x, z) - 0.15, z, s: new THREE.Vector3(s, s * 0.7, s), ry: r() * 6.28, rx: 0 });
+    x += Math.sign(x) * r() * 0.5
+    z += Math.sign(z) * r() * 0.5
+    const s = 0.25 + r() * 0.45
+    boulders.push({
+      x,
+      y: lavaHeight(x, z) - 0.15,
+      z,
+      s: new THREE.Vector3(s, s * 0.7, s),
+      ry: r() * 6.28,
+      rx: 0,
+    })
   }
-  instanced(ctx, boulderGeo, rockMat, boulders, { cast: true, receive: true });
+  instanced(ctx, boulderGeo, rockMat, boulders, { cast: true, receive: true })
 
   // basalt column clusters
-  const colGeo = new THREE.CylinderGeometry(0.5, 0.52, 1, 6, 1).translate(0, 0.5, 0);
-  const cols: Array<{ x: number; y: number; z: number; s: THREE.Vector3; ry: number }> = [];
-  const centers = scatter(r, ctx.high ? 26 : 16, -55, 55, -50, 10, (x, z) => rectSd(x, z) > 7 && lavaHeight(x, z) > -0.5);
+  const colGeo = new THREE.CylinderGeometry(0.5, 0.52, 1, 6, 1).translate(0, 0.5, 0)
+  const cols: Array<{ x: number; y: number; z: number; s: THREE.Vector3; ry: number }> = []
+  const centers = scatter(
+    r,
+    ctx.high ? 26 : 16,
+    -55,
+    55,
+    -50,
+    10,
+    (x, z) => rectSd(x, z) > 7 && lavaHeight(x, z) > -0.5,
+  )
   for (const [cx, cz] of centers) {
-    const n = 6 + Math.floor(r() * 14);
-    const base = 2 + r() * 6;
+    const n = 6 + Math.floor(r() * 14)
+    const base = 2 + r() * 6
     for (let i = 0; i < n; i++) {
-      const a = r() * 6.28;
-      const d = Math.sqrt(r()) * 2.4;
-      const x = cx + Math.cos(a) * d;
-      const z = cz + Math.sin(a) * d;
-      if (rectSd(x, z) < 5) continue;
-      const h = base * (0.4 + r() * 0.8) * (1 - d / 3.2);
-      const w = 0.7 + r() * 0.5;
-      cols.push({ x, y: lavaHeight(x, z) - 0.5, z, s: new THREE.Vector3(w, h + 0.5, w), ry: r() * 1.05 });
+      const a = r() * 6.28
+      const d = Math.sqrt(r()) * 2.4
+      const x = cx + Math.cos(a) * d
+      const z = cz + Math.sin(a) * d
+      if (rectSd(x, z) < 5) continue
+      const h = base * (0.4 + r() * 0.8) * (1 - d / 3.2)
+      const w = 0.7 + r() * 0.5
+      cols.push({ x, y: lavaHeight(x, z) - 0.5, z, s: new THREE.Vector3(w, h + 0.5, w), ry: r() * 1.05 })
     }
   }
-  instanced(ctx, colGeo, rockMat, cols, { cast: true, receive: true });
+  instanced(ctx, colGeo, rockMat, cols, { cast: true, receive: true })
 
   // obsidian spires behind the arena
-  const spireGeo = jitter(new THREE.ConeGeometry(1, 1, 7, 3).translate(0, 0.5, 0), 0.25, 2.5, 7);
-  const spires = scatter(r, ctx.high ? 40 : 22, -60, 60, -55, 0, (x, z) => rectSd(x, z) > 6 && lavaHeight(x, z) > -1).map(([x, z]) => {
-    const h = 3 + r() * 9;
-    const w = 0.6 + r() * 1.2;
-    return { x, y: lavaHeight(x, z) - 0.4, z, s: new THREE.Vector3(w, h, w), rx: (r() - 0.5) * 0.35, rz: (r() - 0.5) * 0.35, ry: r() * 6 };
-  });
-  instanced(ctx, spireGeo, rockMat, spires, { cast: true, receive: true });
+  const spireGeo = jitter(new THREE.ConeGeometry(1, 1, 7, 3).translate(0, 0.5, 0), 0.25, 2.5, 7)
+  const spires = scatter(
+    r,
+    ctx.high ? 40 : 22,
+    -60,
+    60,
+    -55,
+    0,
+    (x, z) => rectSd(x, z) > 6 && lavaHeight(x, z) > -1,
+  ).map(([x, z]) => {
+    const h = 3 + r() * 9
+    const w = 0.6 + r() * 1.2
+    return {
+      x,
+      y: lavaHeight(x, z) - 0.4,
+      z,
+      s: new THREE.Vector3(w, h, w),
+      rx: (r() - 0.5) * 0.35,
+      rz: (r() - 0.5) * 0.35,
+      ry: r() * 6,
+    }
+  })
+  instanced(ctx, spireGeo, rockMat, spires, { cast: true, receive: true })
 
-  lavaFloor(ctx);
+  lavaFloor(ctx)
 
   /* ------------------------------------------------------------ atmos */
   particles(ctx, {
@@ -365,7 +465,7 @@ totalEmissiveRadiance += vec3(1., .3, .05) * (heat * (.5 + 1.8 * cr) + cr * .12)
     mode: 'soft',
     jitter: 0.8,
     twinkle: 0.7,
-  });
+  })
   particles(ctx, {
     count: ctx.high ? 1400 : 600,
     box: new THREE.Vector3(60, 18, 44),
@@ -377,7 +477,7 @@ totalEmissiveRadiance += vec3(1., .3, .05) * (heat * (.5 + 1.8 * cr) + cr * .12)
     mode: 'soft',
     jitter: 0.9,
     additive: false,
-  });
+  })
   particles(ctx, {
     count: ctx.high ? 120 : 50,
     box: new THREE.Vector3(70, 10, 50),
@@ -389,7 +489,7 @@ totalEmissiveRadiance += vec3(1., .3, .05) * (heat * (.5 + 1.8 * cr) + cr * .12)
     mode: 'soft',
     jitter: 1.2,
     additive: false,
-  });
+  })
   // faint heat haze glow over the moat
   particles(ctx, {
     count: ctx.high ? 90 : 40,
@@ -402,5 +502,5 @@ totalEmissiveRadiance += vec3(1., .3, .05) * (heat * (.5 + 1.8 * cr) + cr * .12)
     mode: 'soft',
     jitter: 0.6,
     mask: new THREE.Vector4(-1e4, -1e4, 1e4, 1e4),
-  });
+  })
 }

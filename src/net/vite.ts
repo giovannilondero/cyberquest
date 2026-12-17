@@ -1,12 +1,12 @@
 // Vite plugin: hosts online co-op on `/coop` of the dev and preview servers,
 // on the same port as the game. Vite's own HMR socket is left untouched.
-import type {Plugin, PreviewServer, ViteDevServer} from 'vite'
-import {createCoop} from './coop.ts'
-import type {CoopOptions} from './coop.ts'
+import type { Plugin, PreviewServer, ViteDevServer } from 'vite'
+import { createCoop } from './coop.ts'
+import type { CoopOptions } from './coop.ts'
 
 export function coop(options: CoopOptions): Plugin {
   const attach = (server: ViteDevServer | PreviewServer) => {
-    const {httpServer} = server
+    const { httpServer } = server
     // Middleware mode has no server of its own: whoever owns it must call createCoop.
     if (!httpServer) return
     const hub = createCoop(options)
@@ -19,5 +19,5 @@ export function coop(options: CoopOptions): Plugin {
       await close()
     }
   }
-  return {name: 'cyberquest:coop', configureServer: attach, configurePreviewServer: attach}
+  return { name: 'cyberquest:coop', configureServer: attach, configurePreviewServer: attach }
 }

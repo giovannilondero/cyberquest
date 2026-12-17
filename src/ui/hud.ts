@@ -117,7 +117,16 @@ export function hud(root: HTMLElement, world: World, controls: Input, map: Biome
   }
   return (view: View, p: Player) => {
     text(level, sectors[map].name)
-    text(wave, view.tick===0?'Sincronizzazione…':'Ondata 0' + view.wave + ' / 04   ·   ' + view.remaining + (view.remaining === 1 ? ' ostile' : ' ostili'))
+    text(
+      wave,
+      view.tick === 0
+        ? 'Sincronizzazione…'
+        : 'Ondata 0' +
+            view.wave +
+            ' / 04   ·   ' +
+            view.remaining +
+            (view.remaining === 1 ? ' ostile' : ' ostili'),
+    )
     text(timer, timeLabel(view.tick))
     text(health, Math.ceil(p.hp) + ' / ' + p.maxHp)
     text(kills, 'Lv ' + (p.upgrades.length + 1) + ' · ' + p.kills + ' KO')

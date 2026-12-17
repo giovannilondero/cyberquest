@@ -4,10 +4,29 @@
 //  forest — Brood Matriarch: spider queen with a glowing egg-sac abdomen
 //  abyss  — Void Sovereign: hovering eye in a blooming crown of blades
 
-import { CylinderGeometry, LatheGeometry, Matrix4, SphereGeometry, Vector2, Vector3, type BufferGeometry } from 'three'
+import {
+  CylinderGeometry,
+  LatheGeometry,
+  Matrix4,
+  SphereGeometry,
+  Vector2,
+  Vector3,
+  type BufferGeometry,
+} from 'three'
 import { Kit, blob, horn, limb, plate, ring, warp } from './geometry.ts'
 import type { MapId } from './material.ts'
-import { at, bodyMatrix, bothSides, child, ik2, poseLegs, trs, type LegSpec, type PoseCtx, type Rig } from './rig.ts'
+import {
+  at,
+  bodyMatrix,
+  bothSides,
+  child,
+  ik2,
+  poseLegs,
+  trs,
+  type LegSpec,
+  type PoseCtx,
+  type Rig,
+} from './rig.ts'
 
 const R = 2.45
 
@@ -44,7 +63,13 @@ function tidecaller(): Rig {
   body.add(plate(1.05, 0.3, 0.55, 0.5, 3), { shell: 1, at: [0, H + 0.58, -0.7], rot: [-0.1, 0, 0] })
   body.add(blob(1.6, 0.5, 1.25, 0.06, 2, 4), { crack: 0.7, at: [0, H - 0.12, -0.1] })
   // vent slits of exposed tissue on the carapace
-  for (const z of [0.2, -0.35]) body.add(blob(0.1, 0.05, 0.42, 0.04, 6, 5), { glow: 1, at: [0.85, H + 0.62, z], rot: [0, 0.25, -0.35], mirror: true })
+  for (const z of [0.2, -0.35])
+    body.add(blob(0.1, 0.05, 0.42, 0.04, 6, 5), {
+      glow: 1,
+      at: [0.85, H + 0.62, z],
+      rot: [0, 0.25, -0.35],
+      mirror: true,
+    })
   body.add(blob(0.5, 0.06, 0.08, 0.04, 6, 6), { glow: 0.8, crack: 1, at: [0, H + 0.72, -0.27] })
   // serrated rim
   for (let i = 0; i < 11; i++) {
@@ -56,12 +81,26 @@ function tidecaller(): Rig {
     })
   }
   for (let i = 0; i < 4; i++)
-    body.add(hornZ(0.35, 0.08, -0.3), { shell: 1, at: [0.45 + i * 0.18, H + 0.15, -1.5 + i * 0.05], rot: [0, Math.PI - 0.3 - i * 0.2, 0], mirror: true })
+    body.add(hornZ(0.35, 0.08, -0.3), {
+      shell: 1,
+      at: [0.45 + i * 0.18, H + 0.15, -1.5 + i * 0.05],
+      rot: [0, Math.PI - 0.3 - i * 0.2, 0],
+      mirror: true,
+    })
   // face, mouthparts, eye stalks
   body.add(blob(0.62, 0.3, 0.32, 0.06, 4, 7), { at: [0, H - 0.08, 1.25], crack: 0.6 })
   for (let i = 0; i < 4; i++)
-    body.add(hornZ(0.3, 0.05, 0.6, 0.6), { shell: 1, at: [-0.27 + i * 0.18, H - 0.22, 1.45], rot: [0.5, 0, 0] })
-  body.add(limb(0.55, 0.07, 0.05, { seed: 8 }), { shell: 1, at: [0.34, H + 0.15, 1.25], rot: [-1.0, 0.25, 0], mirror: true })
+    body.add(hornZ(0.3, 0.05, 0.6, 0.6), {
+      shell: 1,
+      at: [-0.27 + i * 0.18, H - 0.22, 1.45],
+      rot: [0.5, 0, 0],
+    })
+  body.add(limb(0.55, 0.07, 0.05, { seed: 8 }), {
+    shell: 1,
+    at: [0.34, H + 0.15, 1.25],
+    rot: [-1.0, 0.25, 0],
+    mirror: true,
+  })
   body.add(eyeGeo(), { glow: 1, at: [0.45, H + 0.62, 1.53], scale: 0.1, mirror: true })
   body.add(eyeGeo(), { glow: 1, at: [0.18, H + 0.05, 1.55], scale: 0.05, mirror: true })
 
@@ -81,11 +120,26 @@ function tidecaller(): Rig {
   const parts = [
     { geometry: body.build(), count: 1 },
     { geometry: coil.build(), count: 6 },
-    { geometry: new Kit().add(limb(CA, 0.22, 0.2, { spurs: 2, spurLen: 0.25, seed: 12 }), { shell: 1 }).build(), count: 2 },
+    {
+      geometry: new Kit()
+        .add(limb(CA, 0.22, 0.2, { spurs: 2, spurLen: 0.25, seed: 12 }), { shell: 1 })
+        .build(),
+      count: 2,
+    },
     { geometry: fore.build(), count: 2 },
     { geometry: jaw, count: 2 },
-    { geometry: new Kit().add(limb(LA, 0.16, 0.12, { spurs: 2, spurLen: 0.22, seed: 13 }), { shell: 1 }).build(), count: 8 },
-    { geometry: new Kit().add(limb(LB, 0.12, 0.03, { claw: 0.2, spurs: 3, spurLen: 0.18, seed: 14 }), { shell: 1 }).build(), count: 8 },
+    {
+      geometry: new Kit()
+        .add(limb(LA, 0.16, 0.12, { spurs: 2, spurLen: 0.22, seed: 13 }), { shell: 1 })
+        .build(),
+      count: 8,
+    },
+    {
+      geometry: new Kit()
+        .add(limb(LB, 0.12, 0.03, { claw: 0.2, spurs: 3, spurLen: 0.18, seed: 14 }), { shell: 1 })
+        .build(),
+      count: 8,
+    },
   ]
   const B0 = new Matrix4()
   const sh = new Vector3()
@@ -100,14 +154,35 @@ function tidecaller(): Rig {
       const c = ctx.charge
       const r = ctx.recoil
       const sway = Math.sin(ctx.gait * Math.PI * 2) * ctx.move
-      bodyMatrix(B0, H, 0, Math.abs(sway) * 0.06 + Math.sin(t * 1.1) * 0.04 + c * 0.15 - ctx.death * 0.8, r * 0.2, -c * 0.12 + r * 0.1, sway * 0.04, sway * 0.05 - ctx.turn * 0.05)
+      bodyMatrix(
+        B0,
+        H,
+        0,
+        Math.abs(sway) * 0.06 + Math.sin(t * 1.1) * 0.04 + c * 0.15 - ctx.death * 0.8,
+        r * 0.2,
+        -c * 0.12 + r * 0.1,
+        sway * 0.04,
+        sway * 0.05 - ctx.turn * 0.05,
+      )
       at(out, 0)[0]?.copy(B0)
       const cs = at(out, 1)
       for (let i = 0; i < 6; i++) {
         const p = at(coils, i >> 1)
         const side = i % 2 === 0 ? 1 : -1
         const buzz = c > 0.3 ? Math.sin(t * 70 + i * 2.1) * 0.05 * c : 0
-        child(at(cs, i), B0, p[0] * side, p[1], p[2], -0.4 - 0.25 * c + buzz, 0, -side * (0.35 + 0.2 * c), 1, 1 + c * 0.45 + Math.sin(t * 3 + i) * 0.04, 1)
+        child(
+          at(cs, i),
+          B0,
+          p[0] * side,
+          p[1],
+          p[2],
+          -0.4 - 0.25 * c + buzz,
+          0,
+          -side * (0.35 + 0.2 * c),
+          1,
+          1 + c * 0.45 + Math.sin(t * 3 + i) * 0.04,
+          1,
+        )
       }
       const ups = at(out, 2)
       const fores = at(out, 3)
@@ -119,7 +194,16 @@ function tidecaller(): Rig {
         wr.set((1.2 + c * 0.5) * side, 0.75 + idle + c * 1.0, 2.3 + idle * 0.5 - c * 0.5 + r * 0.9)
         ik2(at(ups, s), at(fores, s), sh, wr, CA, CB, side, 0.7, -0.3)
         const snap = Math.max(0, Math.sin(t * 2.2 + s * 1.7))
-        child(at(jaws, s), at(fores, s), 0, -0.2, CB + 0.45, 0.15 + 0.55 * c + 0.3 * snap * snap * (1 - c), 0, 0)
+        child(
+          at(jaws, s),
+          at(fores, s),
+          0,
+          -0.2,
+          CB + 0.45,
+          0.15 + 0.55 * c + 0.3 * snap * snap * (1 - c),
+          0,
+          0,
+        )
       }
       poseLegs(ctx, B0, legs, LA, LB, 2.2 / 4, 0.4, at(out, 5), at(out, 6), ctx.death * 0.5)
     },
@@ -158,24 +242,61 @@ function colossus(): Rig {
   for (let i = 0; i < 5; i++) {
     const z = 1.05 - i * 0.52
     const y = H + 0.78 - Math.abs(i - 1.5) * 0.08
-    body.add(plate(1.05 - Math.abs(i - 1.5) * 0.08, 0.32, 0.38, 0.45, i), { shell: 1, crack: 0.12, at: [0, y, z], rot: [-0.15, 0, 0] })
-    body.add(plate(0.6, 0.28, 0.42, 0.4, i + 7), { shell: 1, crack: 0.12, at: [1.05, y - 0.5, z], rot: [0, 0, -0.75], mirror: true })
-    body.add(horn(0.5 + 0.1 * (i % 2), 0.13, -0.3, 0.5), { shell: 1, at: [0.42, y + 0.15, z], rot: [-0.5, 0, -0.5], mirror: true })
+    body.add(plate(1.05 - Math.abs(i - 1.5) * 0.08, 0.32, 0.38, 0.45, i), {
+      shell: 1,
+      crack: 0.12,
+      at: [0, y, z],
+      rot: [-0.15, 0, 0],
+    })
+    body.add(plate(0.6, 0.28, 0.42, 0.4, i + 7), {
+      shell: 1,
+      crack: 0.12,
+      at: [1.05, y - 0.5, z],
+      rot: [0, 0, -0.75],
+      mirror: true,
+    })
+    body.add(horn(0.5 + 0.1 * (i % 2), 0.13, -0.3, 0.5), {
+      shell: 1,
+      at: [0.42, y + 0.15, z],
+      rot: [-0.5, 0, -0.5],
+      mirror: true,
+    })
   }
   // shoulders and head
-  body.add(plate(0.75, 0.4, 0.7, 0.5, 31), { shell: 1, crack: 0.1, at: [1.1, H + 0.25, 1.0], rot: [0, 0, -0.5], mirror: true })
+  body.add(plate(0.75, 0.4, 0.7, 0.5, 31), {
+    shell: 1,
+    crack: 0.1,
+    at: [1.1, H + 0.25, 1.0],
+    rot: [0, 0, -0.5],
+    mirror: true,
+  })
   body.add(blob(0.72, 0.55, 0.72, 0.07, 3, 22), { shell: 1, crack: 0.25, at: [0, H - 0.25, 1.85] })
   body.add(plate(0.75, 0.25, 0.6, 0.6, 32), { shell: 1, at: [0, H + 0.12, 1.9], rot: [0.2, 0, 0] })
   for (let i = 0; i < 4; i++) {
     const x = 0.2 + i * 0.17
-    body.add(horn(0.85 - i * 0.12, 0.14, -0.5, 0.8), { shell: 1, at: [x, H + 0.15, 1.95 - i * 0.12], rot: [-0.6, 0, -0.35 - i * 0.2], mirror: true })
+    body.add(horn(0.85 - i * 0.12, 0.14, -0.5, 0.8), {
+      shell: 1,
+      at: [x, H + 0.15, 1.95 - i * 0.12],
+      rot: [-0.6, 0, -0.35 - i * 0.2],
+      mirror: true,
+    })
   }
-  body.add(hornZ(0.9, 0.16, 0.5, 0.8), { shell: 1, at: [0.45, H - 0.35, 2.25], rot: [0.1, 0.3, 0], mirror: true })
+  body.add(hornZ(0.9, 0.16, 0.5, 0.8), {
+    shell: 1,
+    at: [0.45, H - 0.35, 2.25],
+    rot: [0.1, 0.3, 0],
+    mirror: true,
+  })
   body.add(blob(0.38, 0.12, 0.22, 0.05, 4, 23), { glow: 1, at: [0, H - 0.5, 2.38] })
   body.add(eyeGeo(), { glow: 1, at: [0.28, H - 0.05, 2.45], scale: [0.12, 0.05, 0.06], mirror: true })
   body.add(eyeGeo(), { glow: 1, at: [0.42, H - 0.12, 2.32], scale: [0.08, 0.035, 0.04], mirror: true })
   // dragging tail
-  body.add(limb(2.0, 0.5, 0.12, { spurs: 4, spurLen: 0.45, seed: 24 }), { shell: 1, crack: 0.25, at: [0, H - 0.2, -1.5], rot: [-0.55, Math.PI, Math.PI] })
+  body.add(limb(2.0, 0.5, 0.12, { spurs: 4, spurLen: 0.45, seed: 24 }), {
+    shell: 1,
+    crack: 0.25,
+    at: [0, H - 0.2, -1.5],
+    rot: [-0.55, Math.PI, Math.PI],
+  })
 
   const v = new Kit()
   v.add(vent(), { shell: 1, crack: 0.5 })
@@ -184,7 +305,12 @@ function colossus(): Rig {
   const parts = [
     { geometry: body.build(), count: 1 },
     { geometry: v.build(), count: 3 },
-    { geometry: new Kit().add(limb(LA, 0.4, 0.3, { spurs: 2, spurLen: 0.35, seed: 25 }), { shell: 1, crack: 0.2 }).build(), count: 4 },
+    {
+      geometry: new Kit()
+        .add(limb(LA, 0.4, 0.3, { spurs: 2, spurLen: 0.35, seed: 25 }), { shell: 1, crack: 0.2 })
+        .build(),
+      count: 4,
+    },
     {
       geometry: new Kit()
         .add(limb(LB, 0.3, 0.42, { seed: 26 }), { shell: 1, crack: 0.2 })
@@ -243,7 +369,12 @@ function matriarch(): Rig {
   body.add(blob(0.82, 0.5, 0.95, 0.07, 2.5, 41), { at: [0, H, 0.2], crack: 0.4 })
   body.add(plate(0.88, 0.32, 0.9, 0.55, 41), { shell: 1, at: [0, H + 0.32, 0.2] })
   for (let i = 0; i < 5; i++)
-    body.add(horn(0.42 - i * 0.04, 0.08, -0.4, 0.5), { shell: 1, at: [0.26, H + 0.55, 0.65 - i * 0.22], rot: [-0.7, 0, -0.35], mirror: true })
+    body.add(horn(0.42 - i * 0.04, 0.08, -0.4, 0.5), {
+      shell: 1,
+      at: [0.26, H + 0.55, 0.65 - i * 0.22],
+      rot: [-0.7, 0, -0.35],
+      mirror: true,
+    })
   body.add(blob(0.55, 0.42, 0.55, 0.06, 3, 42), { shell: 1, at: [0, H - 0.1, 1.25] })
   body.add(plate(0.55, 0.2, 0.45, 0.6, 43), { shell: 1, at: [0, H + 0.2, 1.25], rot: [0.2, 0, 0] })
   // eight eyes
@@ -254,9 +385,19 @@ function matriarch(): Rig {
     [0.3, H + 0.3, 1.45, 0.05],
   ]
   for (const e of eyes) body.add(eyeGeo(), { glow: 1, at: [e[0], e[1], e[2]], scale: e[3], mirror: true })
-  body.add(horn(0.55, 0.08, -0.5, 0.6), { shell: 1, at: [0.28, H + 0.35, 1.3], rot: [-0.9, 0, -0.4], mirror: true })
+  body.add(horn(0.55, 0.08, -0.5, 0.6), {
+    shell: 1,
+    at: [0.28, H + 0.35, 1.3],
+    rot: [-0.9, 0, -0.4],
+    mirror: true,
+  })
   // palps
-  body.add(limb(0.55, 0.07, 0.03, { claw: 0.3, seed: 44 }), { shell: 1, at: [0.38, H - 0.3, 1.55], rot: [0.7, 0.3, 0], mirror: true })
+  body.add(limb(0.55, 0.07, 0.03, { claw: 0.3, seed: 44 }), {
+    shell: 1,
+    at: [0.38, H - 0.3, 1.55],
+    rot: [0.7, 0.3, 0],
+    mirror: true,
+  })
   // petiole
   body.add(blob(0.3, 0.25, 0.35, 0.05, 4, 45), { at: [0, H + 0.05, -0.75], crack: 0.6 })
 
@@ -268,27 +409,54 @@ function matriarch(): Rig {
     const u = (z + 1.55) / 1.7
     const top = 0.2 + 1.1 * Math.sqrt(Math.max(0, 1 - u * u))
     const w = 1.35 * Math.sqrt(Math.max(0.05, 1 - u * u)) * 0.92
-    abd.add(plate(w, 0.1, 0.3, 0.9, 47 + i), { shell: 1, at: [0, top - 0.02, z], rot: [-0.3 * u - 0.12, 0, 0] })
-    abd.add(horn(0.32, 0.06, -0.4, 0.6), { shell: 1, at: [w * 0.55, top - 0.02, z], rot: [-0.5, 0, -0.7], mirror: true })
+    abd.add(plate(w, 0.1, 0.3, 0.9, 47 + i), {
+      shell: 1,
+      at: [0, top - 0.02, z],
+      rot: [-0.3 * u - 0.12, 0, 0],
+    })
+    abd.add(horn(0.32, 0.06, -0.4, 0.6), {
+      shell: 1,
+      at: [w * 0.55, top - 0.02, z],
+      rot: [-0.5, 0, -0.7],
+      mirror: true,
+    })
   }
   // brood: clusters of glowing eggs bulging from the flanks
   for (let i = 0; i < 7; i++) {
     const a = 0.6 + i * 0.32
     const z = -0.7 - i * 0.24
-    abd.add(eyeGeo(), { glow: 1, at: [Math.sin(a) * 1.25, 0.15 + Math.cos(a * 2.1) * 0.35, z], scale: 0.14 + 0.04 * (i % 3), mirror: true })
+    abd.add(eyeGeo(), {
+      glow: 1,
+      at: [Math.sin(a) * 1.25, 0.15 + Math.cos(a * 2.1) * 0.35, z],
+      scale: 0.14 + 0.04 * (i % 3),
+      mirror: true,
+    })
   }
   abd.add(blob(0.22, 0.2, 0.2, 0.05, 4, 51), { glow: 1, at: [0, 0.05, -3.2] })
 
   const mand = new Kit()
-  mand.add(limb(0.95, 0.15, 0.05, { claw: 0.45, spurs: 2, spurLen: 0.12, seed: 52 }), { shell: 1, rot: [0, 0, -Math.PI / 2] })
+  mand.add(limb(0.95, 0.15, 0.05, { claw: 0.45, spurs: 2, spurLen: 0.12, seed: 52 }), {
+    shell: 1,
+    rot: [0, 0, -Math.PI / 2],
+  })
   mand.add(eyeGeo(), { glow: 0.8, at: [0, -0.02, 0.85], scale: 0.05 })
 
   const parts = [
     { geometry: body.build(), count: 1 },
     { geometry: abd.build(), count: 1 },
     { geometry: mand.build(), count: 2 },
-    { geometry: new Kit().add(limb(LA, 0.14, 0.11, { spurs: 3, spurLen: 0.22, seed: 53 }), { shell: 1 }).build(), count: 8 },
-    { geometry: new Kit().add(limb(LB, 0.1, 0.02, { claw: 0.15, spurs: 4, spurLen: 0.16, seed: 54 }), { shell: 1 }).build(), count: 8 },
+    {
+      geometry: new Kit()
+        .add(limb(LA, 0.14, 0.11, { spurs: 3, spurLen: 0.22, seed: 53 }), { shell: 1 })
+        .build(),
+      count: 8,
+    },
+    {
+      geometry: new Kit()
+        .add(limb(LB, 0.1, 0.02, { claw: 0.15, spurs: 4, spurLen: 0.16, seed: 54 }), { shell: 1 })
+        .build(),
+      count: 8,
+    },
   ]
   const B0 = new Matrix4()
   return {
@@ -313,7 +481,19 @@ function matriarch(): Rig {
       )
       at(out, 0)[0]?.copy(B0)
       const pulse = 1 + Math.sin(t * (1.6 + c * 7)) * (0.035 + c * 0.05) + c * 0.08
-      child(at(at(out, 1), 0), B0, 0, H + 0.1, -0.75, 0.15 - c * 0.45 + Math.sin(t * 0.8) * 0.04, sway * 0.12, 0, pulse, pulse, pulse)
+      child(
+        at(at(out, 1), 0),
+        B0,
+        0,
+        H + 0.1,
+        -0.75,
+        0.15 - c * 0.45 + Math.sin(t * 0.8) * 0.04,
+        sway * 0.12,
+        0,
+        pulse,
+        pulse,
+        pulse,
+      )
       const open = 0.25 + c * 0.7 + Math.max(0, Math.sin(t * 3.3)) * 0.2 - r * 0.4
       const ms = at(out, 2)
       child(at(ms, 0), B0, 0.22, H - 0.35, 1.65, 0.35, open, 0)
@@ -344,7 +524,11 @@ function sovereign(): Rig {
   mantle.add(ring(1.05, 0.06, Math.PI * 2, 40), { glow: 1, at: [0, -0.1, 0] })
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2
-    mantle.add(hornZ(0.55 + 0.2 * (i % 2), 0.1, -0.3, 0.6), { shell: 1, at: [Math.sin(a) * 1.3, 0, Math.cos(a) * 1.3], rot: [0, a, 0] })
+    mantle.add(hornZ(0.55 + 0.2 * (i % 2), 0.1, -0.3, 0.6), {
+      shell: 1,
+      at: [Math.sin(a) * 1.3, 0, Math.cos(a) * 1.3],
+      rot: [0, a, 0],
+    })
   }
   mantle.add(blob(0.75, 0.4, 0.75, 0.06, 2, 65), { crack: 1, at: [0, -0.55, 0] })
 
@@ -359,7 +543,9 @@ function sovereign(): Rig {
   blade.add(blob(0.05, 0.6, 0.03, 0.02, 4, 66), { glow: 1, at: [0, 0.7, 0.06] })
   blade.add(horn(0.3, 0.06, -0.4, 0.6), { shell: 1, at: [0.2, 0.5, 0.02], rot: [0, 0, -0.9], mirror: true })
 
-  const seg = new Kit().add(limb(SL, 0.16, 0.12, { spurs: 1, spurLen: 0.12, seed: 67 }), { crack: 0.8, shell: 0.3 }).build()
+  const seg = new Kit()
+    .add(limb(SL, 0.16, 0.12, { spurs: 1, spurLen: 0.12, seed: 67 }), { crack: 0.8, shell: 0.3 })
+    .build()
   const tip = new Kit()
     .add(limb(SL * 1.3, 0.12, 0.01, { claw: 0.3, spurs: 2, spurLen: 0.1, seed: 68 }), { crack: 1, glow: 0.2 })
     .add(eyeGeo(), { glow: 1, at: [0, 0, SL * 0.8], scale: 0.07 })
@@ -396,7 +582,15 @@ function sovereign(): Rig {
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 - spin * 0.6
         child(at(bs, i), C, 0, 0, 0, 0, a, 0)
-        at(bs, i).multiply(trs(M, 0, -0.1, 1.0, bloom + Math.sin(t * 1.7 + i) * 0.06 + (c > 0.5 ? Math.sin(t * 40 + i) * 0.04 * c : 0)))
+        at(bs, i).multiply(
+          trs(
+            M,
+            0,
+            -0.1,
+            1.0,
+            bloom + Math.sin(t * 1.7 + i) * 0.06 + (c > 0.5 ? Math.sin(t * 40 + i) * 0.04 * c : 0),
+          ),
+        )
       }
       const segs = at(out, 3)
       const tips = at(out, 4)

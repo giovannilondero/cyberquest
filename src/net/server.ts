@@ -1,14 +1,14 @@
 // Production server: serves the built game from `dist` and hosts co-op on
 // the same port. Run with `node src/net/server.ts` after `pnpm build`
 // (PORT and HOST environment variables, default 8080 on every interface).
-import {createReadStream, existsSync} from 'node:fs'
-import {stat} from 'node:fs/promises'
-import {createServer as createHttpServer} from 'node:http'
-import type {IncomingMessage, Server, ServerResponse} from 'node:http'
-import {extname, join, relative, resolve, sep} from 'node:path'
-import {fileURLToPath} from 'node:url'
-import {createCoop} from './coop.ts'
-import type {Coop, CoopOptions} from './coop.ts'
+import { createReadStream, existsSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { createServer as createHttpServer } from 'node:http'
+import type { IncomingMessage, Server, ServerResponse } from 'node:http'
+import { extname, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createCoop } from './coop.ts'
+import type { Coop, CoopOptions } from './coop.ts'
 
 export interface ServerOptions extends CoopOptions {
   /** Directory with the built game (index.html and assets). */
@@ -80,12 +80,12 @@ export function createServer(options: ServerOptions): GameServer {
 async function serve(root: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
   response.setHeader('X-Content-Type-Options', 'nosniff')
   if (request.method !== 'GET' && request.method !== 'HEAD') {
-    response.writeHead(405, {Allow: 'GET, HEAD'})
+    response.writeHead(405, { Allow: 'GET, HEAD' })
     return void response.end()
   }
   const file = await locate(root, request.url ?? '/')
   if (file === undefined) {
-    response.writeHead(404, {'Content-Type': 'text/plain; charset=utf-8'})
+    response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
     return void response.end('Non trovato')
   }
   const immutable = relative(root, file.path).startsWith(`assets${sep}`)
@@ -101,7 +101,7 @@ async function serve(root: string, request: IncomingMessage, response: ServerRes
 }
 
 /** Maps a URL to a file inside `root`; extension-less routes fall back to index.html. */
-async function locate(root: string, url: string): Promise<{path: string; size: number} | undefined> {
+async function locate(root: string, url: string): Promise<{ path: string; size: number } | undefined> {
   let pathname: string
   try {
     pathname = decodeURIComponent(new URL(url, 'http://localhost').pathname)
@@ -118,10 +118,10 @@ async function locate(root: string, url: string): Promise<{path: string; size: n
   return extname(pathname) === '' ? file(join(root, 'index.html')) : undefined
 }
 
-async function file(path: string): Promise<{path: string; size: number} | undefined> {
+async function file(path: string): Promise<{ path: string; size: number } | undefined> {
   try {
     const info = await stat(path)
-    return info.isFile() ? {path, size: info.size} : undefined
+    return info.isFile() ? { path, size: info.size } : undefined
   } catch {
     return undefined
   }
@@ -133,10 +133,10 @@ if (import.meta.main) {
     console.error(`Nessuna build in ${root}: esegui prima "pnpm build".`)
     process.exit(1)
   }
-  const {createSimulation} = await import('../sim/index.ts')
+  const { createSimulation } = await import('../sim/index.ts')
   const port = Number(process.env['PORT'] ?? 8080)
   const host = process.env['HOST']
-  const game = createServer({root, createSimulation,warmupMs:3000})
+  const game = createServer({ root, createSimulation, warmupMs: 3000 })
   game.server.listen(port, host, () => console.log(`CyberQuest su http://${host ?? 'localhost'}:${port}`))
   const shutdown = () => {
     game.close().then(

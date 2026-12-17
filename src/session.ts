@@ -66,7 +66,7 @@ export function startSession({ run, id, profile, audio, online, changed, retry, 
   }
   function blur() {
     // Preserve a draft selection until the next sample, even when focus moves away.
-    if(view.phase!=='fight'||finished)return
+    if (view.phase !== 'fight' || finished) return
     controls.clear()
     if (!paused && !finished && !online && view.phase === 'fight') pause()
     online?.send({ ...neutral, weapon: local().weapon })

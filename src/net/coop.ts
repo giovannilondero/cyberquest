@@ -1,12 +1,12 @@
 // The co-op hub: accepts WebSocket upgrades on `/coop`, matches connections
 // to rooms and drives every running room at 60 Hz. Every resource is bounded:
 // connections, rooms, message size and rate, send buffers and room lifetime.
-import {randomInt} from 'node:crypto'
-import type {IncomingMessage} from 'node:http'
-import type {Duplex} from 'node:stream'
-import {WebSocket, WebSocketServer} from 'ws'
-import type {RawData} from 'ws'
-import type {Run, Simulation} from '../game.ts'
+import { randomInt } from 'node:crypto'
+import type { IncomingMessage } from 'node:http'
+import type { Duplex } from 'node:stream'
+import { WebSocket, WebSocketServer } from 'ws'
+import type { RawData } from 'ws'
+import type { Run, Simulation } from '../game.ts'
 import {
   codeAlphabet,
   codeLength,
@@ -19,14 +19,14 @@ import {
   path,
   version,
 } from './protocol.ts'
-import type {JoinMessage} from './protocol.ts'
-import {Room} from './room.ts'
-import type {Peer, Seat} from './room.ts'
+import type { JoinMessage } from './protocol.ts'
+import { Room } from './room.ts'
+import type { Peer, Seat } from './room.ts'
 
 export interface CoopOptions {
   createSimulation: (run: Run) => Simulation
   /** Time for WebGL clients to initialize their arenas before the first tick. */
-  warmupMs?:number
+  warmupMs?: number
   maxRooms?: number
   maxConnections?: number
   maxConnectionsPerAddress?: number
@@ -101,7 +101,7 @@ export function createCoop(options: CoopOptions): Coop {
   })
   const clients = new Set<Client>()
   const perAddress = new Map<string, number>()
-  const failedJoins = new Map<string, {count: number; since: number}>()
+  const failedJoins = new Map<string, { count: number; since: number }>()
   const rooms = new Map<string, Room>()
   /** When each room opened its lobby, started its game or finished it, for the timeouts. */
   const opened = new Map<Room, number>()
@@ -116,7 +116,11 @@ export function createCoop(options: CoopOptions): Coop {
   function handleUpgrade(request: IncomingMessage, socket: Duplex, head: Buffer): boolean {
     if (pathname(request.url) !== path) return false
     const address = request.socket.remoteAddress ?? 'unknown'
-    if (closing || clients.size >= limits.maxConnections || (perAddress.get(address) ?? 0) >= limits.maxConnectionsPerAddress) {
+    if (
+      closing ||
+      clients.size >= limits.maxConnections ||
+      (perAddress.get(address) ?? 0) >= limits.maxConnectionsPerAddress
+    ) {
       socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
       return true
     }
@@ -157,7 +161,7 @@ export function createCoop(options: CoopOptions): Coop {
   function detach(client: Client): void {
     client.done = true
     clearTimeout(client.joinTimer)
-    const {room, seat} = client
+    const { room, seat } = client
     client.room = undefined
     client.seat = undefined
     if (room && seat) room.leave(seat)
@@ -166,7 +170,7 @@ export function createCoop(options: CoopOptions): Coop {
   function fail(client: Client, message: string): void {
     if (client.done) return
     detach(client)
-    send(client, encode({_tag: 'error', message}))
+    send(client, encode({ _tag: 'error', message }))
     hangUp(client, 4000)
   }
 
@@ -176,7 +180,7 @@ export function createCoop(options: CoopOptions): Coop {
   }
 
   function send(client: Client, text: string): void {
-    const {socket} = client
+    const { socket } = client
     if (socket.readyState !== WebSocket.OPEN) return
     if (socket.bufferedAmount > limits.maxBufferedBytes) {
       // Its backlog only grows: drop it rather than buffering without bound.
@@ -201,7 +205,7 @@ export function createCoop(options: CoopOptions): Coop {
     if (!withinRate(client)) return fail(client, messages.flood)
     const message = binary ? undefined : parseClientMessage(text(data))
     if (message === undefined) return fail(client, messages.invalid)
-    const {room, seat} = client
+    const { room, seat } = client
     if (message._tag === 'join') return room ? fail(client, messages.invalid) : join(client, message)
     if (!room || !seat) return fail(client, messages.invalid)
     if (message._tag === 'start') {
@@ -261,7 +265,7 @@ export function createCoop(options: CoopOptions): Coop {
     const time = now()
     const entry = failedJoins.get(address)
     if (entry && time - entry.since < 60_000) entry.count++
-    else if (failedJoins.size < 10_000) failedJoins.set(address, {count: 1, since: time})
+    else if (failedJoins.size < 10_000) failedJoins.set(address, { count: 1, since: time })
   }
 
   // ------------------------------------------------------------ rooms
@@ -341,10 +345,11 @@ export function createCoop(options: CoopOptions): Coop {
     clearInterval(loop)
     loop = undefined
     const closed = [...clients].map(
-      (client) => new Promise<void>((resolve) => {
-        if (client.socket.readyState === WebSocket.CLOSED) return resolve()
-        client.socket.once('close', () => resolve())
-      }),
+      (client) =>
+        new Promise<void>((resolve) => {
+          if (client.socket.readyState === WebSocket.CLOSED) return resolve()
+          client.socket.once('close', () => resolve())
+        }),
     )
     for (const room of rooms.values()) room.expire(messages.shutdown)
     for (const client of clients) fail(client, messages.shutdown)
@@ -352,7 +357,7 @@ export function createCoop(options: CoopOptions): Coop {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 
-  return {handleUpgrade, stats: () => ({rooms: rooms.size, connections: clients.size}), close}
+  return { handleUpgrade, stats: () => ({ rooms: rooms.size, connections: clients.size }), close }
 }
 
 function pathname(url: string | undefined): string | undefined {

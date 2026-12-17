@@ -16,7 +16,7 @@ const pitch = T.MathUtils.degToRad(62)
 function postprocess(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera) {
   const composer = new EffectComposer(renderer)
   composer.addPass(new RenderPass(scene, camera))
-  composer.addPass(new UnrealBloomPass(new T.Vector2(1, 1), 0.20, 0.22, 1.15))
+  composer.addPass(new UnrealBloomPass(new T.Vector2(1, 1), 0.2, 0.22, 1.15))
   composer.addPass(new OutputPass())
   return composer
 }
@@ -29,7 +29,7 @@ export function createWorld(canvas: HTMLCanvasElement, run: Run, id: number, pro
       navigator.hardwareConcurrency >= 6 &&
       !matchMedia('(pointer:coarse)').matches)
   renderer.toneMapping = T.ACESFilmicToneMapping
-  renderer.toneMappingExposure = run.map==='forest'?.78:run.map==='abyss'?.95:1.13
+  renderer.toneMappingExposure = run.map === 'forest' ? 0.78 : run.map === 'abyss' ? 0.95 : 1.13
   renderer.shadowMap.enabled = high
   renderer.shadowMap.type = T.PCFShadowMap
   const scene = new T.Scene()
@@ -40,9 +40,9 @@ export function createWorld(canvas: HTMLCanvasElement, run: Run, id: number, pro
     scene.add(new T.HemisphereLight(0xc9e5ff, 0x899bd1, 0.64))
     scene.environmentIntensity = 0.48
   }
-  if(run.map==='forest'){
-   scene.environmentIntensity=.15
-   if(scene.fog instanceof T.FogExp2)scene.fog.color.setRGB(.10,.18,.15)
+  if (run.map === 'forest') {
+    scene.environmentIntensity = 0.15
+    if (scene.fog instanceof T.FogExp2) scene.fog.color.setRGB(0.1, 0.18, 0.15)
   }
   const monsters = createMonsters(scene, run.map)
   const fx = createEffects(scene, high)
@@ -58,7 +58,8 @@ export function createWorld(canvas: HTMLCanvasElement, run: Run, id: number, pro
   let quality = high ? 1 : 0.9,
     slow = 0,
     frames = 0
-  let distance = 34, framing = 1
+  let distance = 34,
+    framing = 1
   function resize() {
     const w = Math.max(1, innerWidth),
       h = Math.max(1, innerHeight)
@@ -84,7 +85,11 @@ export function createWorld(canvas: HTMLCanvasElement, run: Run, id: number, pro
   function position() {
     const a = shake * Math.sin(time * 157),
       b = shake * Math.cos(time * 109)
-    camera.position.set(cx + a, distance * framing * Math.sin(pitch), cz + b + distance * framing * Math.cos(pitch))
+    camera.position.set(
+      cx + a,
+      distance * framing * Math.sin(pitch),
+      cz + b + distance * framing * Math.cos(pitch),
+    )
     camera.lookAt(cx + a, 0, cz + b)
     camera.updateMatrixWorld()
   }
@@ -115,11 +120,11 @@ export function createWorld(canvas: HTMLCanvasElement, run: Run, id: number, pro
       const ease = frames ? 1 - Math.exp(-9 * dt) : 1
       // During a boss fight leave room to read the origin of each volley.
       // Limit the offset so the pilot stays in view, even on a narrow phone.
-      const boss=view.enemies.find(enemy=>enemy.kind==='boss')
-      const limitX=Math.min(7, camera.aspect*6)
-      const focusX=boss?p.x+T.MathUtils.clamp((boss.x-p.x)*.45,-limitX,limitX):p.x
-      const focusZ=boss?p.z+T.MathUtils.clamp((boss.z-p.z)*.46,-5.5,5.5):p.z
-      framing += ((boss?1.19:1)-framing)*(frames ? 1-Math.exp(-3*dt):1)
+      const boss = view.enemies.find((enemy) => enemy.kind === 'boss')
+      const limitX = Math.min(7, camera.aspect * 6)
+      const focusX = boss ? p.x + T.MathUtils.clamp((boss.x - p.x) * 0.45, -limitX, limitX) : p.x
+      const focusZ = boss ? p.z + T.MathUtils.clamp((boss.z - p.z) * 0.46, -5.5, 5.5) : p.z
+      framing += ((boss ? 1.19 : 1) - framing) * (frames ? 1 - Math.exp(-3 * dt) : 1)
       cx += (T.MathUtils.clamp(focusX, -16, 16) - cx) * ease
       cz += (T.MathUtils.clamp(focusZ, -12, 12) - cz) * ease
       position()
@@ -130,8 +135,9 @@ export function createWorld(canvas: HTMLCanvasElement, run: Run, id: number, pro
         if (!player) continue
         // On high-refresh displays several frames may show the same simulation tick.
         if (view.tick !== motionTick) {
-          const {x,z} = mech.root.position
-          if(motionTick >= 0 && player.hp>0 && Math.hypot(x-player.x,z-player.z)>.001) moving.add(key)
+          const { x, z } = mech.root.position
+          if (motionTick >= 0 && player.hp > 0 && Math.hypot(x - player.x, z - player.z) > 0.001)
+            moving.add(key)
           else moving.delete(key)
         }
         mech.root.position.set(player.x, player.hp > 0 ? 0 : -0.15, player.z)

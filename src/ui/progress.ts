@@ -9,10 +9,21 @@ export function draft(p: Player, wave: number, choose: (index: number) => void, 
   const section = openPanel('Installa un modulo', 'Ondata 0' + wave + ' completata', null, 'wide')
   const choices = el('div', 'draft')
   const status = el('p', 'muted')
-  const icons: Record<UpgradeId,Icon> = {
-   overclock:'cpu', calibro:'target', servo:'move', piastre:'shield', nanoriparazione:'tool',
-   propulsori:'next', fase:'hex', breccia:'radio', rasoio:'zap', sifone:'link',
-   frammenti:'box', gemella:'next', condensatore:'zap', traccianti:'target',
+  const icons: Record<UpgradeId, Icon> = {
+    overclock: 'cpu',
+    calibro: 'target',
+    servo: 'move',
+    piastre: 'shield',
+    nanoriparazione: 'tool',
+    propulsori: 'next',
+    fase: 'hex',
+    breccia: 'radio',
+    rasoio: 'zap',
+    sifone: 'link',
+    frammenti: 'box',
+    gemella: 'next',
+    condensatore: 'zap',
+    traccianti: 'target',
   }
   let chosen = false
   function pick(i: number) {
@@ -25,8 +36,8 @@ export function draft(p: Player, wave: number, choose: (index: number) => void, 
     if (!isUpgrade(key)) return
     const upgrade = upgrades[key]
     const card = button('', () => pick(i), 'upgrade')
-    const shortcut=el('div','actions')
-    shortcut.append(icon(icons[key]),el('kbd','',String(i+1)))
+    const shortcut = el('div', 'actions')
+    shortcut.append(icon(icons[key]), el('kbd', '', String(i + 1)))
     card.append(shortcut, el('h3', '', upgrade.name), el('p', 'muted', upgrade.description))
     choices.append(card)
   })

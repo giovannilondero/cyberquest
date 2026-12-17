@@ -5,11 +5,20 @@
 // A finished game returns the room to its lobby. Every seat is then "not
 // ready" and gets no lobby updates (it is looking at the results) until it asks
 // for a rematch; the host can start again once every remaining seat is ready.
-import {neutral} from '../game.ts'
-import type {Biome, Command, Controls, Loadout, Pilot, Run, Simulation} from '../game.ts'
-import {checksum} from './checksum.ts'
-import {checksumInterval, encode, maxPilots, mergeControls, messages, minPilots, settle, tickMs} from './protocol.ts'
-import type {ServerMessage} from './protocol.ts'
+import { neutral } from '../game.ts'
+import type { Biome, Command, Controls, Loadout, Pilot, Run, Simulation } from '../game.ts'
+import { checksum } from './checksum.ts'
+import {
+  checksumInterval,
+  encode,
+  maxPilots,
+  mergeControls,
+  messages,
+  minPilots,
+  settle,
+  tickMs,
+} from './protocol.ts'
+import type { ServerMessage } from './protocol.ts'
 
 /** The connection behind a seat, as seen by the room. */
 export interface Peer {
@@ -88,7 +97,7 @@ export class Room {
     const taken = new Set(this.#seats.map((seat) => seat.pilot.id))
     let id = 1
     while (taken.has(id)) id++
-    const seat: Seat = {pilot: {id, name, loadout: {...loadout}}, peer, controls: neutral, ready: true}
+    const seat: Seat = { pilot: { id, name, loadout: { ...loadout } }, peer, controls: neutral, ready: true }
     if (this.#seats.length === 0) this.#host = id
     this.#seats.push(seat)
     this.#broadcastLobby()
@@ -118,9 +127,10 @@ export class Room {
 
   /** Starts the run if `seat` is the host and enough pilots are in, all ready; returns whether it did. */
   start(seat: Seat, now: number): boolean {
-    if (this.#phase !== 'lobby' || seat.pilot.id !== this.#host || this.#seats.length < minPilots) return false
+    if (this.#phase !== 'lobby' || seat.pilot.id !== this.#host || this.#seats.length < minPilots)
+      return false
     if (this.#seats.some((each) => !each.ready)) return false
-    const run: Run = {seed: this.#options.seed(), map: this.map, pilots: this.pilots}
+    const run: Run = { seed: this.#options.seed(), map: this.map, pilots: this.pilots }
     try {
       this.#simulation = this.#options.createSimulation(structuredClone(run))
     } catch (error) {
@@ -134,14 +144,15 @@ export class Room {
     this.#removed = []
     for (const each of this.#seats) {
       each.controls = neutral
-      each.peer.send(encode({_tag: 'start', run, id: each.pilot.id}))
+      each.peer.send(encode({ _tag: 'start', run, id: each.pilot.id }))
     }
     return true
   }
 
   /** Records an input; one-tick actions accumulate until the next tick consumes them. */
   input(seat: Seat, controls: Controls): void {
-    if (this.#phase === 'playing' && this.#seats.includes(seat)) seat.controls = mergeControls(seat.controls, controls)
+    if (this.#phase === 'playing' && this.#seats.includes(seat))
+      seat.controls = mergeControls(seat.controls, controls)
   }
 
   /** Simulates every tick due by `now` (milliseconds, same clock as `start`). */
@@ -169,7 +180,7 @@ export class Room {
     if (simulation === undefined) return
     const removed = this.#removed
     this.#removed = []
-    const commands: Command[] = this.#seats.map((seat) => ({...seat.controls, id: seat.pilot.id}))
+    const commands: Command[] = this.#seats.map((seat) => ({ ...seat.controls, id: seat.pilot.id }))
     for (const seat of this.#seats) seat.controls = settle(seat.controls)
     const tick = this.#tick + 1
     let phase: string
@@ -184,7 +195,7 @@ export class Room {
       return this.expire(messages.simulation)
     }
     this.#tick = tick
-    this.#broadcast({_tag: 'frame', tick, commands, removed, ...(hash === undefined ? {} : {hash})})
+    this.#broadcast({ _tag: 'frame', tick, commands, removed, ...(hash === undefined ? {} : { hash }) })
     if (over(phase)) this.#end()
   }
 
@@ -199,7 +210,7 @@ export class Room {
       seat.ready = false
     }
     this.#options.onEnd?.(this)
-    this.#broadcast({_tag: 'end'})
+    this.#broadcast({ _tag: 'end' })
   }
 
   /** Sends the lobby to the seats that are ready: the others are still looking at the results. */
@@ -208,8 +219,8 @@ export class Room {
     const ready = this.ready
     for (const seat of this.#seats.slice()) {
       if (!seat.ready) continue
-      const lobby = {code: this.code, id: seat.pilot.id, host: this.#host, map: this.map, pilots, ready}
-      seat.peer.send(encode({_tag: 'lobby', ...lobby}))
+      const lobby = { code: this.code, id: seat.pilot.id, host: this.#host, map: this.map, pilots, ready }
+      seat.peer.send(encode({ _tag: 'lobby', ...lobby }))
     }
   }
 

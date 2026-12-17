@@ -23,11 +23,30 @@ function thorax(): Kit {
   k.add(blob(0.27, 0.2, 0.32, 0.07, 3, 11), { at: [0, H, 0.08] })
   k.add(plate(0.3, 0.1, 0.26, 0.8, 2), { shell: 1, at: [0, H + 0.14, 0.1], rot: [-0.08, 0, 0] })
   for (let i = 0; i < 3; i++)
-    k.add(horn(0.16 - i * 0.03, 0.035, -0.3, 0.6), { shell: 1, at: [0, H + 0.22, 0.2 - i * 0.11], rot: [-0.6, 0, 0] })
-  k.add(horn(0.18, 0.04, 0.35, 0.7), { shell: 1, at: [0.24, H + 0.06, 0.14], rot: [-0.2, 0, -1.1], mirror: true })
+    k.add(horn(0.16 - i * 0.03, 0.035, -0.3, 0.6), {
+      shell: 1,
+      at: [0, H + 0.22, 0.2 - i * 0.11],
+      rot: [-0.6, 0, 0],
+    })
+  k.add(horn(0.18, 0.04, 0.35, 0.7), {
+    shell: 1,
+    at: [0.24, H + 0.06, 0.14],
+    rot: [-0.2, 0, -1.1],
+    mirror: true,
+  })
   // hip armour
-  k.add(plate(0.14, 0.06, 0.14, 0.5, 6), { shell: 1, at: [0.24, H + 0.02, 0.22], rot: [0, 0, -0.5], mirror: true })
-  k.add(plate(0.14, 0.06, 0.14, 0.5, 7), { shell: 1, at: [0.25, H + 0.02, -0.22], rot: [0, 0, -0.5], mirror: true })
+  k.add(plate(0.14, 0.06, 0.14, 0.5, 6), {
+    shell: 1,
+    at: [0.24, H + 0.02, 0.22],
+    rot: [0, 0, -0.5],
+    mirror: true,
+  })
+  k.add(plate(0.14, 0.06, 0.14, 0.5, 7), {
+    shell: 1,
+    at: [0.25, H + 0.02, -0.22],
+    rot: [0, 0, -0.5],
+    mirror: true,
+  })
   return k
 }
 
@@ -62,7 +81,9 @@ function head(): Kit {
 }
 
 export function spitterRig(): Rig {
-  const neck = new Kit().add(limb(NECK_LEN, 0.1, 0.085, { spurs: 1, spurLen: 0.1, seed: 4 }), { shell: 0.6 }).build()
+  const neck = new Kit()
+    .add(limb(NECK_LEN, 0.1, 0.085, { spurs: 1, spurLen: 0.1, seed: 4 }), { shell: 0.6 })
+    .build()
   // lip petal: hooked blade pointing forward, hooking inward (toward -Y)
   const petal = new Kit().add(limb(0.2, 0.05, 0.015, { claw: 0.5, seed: 6 }), { shell: 1 }).build()
   const parts = [
@@ -71,8 +92,18 @@ export function spitterRig(): Rig {
     { geometry: neck, count: NECK },
     { geometry: head().build(), count: 1 },
     { geometry: petal, count: 4 },
-    { geometry: new Kit().add(limb(A, 0.07, 0.05, { spurs: 1, spurLen: 0.12, seed: 8 }), { shell: 1 }).build(), count: 4 },
-    { geometry: new Kit().add(limb(B, 0.05, 0.018, { claw: 0.18, spurs: 2, spurLen: 0.07, seed: 9 }), { shell: 1 }).build(), count: 4 },
+    {
+      geometry: new Kit()
+        .add(limb(A, 0.07, 0.05, { spurs: 1, spurLen: 0.12, seed: 8 }), { shell: 1 })
+        .build(),
+      count: 4,
+    },
+    {
+      geometry: new Kit()
+        .add(limb(B, 0.05, 0.018, { claw: 0.18, spurs: 2, spurLen: 0.07, seed: 9 }), { shell: 1 })
+        .build(),
+      count: 4,
+    },
   ]
   const B0 = new Matrix4()
   const N = new Matrix4()
@@ -99,13 +130,26 @@ export function spitterRig(): Rig {
       )
       at(out, 0)[0]?.copy(B0)
       const swell = 1 + c * 0.22 + Math.sin(t * (2 + c * 10) + ctx.seed * 6) * (0.03 + c * 0.04) - r * 0.12
-      child(at(at(out, 1), 0), B0, 0, H + 0.04, -0.12, -0.12 + c * 0.1, sway * 0.08, 0, swell, swell * 0.96, swell)
+      child(
+        at(at(out, 1), 0),
+        B0,
+        0,
+        H + 0.04,
+        -0.12,
+        -0.12 + c * 0.1,
+        sway * 0.08,
+        0,
+        swell,
+        swell * 0.96,
+        swell,
+      )
       // neck: starts rising, curls forward; rears back while charging
       N.copy(B0)
       const necks = at(out, 2)
       const rear = c * 0.55 - r * 0.7
       for (let i = 0; i < NECK; i++) {
-        const pitch = i === 0 ? -0.9 - rear * 0.6 : 0.35 + rear * -0.15 + Math.sin(t * 2 + i + ctx.seed * 3) * 0.06
+        const pitch =
+          i === 0 ? -0.9 - rear * 0.6 : 0.35 + rear * -0.15 + Math.sin(t * 2 + i + ctx.seed * 3) * 0.06
         const yaw = Math.sin(t * 1.3 + i * 0.7 + ctx.seed * 11) * 0.12 * (1 - c)
         const m = at(necks, i)
         if (i === 0) child(m, N, 0, H + 0.14, 0.32, pitch, yaw, 0)
@@ -120,7 +164,16 @@ export function spitterRig(): Rig {
         const roll = (i / 4) * Math.PI * 2 + Math.PI / 4
         // petal hooks toward its local -Y; rolling it around Z distributes the
         // four lips, and pitching about the rolled X opens them outward.
-        child(at(petals, i), HEAD, Math.cos(roll + Math.PI / 2) * 0.08, Math.sin(roll + Math.PI / 2) * 0.08, 0.33, 0, 0, roll)
+        child(
+          at(petals, i),
+          HEAD,
+          Math.cos(roll + Math.PI / 2) * 0.08,
+          Math.sin(roll + Math.PI / 2) * 0.08,
+          0.33,
+          0,
+          0,
+          roll,
+        )
         at(petals, i).multiply(N.makeRotationX(-open * 0.9))
       }
       poseLegs(ctx, B0, LEGS, A, B, 0.8 / 4, 0.16, at(out, 5), at(out, 6), ctx.death)

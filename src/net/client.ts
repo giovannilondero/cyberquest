@@ -3,8 +3,8 @@
 // step its own simulation with `commands`, exactly like the server does.
 // Returning the resulting view lets the client compare it with the server's
 // checksum and report a desynchronized game.
-import type {Biome, Command, Controls, Loadout, Pilot, Run, View} from '../game.ts'
-import {checksum} from './checksum.ts'
+import type { Biome, Command, Controls, Loadout, Pilot, Run, View } from '../game.ts'
+import { checksum } from './checksum.ts'
 import {
   encode,
   hasActions,
@@ -17,7 +17,7 @@ import {
   tickMs,
   version,
 } from './protocol.ts'
-import type {ClientMessage} from './protocol.ts'
+import type { ClientMessage } from './protocol.ts'
 
 export interface Lobby {
   code: string
@@ -85,7 +85,7 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
   let state: State = 'connecting'
   let opened = false
   /** Our own copy of what `start()` checks: the game may mutate the objects it receives. */
-  let seat = {id: 0, host: -1, pilots: 0, ready: 0}
+  let seat = { id: 0, host: -1, pilots: 0, ready: 0 }
   /** Why the room went away while the results were on screen: reported if the player asks for a rematch. */
   let gone: string | undefined
   let tick = 0
@@ -123,9 +123,9 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
       case 'lobby': {
         if (state !== 'connecting' && state !== 'lobby' && state !== 'rematch') return fail(messages.response)
         state = 'lobby'
-        const {code, id, host, pilots, map, ready} = message
-        seat = {id, host, pilots: pilots.length, ready}
-        return callbacks.lobby({code, id, host, pilots, map, ready})
+        const { code, id, host, pilots, map, ready } = message
+        seat = { id, host, pilots: pilots.length, ready }
+        return callbacks.lobby({ code, id, host, pilots, map, ready })
       }
       case 'start':
         if (state !== 'lobby') return fail(messages.response)
@@ -168,7 +168,7 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
       pending = undefined
       return
     }
-    post({_tag: 'input', controls: pending})
+    post({ _tag: 'input', controls: pending })
     sent = pending
     sentAt = performance.now()
     pending = undefined
@@ -180,10 +180,10 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
     queueMicrotask(() => fail(messages.unreachable))
   }
   if (socket) {
-    const {code, map, name, loadout} = request
+    const { code, map, name, loadout } = request
     socket.onopen = () => {
       opened = true
-      post({_tag: 'join', version, code, map, name, loadout})
+      post({ _tag: 'join', version, code, map, name, loadout })
     }
     socket.onmessage = (event) => receive(event.data)
     socket.onclose = () => fail(opened ? messages.lost : messages.unreachable)
@@ -192,12 +192,12 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
   return {
     start() {
       if (state === 'lobby' && seat.host === seat.id && seat.pilots >= minPilots && seat.ready >= seat.pilots)
-        post({_tag: 'start'})
+        post({ _tag: 'start' })
     },
     rematch() {
       if (state === 'ended') {
         state = 'rematch'
-        post({_tag: 'rematch'})
+        post({ _tag: 'rematch' })
       } else if (state === 'done' && gone !== undefined) {
         const message = gone
         gone = undefined

@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 
 /** Billboard shapes understood by the sprite shader. */
-export const S = {orb: 0, spark: 1, flare: 2, ring: 3, ghost: 4, shaft: 5, smoke: 6, soft: 7} as const
+export const S = { orb: 0, spark: 1, flare: 2, ring: 3, ghost: 4, shaft: 5, smoke: 6, soft: 7 } as const
 /** Flat ground shapes understood by the decal shader. */
-export const G = {pool: 0, ring: 1, pulse: 2, sigil: 3, scorch: 4} as const
+export const G = { pool: 0, ring: 1, pulse: 2, sigil: 3, scorch: 4 } as const
 
 const NOISE = /* glsl */ `
 float fxHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -194,31 +194,47 @@ ${OUTPUT}
 
 const baseQuad = (): THREE.InstancedBufferGeometry => {
   const g = new THREE.InstancedBufferGeometry()
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
+  g.setAttribute(
+    'position',
+    new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3),
+  )
   g.setIndex([0, 1, 2, 0, 2, 3])
   return g
 }
 
-const instanced = (g: THREE.InstancedBufferGeometry, name: string, n: number, size: number): THREE.InstancedBufferAttribute => {
+const instanced = (
+  g: THREE.InstancedBufferGeometry,
+  name: string,
+  n: number,
+  size: number,
+): THREE.InstancedBufferAttribute => {
   const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size)
   a.setUsage(THREE.DynamicDrawUsage)
   g.setAttribute(name, a)
   return a
 }
 
-export interface Blend {normal: boolean; depthTest: boolean}
+export interface Blend {
+  normal: boolean
+  depthTest: boolean
+}
 
-const material = (vertexShader: string, fragmentShader: string, uTime: {value: number}, blend: Blend): THREE.ShaderMaterial => {
+const material = (
+  vertexShader: string,
+  fragmentShader: string,
+  uTime: { value: number },
+  blend: Blend,
+): THREE.ShaderMaterial => {
   const m = new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
-    uniforms: {uTime},
+    uniforms: { uTime },
     transparent: true,
     depthWrite: false,
     depthTest: blend.depthTest,
   })
   if (blend.normal) {
-    m.defines = {FX_NORMAL: 1}
+    m.defines = { FX_NORMAL: 1 }
     m.blending = THREE.NormalBlending
   } else {
     m.blending = THREE.CustomBlending
@@ -274,7 +290,7 @@ export class Sprites extends Batch {
   private readonly color: Float32Array
   private readonly param: Float32Array
 
-  constructor(capacity: number, uTime: {value: number}, blend: Blend, order: number) {
+  constructor(capacity: number, uTime: { value: number }, blend: Blend, order: number) {
     super(capacity, material(spriteVertex, spriteFragment, uTime, blend), order)
     const g = this.geometry
     const p = instanced(g, 'iPos', capacity, 3)
@@ -289,19 +305,39 @@ export class Sprites extends Batch {
   }
 
   push(
-    x: number, y: number, z: number,
-    ax: number, ay: number, az: number,
-    r: number, g: number, b: number, intensity: number,
-    halfWidth: number, shape: number, tail: number, seed: number,
+    x: number,
+    y: number,
+    z: number,
+    ax: number,
+    ay: number,
+    az: number,
+    r: number,
+    g: number,
+    b: number,
+    intensity: number,
+    halfWidth: number,
+    shape: number,
+    tail: number,
+    seed: number,
   ): void {
     if (this.count >= this.capacity || intensity <= 0.002 || halfWidth <= 0) return
     const i = this.count++
     const i3 = i * 3
     const i4 = i * 4
-    this.pos[i3] = x; this.pos[i3 + 1] = y; this.pos[i3 + 2] = z
-    this.axis[i3] = ax; this.axis[i3 + 1] = ay; this.axis[i3 + 2] = az
-    this.color[i4] = r; this.color[i4 + 1] = g; this.color[i4 + 2] = b; this.color[i4 + 3] = intensity
-    this.param[i4] = halfWidth; this.param[i4 + 1] = shape; this.param[i4 + 2] = tail; this.param[i4 + 3] = seed
+    this.pos[i3] = x
+    this.pos[i3 + 1] = y
+    this.pos[i3 + 2] = z
+    this.axis[i3] = ax
+    this.axis[i3 + 1] = ay
+    this.axis[i3 + 2] = az
+    this.color[i4] = r
+    this.color[i4 + 1] = g
+    this.color[i4 + 2] = b
+    this.color[i4 + 3] = intensity
+    this.param[i4] = halfWidth
+    this.param[i4 + 1] = shape
+    this.param[i4 + 2] = tail
+    this.param[i4 + 3] = seed
   }
 }
 
@@ -311,7 +347,7 @@ export class Decals extends Batch {
   private readonly color: Float32Array
   private readonly param: Float32Array
 
-  constructor(capacity: number, uTime: {value: number}, blend: Blend, order: number) {
+  constructor(capacity: number, uTime: { value: number }, blend: Blend, order: number) {
     const m = material(decalVertex, decalFragment, uTime, blend)
     m.polygonOffset = true
     m.polygonOffsetFactor = -2
@@ -328,16 +364,32 @@ export class Decals extends Batch {
   }
 
   push(
-    x: number, y: number, z: number,
-    r: number, g: number, b: number, intensity: number,
-    radius: number, shape: number, thickness: number, extra: number,
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    g: number,
+    b: number,
+    intensity: number,
+    radius: number,
+    shape: number,
+    thickness: number,
+    extra: number,
   ): void {
     if (this.count >= this.capacity || intensity <= 0.002 || radius <= 0) return
     const i = this.count++
     const i3 = i * 3
     const i4 = i * 4
-    this.pos[i3] = x; this.pos[i3 + 1] = y; this.pos[i3 + 2] = z
-    this.color[i4] = r; this.color[i4 + 1] = g; this.color[i4 + 2] = b; this.color[i4 + 3] = intensity
-    this.param[i4] = radius; this.param[i4 + 1] = shape; this.param[i4 + 2] = thickness; this.param[i4 + 3] = extra
+    this.pos[i3] = x
+    this.pos[i3 + 1] = y
+    this.pos[i3 + 2] = z
+    this.color[i4] = r
+    this.color[i4 + 1] = g
+    this.color[i4 + 2] = b
+    this.color[i4 + 3] = intensity
+    this.param[i4] = radius
+    this.param[i4 + 1] = shape
+    this.param[i4 + 2] = thickness
+    this.param[i4 + 3] = extra
   }
 }

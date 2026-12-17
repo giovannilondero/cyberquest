@@ -137,7 +137,10 @@ export function ik2(
   _pole.normalize()
   const cosA = Math.min(1, Math.max(-1, (a * a + dist * dist - b * b) / (2 * a * dist)))
   const sinA = Math.sqrt(1 - cosA * cosA)
-  _knee.copy(_hip).addScaledVector(_d, a * cosA).addScaledVector(_pole, a * sinA)
+  _knee
+    .copy(_hip)
+    .addScaledVector(_d, a * cosA)
+    .addScaledVector(_pole, a * sinA)
   orient(upper, _hip, _knee, _pole)
   orient(lower, _knee, _foot, _pole)
 }

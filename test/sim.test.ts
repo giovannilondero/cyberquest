@@ -1,29 +1,46 @@
-import assert from "node:assert/strict"
-import { test } from "node:test"
-import { Random } from "@typeonce/ritmo"
-import { maps, neutral, standard, type Command, type Run, type View } from "../src/game.ts"
-import { Battle } from "../src/sim/battle.ts"
-import { stats, upgrades } from "../src/sim/catalog.ts"
-import { createSimulation } from "../src/sim/index.ts"
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { Random } from '@typeonce/ritmo'
+import { maps, neutral, standard, type Command, type Run, type View } from '../src/game.ts'
+import { Battle } from '../src/sim/battle.ts'
+import { stats, upgrades } from '../src/sim/catalog.ts'
+import { createSimulation } from '../src/sim/index.ts'
 
 const pilot = (id: number) => ({ id, name: `P${id}`, loadout: standard })
-const run = (seed: number, players = 1, map: Run["map"] = "rain"): Run => ({ seed, map, pilots: Array.from({ length: players }, (_, i) => pilot(i + 1)) })
+const run = (seed: number, players = 1, map: Run['map'] = 'rain'): Run => ({
+  seed,
+  map,
+  pilots: Array.from({ length: players }, (_, i) => pilot(i + 1)),
+})
 const idle = (id: number): Command => ({ ...neutral, id })
 
 /** A scripted pilot: kites the nearest enemy, aims, dashes through danger, hacks dense fire. */
 export const bot = (view: View, id: number, tick: number, weaponPick = true): Command => {
   const me = view.players.find((p) => p.id === id)
-  const base: Command = { id, x: 0, z: 0, yaw: 0, fire: false, weapon: 0, dash: false, hack: false, choice: -1 }
+  const base: Command = {
+    id,
+    x: 0,
+    z: 0,
+    yaw: 0,
+    fire: false,
+    weapon: 0,
+    dash: false,
+    hack: false,
+    choice: -1,
+  }
   if (!me) return base
-  if (view.phase === "draft") return { ...base, choice: me.options.length > 0 ? 0 : -1 }
+  if (view.phase === 'draft') return { ...base, choice: me.options.length > 0 ? 0 : -1 }
   let target = view.enemies[0]
   let best = Number.MAX_VALUE
   for (const e of view.enemies) {
     const d = (e.x - me.x) ** 2 + (e.z - me.z) ** 2
-    if (d < best) { best = d; target = e }
+    if (d < best) {
+      best = d
+      target = e
+    }
   }
   let near = 0
-  for (const b of view.bullets) if (b.kind === "hostile" && (b.x - me.x) ** 2 + (b.z - me.z) ** 2 < 9) near++
+  for (const b of view.bullets) if (b.kind === 'hostile' && (b.x - me.x) ** 2 + (b.z - me.z) ** 2 < 9) near++
   const toward = target ? { x: target.x - me.x, z: target.z - me.z } : { x: -me.x, z: -me.z }
   const dist = Math.sqrt(toward.x ** 2 + toward.z ** 2) || 1
   const away = dist < 8 ? -1 : 0.3
@@ -34,8 +51,25 @@ export const bot = (view: View, id: number, tick: number, weaponPick = true): Co
   x += -me.x / 30
   z += -me.z / 22
   const yaw = Math.atan2(toward.x, toward.z)
-  const weapon = !weaponPick ? 0 : target?.kind === "boss" || target?.kind === "brute" ? 2 : dist < 5 ? 1 : (tick >> 7) % 4 === 3 ? 3 : 0
-  return { ...base, x, z, yaw, fire: target !== undefined, weapon, dash: near >= 3 && me.dash >= 1, hack: near >= 8 && me.breach >= 1 }
+  const weapon = !weaponPick
+    ? 0
+    : target?.kind === 'boss' || target?.kind === 'brute'
+      ? 2
+      : dist < 5
+        ? 1
+        : (tick >> 7) % 4 === 3
+          ? 3
+          : 0
+  return {
+    ...base,
+    x,
+    z,
+    yaw,
+    fire: target !== undefined,
+    weapon,
+    dash: near >= 3 && me.dash >= 1,
+    hack: near >= 8 && me.breach >= 1,
+  }
 }
 
 const play = (r: Run, until: (v: View) => boolean, limit = 60 * 240) => {
@@ -55,7 +89,7 @@ const quiet = (b: Battle, rng: Random.Random) => {
   b.queue = []
   b.enemies = []
   b.spawnTimer = 99999
-  const anchor = b.spawn("brute", rng, { x: 20, z: 14 })
+  const anchor = b.spawn('brute', rng, { x: 20, z: 14 })
   if (anchor) anchor.stun = 99999
   return anchor
 }
@@ -64,10 +98,14 @@ const quiet = (b: Battle, rng: Random.Random) => {
 const tickBattle = (b: Battle, rng: Random.Random, commands: Command[] = []) => {
   b.begin(b.tick + 1)
   for (const c of commands) b.command(c)
-  b.pilots(rng); b.director(rng); b.enemiesTick(rng); b.bulletsTick(); b.outcome(rng)
+  b.pilots(rng)
+  b.director(rng)
+  b.enemiesTick(rng)
+  b.bulletsTick()
+  b.outcome(rng)
 }
 
-test("seeded replay: same run and commands give identical views, other seeds diverge", () => {
+test('seeded replay: same run and commands give identical views, other seeds diverge', () => {
   for (const map of maps) {
     const a = play(run(42, 2, map), (v) => v.tick >= 1800)
     const b = play(run(42, 2, map), (v) => v.tick >= 1800)
@@ -77,44 +115,51 @@ test("seeded replay: same run and commands give identical views, other seeds div
   }
 })
 
-test("command arrival order does not matter", () => {
+test('command arrival order does not matter', () => {
   const a = createSimulation(run(9, 2))
   const b = createSimulation(run(9, 2))
   for (let t = 0; t < 600; t++) {
-    const cmds = [1, 2].map((id) => ({ ...idle(id), x: Math.sin(t / 30 + id), z: 0.5, fire: true, yaw: t / 50, dash: t % 97 === id }))
+    const cmds = [1, 2].map((id) => ({
+      ...idle(id),
+      x: Math.sin(t / 30 + id),
+      z: 0.5,
+      fire: true,
+      yaw: t / 50,
+      dash: t % 97 === id,
+    }))
     const va = a.step(cmds)
     const vb = b.step([...cmds].reverse())
     assert.equal(JSON.stringify(va), JSON.stringify(vb))
   }
 })
 
-test("starts in wave 1 with a full Breccia and the wave event", () => {
+test('starts in wave 1 with a full Breccia and the wave event', () => {
   const sim = createSimulation(run(1))
   const v = sim.step([idle(1)])
   assert.equal(v.wave, 1)
-  assert.equal(v.phase, "fight")
+  assert.equal(v.phase, 'fight')
   assert.equal(v.players[0]?.breach, 1)
-  assert.ok(v.events.some((e) => e.kind === "wave" && e.value === 1))
+  assert.ok(v.events.some((e) => e.kind === 'wave' && e.value === 1))
   assert.ok(v.remaining > 0)
 })
 
-test("loadout stats differ meaningfully", () => {
-  const light = stats({ ...standard, armor: "light" })
-  const heavy = stats({ ...standard, armor: "heavy" })
+test('loadout stats differ meaningfully', () => {
+  const light = stats({ ...standard, armor: 'light' })
+  const heavy = stats({ ...standard, armor: 'heavy' })
   assert.ok(heavy.hp > light.hp && light.speed > heavy.speed)
-  assert.ok(stats({ ...standard, legs: "spider" }).cooldown < stats({ ...standard, legs: "tracks" }).cooldown)
-  assert.ok(stats({ ...standard, role: "assault" }).damage > stats({ ...standard, role: "engineer" }).damage)
-  assert.ok(stats({ ...standard, role: "ghost" }).cooldown < stats(standard).cooldown)
+  assert.ok(stats({ ...standard, legs: 'spider' }).cooldown < stats({ ...standard, legs: 'tracks' }).cooldown)
+  assert.ok(stats({ ...standard, role: 'assault' }).damage > stats({ ...standard, role: 'engineer' }).damage)
+  assert.ok(stats({ ...standard, role: 'ghost' }).cooldown < stats(standard).cooldown)
   for (const u of Object.values(upgrades)) assert.ok(u.name.length > 0 && u.description.length > 0)
 })
 
-test("each weapon fires its own bullets and deals damage", () => {
+test('each weapon fires its own bullets and deals damage', () => {
   for (const weapon of [0, 1, 2, 3]) {
     const b = new Battle(run(3))
     const rng = Random.make(1)
     tickBattle(b, rng)
     quiet(b, rng)
-    const spawned = b.spawn("brute", rng, { x: 0, z: 2 })
+    const spawned = b.spawn('brute', rng, { x: 0, z: 2 })
     assert.ok(spawned)
     spawned.stun = 9999
     const before = spawned.hp
@@ -122,66 +167,69 @@ test("each weapon fires its own bullets and deals damage", () => {
     let hits = 0
     for (let t = 0; t < 90; t++) {
       tickBattle(b, rng, [{ ...idle(1), fire: true, weapon, yaw: 0 }])
-      shots += b.events.filter((ev) => ev.kind === "shot" && ev.value === weapon).length
-      hits += b.events.filter((ev) => ev.kind === "hit" && ev.value > 0).length
+      shots += b.events.filter((ev) => ev.kind === 'shot' && ev.value === weapon).length
+      hits += b.events.filter((ev) => ev.kind === 'hit' && ev.value > 0).length
     }
     assert.ok(shots > 0, `weapon ${weapon} fired`)
     assert.ok(hits > 0 && spawned.hp < before, `weapon ${weapon} hurt the brute`)
   }
 })
 
-test("hostile bullets hurt, dash i-frames dodge them, grazes charge the Breccia", () => {
+test('hostile bullets hurt, dash i-frames dodge them, grazes charge the Breccia', () => {
   const b = new Battle(run(5))
   const rng = Random.make(2)
   tickBattle(b, rng)
   quiet(b, rng)
   const p = b.players[0]!
   const hp = p.hp
-  b.addBullet({ kind: "hostile", x: p.x, z: p.z + 1, vx: 0, vz: -5, damage: 12 })
+  b.addBullet({ kind: 'hostile', x: p.x, z: p.z + 1, vx: 0, vz: -5, damage: 12 })
   tickBattle(b, rng, [idle(1)])
   for (let t = 0; t < 20; t++) tickBattle(b, rng, [idle(1)])
-  assert.ok(p.hp < hp, "the bullet hit")
+  assert.ok(p.hp < hp, 'the bullet hit')
   // Dash straight through a bullet.
   for (let t = 0; t < 120; t++) tickBattle(b, rng, [idle(1)])
   const before = p.hp
-  b.addBullet({ kind: "hostile", x: p.x, z: p.z + 0.3, vx: 0, vz: -2, damage: 12 })
+  b.addBullet({ kind: 'hostile', x: p.x, z: p.z + 0.3, vx: 0, vz: -2, damage: 12 })
   tickBattle(b, rng, [{ ...idle(1), dash: true, x: 1 }])
   assert.ok(b.view().players[0]?.dodging)
-  assert.ok(b.events.some((e) => e.kind === "dash"))
+  assert.ok(b.events.some((e) => e.kind === 'dash'))
   for (let t = 0; t < 10; t++) tickBattle(b, rng, [idle(1)])
-  assert.equal(p.hp, before, "dash invulnerability")
+  assert.equal(p.hp, before, 'dash invulnerability')
   // A graze: a bullet passing close but not touching.
   p.breach = 0.5
-  b.addBullet({ kind: "hostile", x: p.x + 1.4, z: p.z + 3, vx: 0, vz: -8, damage: 12 })
+  b.addBullet({ kind: 'hostile', x: p.x + 1.4, z: p.z + 3, vx: 0, vz: -8, damage: 12 })
   let grazed = false
-  for (let t = 0; t < 60; t++) { tickBattle(b, rng, [idle(1)]); grazed ||= b.events.some((e) => e.kind === "graze") }
+  for (let t = 0; t < 60; t++) {
+    tickBattle(b, rng, [idle(1)])
+    grazed ||= b.events.some((e) => e.kind === 'graze')
+  }
   assert.ok(grazed && p.breach > 0.5)
 })
 
-test("hack converts nearby hostile bullets and damages enemies, then empties the meter", () => {
+test('hack converts nearby hostile bullets and damages enemies, then empties the meter', () => {
   const b = new Battle(run(6))
   const rng = Random.make(3)
   tickBattle(b, rng)
   const anchor = quiet(b, rng)
-  const near = b.spawn("crawler", rng, { x: -3, z: -4 })
+  const near = b.spawn('crawler', rng, { x: -3, z: -4 })
   assert.ok(anchor && near)
   near.stun = 9999
   const p = b.players[0]!
-  for (let i = 0; i < 6; i++) b.addBullet({ kind: "hostile", x: p.x + 2, z: p.z + i * 0.5, vx: -1, vz: 0 })
+  for (let i = 0; i < 6; i++) b.addBullet({ kind: 'hostile', x: p.x + 2, z: p.z + i * 0.5, vx: -1, vz: 0 })
   const hp = near.hp
   tickBattle(b, rng, [{ ...idle(1), hack: true }])
-  assert.ok(b.events.some((e) => e.kind === "hack" && e.value >= 6))
-  assert.ok(near.hp < hp || !b.enemies.includes(near), "the hack jolts nearby enemies")
-  assert.equal(anchor.hp, anchor.maxHp, "far enemies are untouched")
+  assert.ok(b.events.some((e) => e.kind === 'hack' && e.value >= 6))
+  assert.ok(near.hp < hp || !b.enemies.includes(near), 'the hack jolts nearby enemies')
+  assert.equal(anchor.hp, anchor.maxHp, 'far enemies are untouched')
   assert.ok(p.breach < 0.2)
-  assert.ok(b.view().bullets.filter((x) => x.kind === "hacked").length >= 6)
-  assert.equal(b.view().bullets.filter((x) => x.kind === "hostile").length, 0)
+  assert.ok(b.view().bullets.filter((x) => x.kind === 'hacked').length >= 6)
+  assert.equal(b.view().bullets.filter((x) => x.kind === 'hostile').length, 0)
   // Empty meter: a second hack does nothing.
   tickBattle(b, rng, [{ ...idle(1), hack: true }])
-  assert.ok(!b.events.some((e) => e.kind === "hack"))
+  assert.ok(!b.events.some((e) => e.kind === 'hack'))
 })
 
-test("clearing a wave opens a seeded 3-choice draft; solo waits, choosing starts the next wave", () => {
+test('clearing a wave opens a seeded 3-choice draft; solo waits, choosing starts the next wave', () => {
   const b = new Battle(run(8))
   const rng = Random.make(4)
   tickBattle(b, rng)
@@ -191,23 +239,23 @@ test("clearing a wave opens a seeded 3-choice draft; solo waits, choosing starts
   p.hp = 10
   tickBattle(b, rng, [idle(1)])
   const v = b.view()
-  assert.equal(v.phase, "draft")
+  assert.equal(v.phase, 'draft')
   const options = v.players[0]?.options ?? []
   assert.equal(options.length, 3)
   assert.equal(new Set(options).size, 3)
   for (const o of options) assert.ok(o in upgrades)
-  assert.ok(p.hp > 10, "the draft heals")
+  assert.ok(p.hp > 10, 'the draft heals')
   for (let t = 0; t < 60 * 30; t++) tickBattle(b, rng, [idle(1)])
-  assert.equal(b.view().phase, "draft", "solo drafts never time out")
+  assert.equal(b.view().phase, 'draft', 'solo drafts never time out')
   tickBattle(b, rng, [{ ...idle(1), choice: 1 }])
   assert.deepEqual(b.view().players[0]?.upgrades, [options[1]])
   tickBattle(b, rng, [idle(1)])
-  assert.equal(b.view().phase, "fight")
+  assert.equal(b.view().phase, 'fight')
   assert.equal(b.view().wave, 2)
-  assert.ok(b.events.some((e) => e.kind === "wave" && e.value === 2))
+  assert.ok(b.events.some((e) => e.kind === 'wave' && e.value === 2))
 })
 
-test("drafts are seeded and multiplayer drafts auto-pick on timeout", () => {
+test('drafts are seeded and multiplayer drafts auto-pick on timeout', () => {
   const draftOf = (seed: number) => {
     const b = new Battle(run(seed, 2))
     const rng = Random.make(seed)
@@ -217,20 +265,27 @@ test("drafts are seeded and multiplayer drafts auto-pick on timeout", () => {
     tickBattle(b, rng)
     return b
   }
-  assert.deepEqual(draftOf(11).view().players.map((p) => p.options), draftOf(11).view().players.map((p) => p.options))
+  assert.deepEqual(
+    draftOf(11)
+      .view()
+      .players.map((p) => p.options),
+    draftOf(11)
+      .view()
+      .players.map((p) => p.options),
+  )
   const b = draftOf(12)
   const v = b.view()
-  assert.equal(v.phase, "draft")
+  assert.equal(v.phase, 'draft')
   assert.ok(v.draftSeconds > 10)
   tickBattle(b, Random.make(1), [{ ...idle(1), choice: 2 }])
-  for (let t = 0; t < 60 * 16 && b.phase === "draft"; t++) tickBattle(b, Random.make(1), [idle(2)])
-  assert.equal(b.phase, "fight")
+  for (let t = 0; t < 60 * 16 && b.phase === 'draft'; t++) tickBattle(b, Random.make(1), [idle(2)])
+  assert.equal(b.phase, 'fight')
   const [p1, p2] = b.view().players
   assert.deepEqual(p1?.upgrades, [v.players[0]?.options[2]])
   assert.deepEqual(p2?.upgrades, [v.players[1]?.options[0]])
 })
 
-test("a downed pilot is revived by a teammate standing close; all down loses", () => {
+test('a downed pilot is revived by a teammate standing close; all down loses', () => {
   const b = new Battle(run(13, 2))
   const rng = Random.make(5)
   tickBattle(b, rng)
@@ -242,96 +297,108 @@ test("a downed pilot is revived by a teammate standing close; all down loses", (
   c.x = a.x + 1
   c.z = a.z
   let revived = false
-  for (let t = 0; t < 60 * 4 && !revived; t++) { tickBattle(b, rng, [idle(1), idle(2)]); revived = b.events.some((e) => e.kind === "revive") }
+  for (let t = 0; t < 60 * 4 && !revived; t++) {
+    tickBattle(b, rng, [idle(1), idle(2)])
+    revived = b.events.some((e) => e.kind === 'revive')
+  }
   assert.ok(revived && a.hp > 0)
   for (let t = 0; t < 120; t++) tickBattle(b, rng, [idle(1), idle(2)])
   b.hurt(a, 9999)
   b.hurt(c, 9999)
   tickBattle(b, rng, [idle(1), idle(2)])
-  assert.equal(b.phase, "lost")
+  assert.equal(b.phase, 'lost')
 })
 
-test("wave 4 is a multi-phase boss that summons adds and ends in victory", () => {
+test('wave 4 is a multi-phase boss that summons adds and ends in victory', () => {
   for (const map of maps) {
     const b = new Battle(run(21, 1, map))
     b.wave = 4
     const rng = Random.make(7)
     const phases = new Set<number>()
     let maxBullets = 0
-    for (let t = 0; t < 60 * 400 && b.phase === "fight"; t++) {
+    for (let t = 0; t < 60 * 400 && b.phase === 'fight'; t++) {
       const v = b.view()
       tickBattle(b, rng, [{ ...bot(v, 1, t), weapon: 2 }])
       const p = b.players[0]!
       p.hp = p.maxHp
-      const boss = b.enemies.find((e) => e.kind === "boss")
+      const boss = b.enemies.find((e) => e.kind === 'boss')
       if (boss) phases.add(boss.phase)
       maxBullets = Math.max(maxBullets, b.bullets.length)
     }
-    assert.equal(b.phase, "won", map)
+    assert.equal(b.phase, 'won', map)
     assert.deepEqual([...phases].sort(), [1, 2, 3], map)
     assert.ok(maxBullets > 120, `${map} is a bullet hell (${maxBullets})`)
   }
 })
 
-test("never more than 80 enemies, removed pilots leave the match", () => {
-  const { sim, views } = play(run(77, 4, "abyss"), (v) => v.tick >= 60 * 60)
+test('never more than 80 enemies, removed pilots leave the match', () => {
+  const { sim, views } = play(run(77, 4, 'abyss'), (v) => v.tick >= 60 * 60)
   assert.ok(views.every((v) => v.enemies.length <= 80))
   sim.remove(2)
   const v = sim.step([idle(1), idle(3), idle(4)])
-  assert.deepEqual(v.players.map((p) => p.id), [1, 3, 4])
+  assert.deepEqual(
+    v.players.map((p) => p.id),
+    [1, 3, 4],
+  )
 })
 
-test("malformed commands are ignored safely", () => {
+test('malformed commands are ignored safely', () => {
   const sim = createSimulation(run(2))
-  const v = sim.step([{ ...idle(1), x: Number.NaN, z: 99, yaw: Number.POSITIVE_INFINITY, weapon: 7, choice: 5 }, { ...idle(99), fire: true }])
+  const v = sim.step([
+    { ...idle(1), x: Number.NaN, z: 99, yaw: Number.POSITIVE_INFINITY, weapon: 7, choice: 5 },
+    { ...idle(99), fire: true },
+  ])
   const p = v.players[0]
   assert.ok(p && Number.isFinite(p.x) && Number.isFinite(p.z) && Number.isFinite(p.yaw))
   assert.equal(p.weapon, 0)
 })
 
 test('grace after a hit does not reward absorbing the rest of a volley', () => {
- const b=new Battle(run(99))
- const rng=Random.make(9)
- tickBattle(b,rng)
- quiet(b,rng)
- const p=b.players[0]!
- p.breach=0
- for(let i=0;i<20;i++) b.addBullet({kind:'hostile',x:p.x+.85,z:p.z,vx:0,vz:3})
- tickBattle(b,rng,[idle(1)])
- assert.equal(b.events.filter(e=>e.kind==='hurt').length,1)
- assert.equal(p.breach,0)
+  const b = new Battle(run(99))
+  const rng = Random.make(9)
+  tickBattle(b, rng)
+  quiet(b, rng)
+  const p = b.players[0]!
+  p.breach = 0
+  for (let i = 0; i < 20; i++) b.addBullet({ kind: 'hostile', x: p.x + 0.85, z: p.z, vx: 0, vz: 3 })
+  tickBattle(b, rng, [idle(1)])
+  assert.equal(b.events.filter((e) => e.kind === 'hurt').length, 1)
+  assert.equal(p.breach, 0)
 })
-test('draft holds pilot movement, cooldowns and regeneration until selection',()=>{
- const b=new Battle(run(78))
- const rng=Random.make(2)
- tickBattle(b,rng)
- b.enemies=[]
- b.queue=[]
- const p=b.players[0]!
- p.mods.regen=10
- p.hp=10
- tickBattle(b,rng)
- assert.equal(b.phase,'draft')
- const before=b.view().players[0]!
- for(let i=0;i<180;i++)tickBattle(b,rng,[{...idle(1),x:1,fire:true}])
- const after=b.view().players[0]!
- assert.equal(after.x,before.x)
- assert.equal(after.hp,before.hp)
- assert.equal(b.bullets.length,0)
+test('draft holds pilot movement, cooldowns and regeneration until selection', () => {
+  const b = new Battle(run(78))
+  const rng = Random.make(2)
+  tickBattle(b, rng)
+  b.enemies = []
+  b.queue = []
+  const p = b.players[0]!
+  p.mods.regen = 10
+  p.hp = 10
+  tickBattle(b, rng)
+  assert.equal(b.phase, 'draft')
+  const before = b.view().players[0]!
+  for (let i = 0; i < 180; i++) tickBattle(b, rng, [{ ...idle(1), x: 1, fire: true }])
+  const after = b.view().players[0]!
+  assert.equal(after.x, before.x)
+  assert.equal(after.hp, before.hp)
+  assert.equal(b.bullets.length, 0)
 })
 
-test('two nearby pilots can link pulses, but the bonus expires after one second',()=>{
- for(const wait of [0,60,61]){
-  const b=new Battle(run(18,2))
-  const rng=Random.make(12)
-  tickBattle(b,rng)
-  quiet(b,rng)
-  b.command({...idle(1),hack:true})
-  for(let i=0;i<wait;i++)tickBattle(b,rng)
-  const p=b.players[1]!
-  b.addBullet({kind:'hostile',x:p.x+8,z:p.z,vx:0,vz:3})
-  b.command({...idle(2),hack:true})
-  assert.equal(b.events.some(e=>e.kind==='chain'),wait<=60)
-  assert.equal(b.bullets.at(-1)?.kind,wait<=60?'hacked':'hostile')
- }
+test('two nearby pilots can link pulses, but the bonus expires after one second', () => {
+  for (const wait of [0, 60, 61]) {
+    const b = new Battle(run(18, 2))
+    const rng = Random.make(12)
+    tickBattle(b, rng)
+    quiet(b, rng)
+    b.command({ ...idle(1), hack: true })
+    for (let i = 0; i < wait; i++) tickBattle(b, rng)
+    const p = b.players[1]!
+    b.addBullet({ kind: 'hostile', x: p.x + 8, z: p.z, vx: 0, vz: 3 })
+    b.command({ ...idle(2), hack: true })
+    assert.equal(
+      b.events.some((e) => e.kind === 'chain'),
+      wait <= 60,
+    )
+    assert.equal(b.bullets.at(-1)?.kind, wait <= 60 ? 'hacked' : 'hostile')
+  }
 })

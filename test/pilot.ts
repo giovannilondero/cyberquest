@@ -1,4 +1,4 @@
-import {neutral, type View, type Command,type Player} from '../src/game.ts'
+import { neutral, type View, type Command, type Player } from '../src/game.ts'
 
 // Black-box playthrough: the bot sees exactly what the renderer sees. It ranks
 // sixteen directions by projecting shots and measuring clearance from enemies.
@@ -56,4 +56,3 @@ export function pilot(state: View, p: Player): Command {
     dash: !hack && p.dash >= 1 && danger,
   }
 }
-

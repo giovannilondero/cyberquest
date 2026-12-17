@@ -18,12 +18,12 @@ export function studio(canvas: HTMLCanvasElement) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(2, devicePixelRatio))
   renderer.toneMapping = T.ACESFilmicToneMapping
-  renderer.toneMappingExposure = .92
-  renderer.shadowMap.enabled=true
-  renderer.shadowMap.type=T.PCFShadowMap
+  renderer.toneMappingExposure = 0.92
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFShadowMap
   const scene = new T.Scene()
   const disposeEnv = environment(renderer, scene)
-  scene.environmentIntensity = .37
+  scene.environmentIntensity = 0.37
   const camera = new T.PerspectiveCamera(29, 1, 0.1, 80)
   function light(color: number, power: number, x: number, y: number, z: number) {
     const key = new T.DirectionalLight(color, power)
@@ -31,31 +31,38 @@ export function studio(canvas: HTMLCanvasElement) {
     scene.add(key)
     return key
   }
-  const key=light(0xfff6e8, 2, -4, 6, 3)
-  key.castShadow=true
-  key.shadow.mapSize.set(1024,1024)
-  Object.assign(key.shadow.camera,{left:-2,right:2,top:2.6,bottom:-2,near:3,far:14})
+  const key = light(0xfff6e8, 2, -4, 6, 3)
+  key.castShadow = true
+  key.shadow.mapSize.set(1024, 1024)
+  Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2.6, bottom: -2, near: 3, far: 14 })
   key.shadow.camera.updateProjectionMatrix()
-  key.shadow.normalBias=.007
-  key.shadow.bias=-.0002
+  key.shadow.normalBias = 0.007
+  key.shadow.bias = -0.0002
   light(0x77c8ff, 3.2, 1, 2, -4)
-  light(0xff6420, 3, 3, 1, -.4)
+  light(0xff6420, 3, 3, 1, -0.4)
   const base = new T.Mesh(
     new T.CylinderGeometry(1.7, 1.8, 0.18, 64),
-    new T.MeshStandardMaterial({ color: 0x15212d, metalness: 0.32, roughness: 0.77,envMapIntensity:.12 }),
+    new T.MeshStandardMaterial({ color: 0x15212d, metalness: 0.32, roughness: 0.77, envMapIntensity: 0.12 }),
   )
-  base.receiveShadow=true
+  base.receiveShadow = true
   base.position.y = -0.095
   const ring = new T.Mesh(new T.RingGeometry(1.52, 1.54, 96), new T.MeshBasicMaterial({ color: 0xff6833 }))
   ring.rotation.x = -Math.PI / 2
-  const marks=new T.InstancedMesh(new T.BoxGeometry(.012,.006,.09),new T.MeshBasicMaterial({color:0xafbdca}),120)
-  const matrix=new T.Matrix4()
-  for(let i=0;i<120;i++){
-    const a=i/60*Math.PI
-    matrix.makeRotationY(a).scale(new T.Vector3(1,1,i%10===0?2:.6)).setPosition(Math.sin(a)*1.32,.002,Math.cos(a)*1.32)
-    marks.setMatrixAt(i,matrix)
+  const marks = new T.InstancedMesh(
+    new T.BoxGeometry(0.012, 0.006, 0.09),
+    new T.MeshBasicMaterial({ color: 0xafbdca }),
+    120,
+  )
+  const matrix = new T.Matrix4()
+  for (let i = 0; i < 120; i++) {
+    const a = (i / 60) * Math.PI
+    matrix
+      .makeRotationY(a)
+      .scale(new T.Vector3(1, 1, i % 10 === 0 ? 2 : 0.6))
+      .setPosition(Math.sin(a) * 1.32, 0.002, Math.cos(a) * 1.32)
+    marks.setMatrixAt(i, matrix)
   }
-  scene.add(base, ring,marks)
+  scene.add(base, ring, marks)
   let mech: ReturnType<typeof createMech> | undefined
   let angle = -0.5,
     drag = false,
@@ -100,7 +107,7 @@ export function studio(canvas: HTMLCanvasElement) {
       active = weapon
       if (model === armor + legs) return
       model = armor + legs
-      const next=createMech(legs,armor,0xff561c)
+      const next = createMech(legs, armor, 0xff561c)
       if (mech) {
         scene.remove(mech.root)
         mech.dispose()
@@ -115,7 +122,7 @@ export function studio(canvas: HTMLCanvasElement) {
       mech?.dispose()
       key.shadow.dispose()
       marks.dispose()
-      for (const obj of [ring, base,marks]) {
+      for (const obj of [ring, base, marks]) {
         obj.geometry.dispose()
         obj.material.dispose()
       }

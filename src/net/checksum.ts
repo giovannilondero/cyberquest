@@ -10,7 +10,7 @@
 const scratch = new DataView(new ArrayBuffer(8))
 
 /** Type markers, so that e.g. `[1]` and `1` or `"a"` and `["a"]` hash differently. */
-const Tag = {Number: 1, String: 2, False: 3, True: 4, Array: 5, Object: 6, Null: 7} as const
+const Tag = { Number: 1, String: 2, False: 3, True: 4, Array: 5, Object: 6, Null: 7 } as const
 
 /** Murmur3-style 32-bit hash of a plain value tree (numbers, strings, booleans, arrays, objects). */
 export function checksum(value: unknown): number {

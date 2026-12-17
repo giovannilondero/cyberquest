@@ -35,7 +35,12 @@ function petal(): Kit {
   })
   const k = new Kit()
   k.add(g, { shell: 1 })
-  k.add(horn(0.16, 0.025, -0.4, 1, 5), { shell: 1, at: [0.08, 0.15, 0.02], rot: [0.6, 0, -0.5], mirror: true })
+  k.add(horn(0.16, 0.025, -0.4, 1, 5), {
+    shell: 1,
+    at: [0.08, 0.15, 0.02],
+    rot: [0.6, 0, -0.5],
+    mirror: true,
+  })
   k.add(new SphereGeometry(1, 6, 5), { glow: 1, at: [0, 0.08, 0.03], scale: [0.025, 0.05, 0.015] })
   return k
 }
@@ -45,14 +50,24 @@ function halo(): Kit {
   k.add(ring(0.42, 0.022, Math.PI * 2, 36), { shell: 1 })
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2
-    k.add(horn(0.14, 0.025, 0.3, 0.6, 5), { shell: 1, at: [Math.sin(a) * 0.42, 0, Math.cos(a) * 0.42], rot: [Math.PI / 2, a, 0] })
-    k.add(new SphereGeometry(1, 6, 4), { glow: 1, at: [Math.sin(a + 0.39) * 0.42, 0.02, Math.cos(a + 0.39) * 0.42], scale: 0.02 })
+    k.add(horn(0.14, 0.025, 0.3, 0.6, 5), {
+      shell: 1,
+      at: [Math.sin(a) * 0.42, 0, Math.cos(a) * 0.42],
+      rot: [Math.PI / 2, a, 0],
+    })
+    k.add(new SphereGeometry(1, 6, 4), {
+      glow: 1,
+      at: [Math.sin(a + 0.39) * 0.42, 0.02, Math.cos(a + 0.39) * 0.42],
+      scale: 0.02,
+    })
   }
   return k
 }
 
 export function wispRig(): Rig {
-  const seg = new Kit().add(limb(SEG_LEN, 0.035, 0.022, { seed: 21, seg: 6 }), { crack: 1, glow: 0.15 }).build()
+  const seg = new Kit()
+    .add(limb(SEG_LEN, 0.035, 0.022, { seed: 21, seg: 6 }), { crack: 1, glow: 0.15 })
+    .build()
   const tip = new Kit()
     .add(limb(SEG_LEN, 0.022, 0.004, { claw: 0.4, seed: 22, seg: 6 }), { crack: 1, glow: 0.3 })
     .add(new SphereGeometry(1, 6, 4), { glow: 1, at: [0, 0, SEG_LEN * 0.55], scale: 0.025 })
@@ -88,7 +103,16 @@ export function wispRig(): Rig {
         child(at(petals, i), C, 0, 0, 0, 0, (i / 4) * Math.PI * 2, 0)
         at(petals, i).multiply(trs(M, 0, -0.1, 0.2, bloom))
       }
-      child(at(at(out, 2), 0), C, 0, -0.02 + Math.sin(t * 3 + s) * 0.03, 0, Math.sin(t * 0.9) * 0.2, -t * (1.6 + c * 6) * 2, 0.15)
+      child(
+        at(at(out, 2), 0),
+        C,
+        0,
+        -0.02 + Math.sin(t * 3 + s) * 0.03,
+        0,
+        Math.sin(t * 0.9) * 0.2,
+        -t * (1.6 + c * 6) * 2,
+        0.15,
+      )
       const segs = at(out, 3)
       const tips = at(out, 4)
       for (let i = 0; i < TENDRILS; i++) {
