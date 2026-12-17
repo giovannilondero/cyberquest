@@ -28,6 +28,17 @@ import { WEAPONS, WEAPON_BUILDERS, flashColor, flashGeometry } from './mech/weap
 export type MechLegs = Legs
 export type MechArmor = Armor
 
+/** Where the pilot actually is, so the feet can plant on the ground. */
+export interface MechMotion {
+  /** World position of the mech root (the same values given to `root.position`). */
+  readonly x: number
+  readonly z: number
+  /** Aim yaw: radians from +Z towards +X (the same value given to `root.rotation.y`). */
+  readonly yaw: number
+  /** True during a thruster dash. */
+  readonly dodging: boolean
+}
+
 export interface Mech {
   readonly root: THREE.Group
   /** Muzzle of the weapon currently in hand (child of the weapon rig). */
@@ -37,16 +48,83 @@ export interface Mech {
    * @param speed normalised locomotion speed 0..1
    * @param recoil normalised recoil impulse 0..1 (decayed by the caller)
    * @param weapon 0 rifle, 1 shotgun, 2 railgun, 3 plasma
+   * @param motion real world position and aim; when given, locomotion is driven by the
+   *   measured velocity (any direction relative to the aim) and `speed` is ignored
    */
-  update(time: number, speed: number, recoil: number, weapon: number): void
+  update(time: number, speed: number, recoil: number, weapon: number, motion?: MechMotion): void
   dispose(): void
 }
 
-/** Top walking speed (m/s) that `speed = 1` maps to, for foot planting. */
-const VMAX = 2.2
+/** Walking speed (m/s) that `speed = 1` maps to when no motion is given. */
+const VMAX = 3
 const SWAP_TIME = 0.6
 const PI = Math.PI
 const TAU = PI * 2
+
+interface GaitSpec {
+  /** Cycle frequency (Hz) at rest and its growth per m/s. */
+  readonly freq: number
+  readonly freqPerMs: number
+  /** Share of the cycle a foot spends on the ground, walking and running. */
+  readonly dutyWalk: number
+  readonly dutyRun: number
+  /** Swing height (m). */
+  readonly lift: number
+  /** Furthest a foot may land from its rest spot (m). */
+  readonly reach: number
+  /** Drift (m) that makes an idle foot step back into place. */
+  readonly settle: number
+  /** Lower-body turn rate (rad/s) and largest torso twist (rad). */
+  readonly turn: number
+  readonly twist: number
+  /** Lean per m/s (rad). */
+  readonly lean: number
+  /** Speed (m/s) at which the body animation reaches full stride. */
+  readonly vRef: number
+}
+
+const GAIT: Readonly<Record<Legs, GaitSpec>> = {
+  biped: {
+    freq: 1.2,
+    freqPerMs: 0.2,
+    dutyWalk: 0.62,
+    dutyRun: 0.34,
+    lift: 0.13,
+    reach: 0.5,
+    settle: 0.13,
+    turn: 5,
+    twist: 1,
+    lean: 0.022,
+    vRef: 4,
+  },
+  // Tripod gait: duty just above one half keeps three feet down at all times.
+  spider: {
+    freq: 1.4,
+    freqPerMs: 0.3,
+    dutyWalk: 0.6,
+    dutyRun: 0.56,
+    lift: 0.17,
+    reach: 0.72,
+    settle: 0.17,
+    turn: 3.5,
+    twist: 0.6,
+    lean: 0.01,
+    vRef: 5,
+  },
+  tracks: {
+    freq: 0,
+    freqPerMs: 0,
+    dutyWalk: 1,
+    dutyRun: 1,
+    lift: 0,
+    reach: 0,
+    settle: 1,
+    turn: 2.6,
+    twist: 0,
+    lean: 0,
+    vRef: 4,
+  },
+}
 
 // ───────────────────────────── blueprint cache ─────────────────────────────
 
@@ -189,6 +267,10 @@ const smooth = (x: number): number => {
   return t * t * (3 - 2 * t)
 }
 const fract = (x: number): number => x - Math.floor(x)
+const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x))
+const clamp01 = (x: number): number => clamp(x, 0, 1)
+/** Angle wrapped to [-π, π]. */
+const wrap = (a: number): number => a - TAU * Math.round(a / TAU)
 const damp = (from: number, to: number, rate: number, dt: number): number =>
   from + (to - from) * (1 - Math.exp(-rate * dt))
 
@@ -305,10 +387,45 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
     readonly foot?: THREE.Group
     readonly coxa?: THREE.Group
     readonly hip: THREE.Vector3
+    /** Rest foot position in the lower-body frame (ankle for bipeds, claw tip for spiders). */
     readonly neutral: THREE.Vector3
+    /** Offset in the gait cycle (0..1): legs sharing an offset swing together. */
     readonly phase: number
+    // Planting state, in world space (x/z; y is the ground).
+    readonly plant: THREE.Vector3
+    /** Lift-off spot relative to `home`: swings are animated relative to the body. */
+    readonly lift: THREE.Vector3
+    readonly target: THREE.Vector3
+    readonly world: THREE.Vector3
+    /** Where the foot belongs right now (world). */
+    readonly home: THREE.Vector3
+    /** How far out of place the planted foot is (1 = step needed). */
+    error: number
+    plantYaw: number
+    liftYaw: number
+    targetYaw: number
+    yaw: number
+    swinging: boolean
+    skipped: boolean
   }
   const legGroups: Leg[] = []
+  const makeLeg = (
+    init: Pick<Leg, 'side' | 'upper' | 'lower' | 'foot' | 'coxa' | 'hip' | 'neutral' | 'phase'>,
+  ): Leg => ({
+    ...init,
+    plant: new THREE.Vector3(),
+    lift: new THREE.Vector3(),
+    target: new THREE.Vector3(),
+    world: new THREE.Vector3(),
+    home: new THREE.Vector3(),
+    error: 0,
+    plantYaw: 0,
+    liftYaw: 0,
+    targetYaw: 0,
+    yaw: 0,
+    swinging: false,
+    skipped: false,
+  })
   const pistons: Piston[] = []
   const P = (
     a: THREE.Object3D,
@@ -322,6 +439,8 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
     pistons.push({ a, pa: va, b, pb: vb, r })
   }
 
+  let base: THREE.Group | undefined
+  let collar: THREE.Group | undefined
   if (legs === 'biped') {
     for (const [s, side] of [
       ['L', 1],
@@ -334,50 +453,60 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
       attach(thighG, getPart(bp, `thigh${s}`), mats)
       attach(shinG, getPart(bp, `shin${s}`), mats)
       attach(footG, getPart(bp, `foot${s}`), mats)
-      legGroups.push({
-        side,
-        upper: thighG,
-        lower: shinG,
-        foot: footG,
-        hip,
-        neutral: new THREE.Vector3(0.23 * side, RIG.ankle, side === 1 ? 0.09 : -0.07),
-        phase: side === 1 ? 0 : 0.5,
-      })
+      legGroups.push(
+        makeLeg({
+          side,
+          upper: thighG,
+          lower: shinG,
+          foot: footG,
+          hip,
+          neutral: new THREE.Vector3(0.21 * side, RIG.ankle, side === 1 ? 0.04 : -0.02),
+          phase: side === 1 ? 0 : 0.5,
+        }),
+      )
       P(pelvis, [0.25 * side, -0.07, 0.03], shinG, [0.085 * side, -0.09, 0.0])
       P(shinG, [0, -0.1, -0.11], footG, [0, -0.02, -0.12], 0.8)
     }
   } else if (legs === 'spider') {
-    const order: ReadonlyArray<readonly [number, number, number]> = [
-      [1, 1, 0],
-      [-1, 1, 0.5],
-      [1, -1, 0.5],
-      [-1, -1, 0],
+    // Alternating tripod: front and rear of one side swing with the middle of the other.
+    const feet: ReadonlyArray<readonly [number, number]> = [
+      [0.6, 0.64],
+      [0.9, 0.02],
+      [0.6, -0.6],
     ]
-    for (const [sx, sz, phase] of order) {
-      const side = sx === 1 ? 1 : -1
-      const c = node('coxa', pelvis, [RIG.coxa[0] * sx, RIG.coxa[1], RIG.coxa[2] * sz])
-      const f = node('femur', c, [0, 0, 0.1])
-      const t = node('tibia', f, [0, -RIG.femur, 0])
-      attach(c, getPart(bp, 'coxa'), mats)
-      attach(f, getPart(bp, 'femur'), mats)
-      attach(t, getPart(bp, 'tibia'), mats)
-      legGroups.push({
-        side,
-        upper: f,
-        lower: t,
-        coxa: c,
-        hip: new THREE.Vector3(0, 0, 0.1),
-        neutral: new THREE.Vector3(0.64 * sx, 0, 0.58 * sz),
-        phase,
+    for (const sx of [1, -1] as const) {
+      RIG.spiderMounts.forEach((mount, i) => {
+        const c = node('coxa', pelvis, [mount[0] * sx, mount[1], mount[2]])
+        const f = node('femur', c, [0, 0, 0.1])
+        const t = node('tibia', f, [0, -RIG.femur, 0])
+        attach(c, getPart(bp, 'coxa'), mats)
+        attach(f, getPart(bp, 'femur'), mats)
+        attach(t, getPart(bp, 'tibia'), mats)
+        const foot = feet[i] ?? [0.8, 0]
+        const group = (i % 2 === 0) === (sx === 1) ? 0 : 0.5
+        legGroups.push(
+          makeLeg({
+            side: sx,
+            upper: f,
+            lower: t,
+            coxa: c,
+            hip: new THREE.Vector3(0, 0, 0.1),
+            neutral: new THREE.Vector3(foot[0] * sx, 0, foot[1]),
+            // A small ripple inside each tripod reads as muscle rather than a stamp.
+            phase: group + (i - 1) * 0.008 * sx,
+          }),
+        )
+        P(c, [0, 0.07, 0.03], f, [0, -0.22, 0.07])
+        P(f, [0, -0.12, -0.08], t, [0, -0.14, -0.05], 0.9)
       })
-      P(c, [0, 0.07, 0.03], f, [0, -0.22, 0.07])
-      P(f, [0, -0.12, -0.08], t, [0, -0.14, -0.05], 0.9)
     }
   } else {
-    const base = node('base', root)
+    base = node('base', root)
     attach(base, getPart(bp, 'base'), mats)
+    // Piston anchors on the turret follow the hull, not the aim.
+    collar = node('collar', pelvis)
     for (const sx of [1, -1]) {
-      for (const sz of [1, -1]) P(base, [0.12 * sx, 0.5, 0.1 * sz], pelvis, [0.1 * sx, -0.08, 0.06 * sz], 1.2)
+      for (const sz of [1, -1]) P(base, [0.12 * sx, 0.5, 0.1 * sz], collar, [0.1 * sx, -0.08, 0.06 * sz], 1.2)
     }
   }
   // Upper body hydraulics
@@ -409,7 +538,8 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
     }
     wheels = instanced(getPart(bp, 'wheel'), 'metal', mats, wheelSpec.length, 'mech/wheels')
     links = instanced(getPart(bp, 'link'), 'metal', mats, linkCount * 2, 'mech/links')
-    root.add(wheels, links)
+    // Hull space: the running gear turns and pitches with the chassis.
+    base?.add(wheels, links)
   }
 
   // Scarf
@@ -421,16 +551,43 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
   root.add(scarf.mesh)
 
   // ── State ──
+  const G = GAIT[legs]
   const ik = twoBoneResult()
   let last = Number.NaN
   let gait = 0
   let walk = 0
-  let travel = 0
+  let run = 0
+  let air = 0
   let shown = -1
   let target = -1
   let swapT = 1
   let lastRecoil = 0
   let flashRoll = 0
+  // Motion, in world space. Positions arrive per simulation tick, which can be
+  // slower than the frame rate: the velocity is measured between distinct samples.
+  let placed = false
+  let posX = 0
+  let posZ = 0
+  let sampleX = 0
+  let sampleZ = 0
+  let sampleT = 0
+  let rawVx = 0
+  let rawVz = 0
+  let velX = 0
+  let velZ = 0
+  let accX = 0
+  let accZ = 0
+  let virtualZ = 0
+  /** World heading of the legs / hull; the torso twists from it to the aim. */
+  let lowerYaw = 0
+  let realign = false
+  // Lean spring: rotation vector (x, z) in the lower-body frame.
+  let leanX = 0
+  let leanZ = 0
+  let leanVX = 0
+  let leanVZ = 0
+  /** Belt travel of the left (+X) and right tracks. */
+  const travel = [0, 0]
   const footTarget = new THREE.Vector3()
   const pole = new THREE.Vector3()
   const pelvisInv = new THREE.Matrix4()
@@ -444,6 +601,12 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
   const grip = new THREE.Vector3()
   const footQ = new THREE.Quaternion()
   const chestRel = new THREE.Matrix4()
+  const leanQ = new THREE.Quaternion()
+  const relQ = new THREE.Quaternion()
+  const chestQ = new THREE.Quaternion()
+  const counterQ = new THREE.Quaternion()
+  const identity = new THREE.Quaternion()
+  const leanAxis = new THREE.Vector3()
 
   const showWeapon = (i: number): void => {
     shown = i
@@ -475,16 +638,122 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
     arm.pad.quaternion.identity().slerp(ik.upper, 0.22)
   }
 
-  const update = (time: number, speed: number, recoil: number, weapon: number): void => {
+  /** Counter `fraction` of the lean on a child of the chest, keeping it aimed. */
+  const counterLean = (q: THREE.Quaternion, fraction: number): void => {
+    counterQ.copy(leanQ).invert()
+    counterQ.copy(identity).slerp(counterQ, fraction)
+    _q1.copy(chestQ).invert().multiply(counterQ).multiply(chestQ)
+    q.premultiply(_q1)
+  }
+
+  const update = (time: number, speed: number, recoil: number, weapon: number, motion?: MechMotion): void => {
     const dt = Number.isNaN(last) ? 0 : Math.min(Math.max(time - last, 0), 0.1)
     last = time
-    const spd = Math.min(Math.max(speed, 0), 1)
     const rc = Math.min(Math.max(recoil, 0), 1)
-    walk = dt === 0 ? spd : damp(walk, spd, 5, dt)
+
+    // ── Motion ──
+    let mx = 0
+    let mz: number
+    let aim = 0
+    const tracked =
+      !!motion && Number.isFinite(motion.x) && Number.isFinite(motion.z) && Number.isFinite(motion.yaw)
+    if (motion && tracked) {
+      mx = motion.x
+      mz = motion.z
+      aim = motion.yaw
+    } else {
+      virtualZ += Math.min(Math.max(speed, 0), 1) * VMAX * dt
+      mz = virtualZ
+    }
+    const dodging = tracked && !!motion?.dodging
+    let snap = false
+    if (!placed || Math.hypot(mx - posX, mz - posZ) > 3.5) {
+      // First frame or a respawn: stand at the new spot.
+      placed = true
+      snap = true
+      sampleX = mx
+      sampleZ = mz
+      sampleT = time
+      rawVx = rawVz = velX = velZ = accX = accZ = 0
+      lowerYaw = aim
+      realign = false
+    } else if (mx !== sampleX || mz !== sampleZ) {
+      const span = time - sampleT
+      if (span > 0.3) rawVx = rawVz = 0
+      else {
+        const k = 1 / Math.max(span, 1 / 240)
+        rawVx = (mx - sampleX) * k
+        rawVz = (mz - sampleZ) * k
+      }
+      sampleX = mx
+      sampleZ = mz
+      sampleT = time
+    } else if (time - sampleT > 0.12) rawVx = rawVz = 0
+    posX = mx
+    posZ = mz
+    const pvx = velX
+    const pvz = velZ
+    const vRate = dodging ? 30 : 12
+    velX = damp(velX, rawVx, vRate, dt)
+    velZ = damp(velZ, rawVz, vRate, dt)
+    if (dt > 0) {
+      accX = damp(accX, (velX - pvx) / dt, 10, dt)
+      accZ = damp(accZ, (velZ - pvz) / dt, 10, dt)
+    }
+    const sp = Math.hypot(velX, velZ)
+    const cosA = Math.cos(aim)
+    const sinA = Math.sin(aim)
+    // Root-local velocity and acceleration (the root faces the aim).
+    const lvx = velX * cosA - velZ * sinA
+    const lvz = velX * sinA + velZ * cosA
+    const lax = accX * cosA - accZ * sinA
+    const laz = accX * sinA + accZ * cosA
+    const walkGoal = clamp01(sp / G.vRef)
+    const runGoal = clamp01((sp - 2.5) / 4)
+    walk = dt === 0 ? walkGoal : damp(walk, walkGoal, 5, dt)
+    run = dt === 0 ? runGoal : damp(run, runGoal, 4, dt)
+    air = dt === 0 ? (dodging ? 1 : 0) : damp(air, dodging ? 1 : 0, dodging ? 25 : 6, dt)
     const w = walk
     const idle = 1 - w
-    const v = VMAX * w
-    travel += v * dt
+
+    // ── Lower-body heading ──
+    const prevLower = lowerYaw
+    if (legs === 'tracks') {
+      if (sp > 0.5) {
+        // Tanks steer the hull along the motion and reverse rather than turn around.
+        let goal = wrap(Math.atan2(velX, velZ) - lowerYaw)
+        if (goal > PI / 2) goal -= PI
+        else if (goal < -PI / 2) goal += PI
+        lowerYaw += clamp(goal * Math.min(1, 6 * dt), -G.turn * dt, G.turn * dt)
+      }
+    } else {
+      let rel = wrap(lowerYaw - aim)
+      let goal = rel
+      if (legs === 'spider') goal = 0
+      else if (sp > 0.6 && !dodging) {
+        // Hips turn into the motion; walking backwards beats twisting past 90°.
+        const fwd = wrap(Math.atan2(velX, velZ) - aim)
+        const back = wrap(fwd - PI)
+        const cost = (c: number): number => Math.abs(c) + 0.6 * Math.abs(wrap(c - rel))
+        goal = clamp(cost(fwd) <= cost(back) ? fwd : back, -0.85, 0.85) * smooth(sp / 2.5)
+        realign = false
+      } else {
+        if (Math.abs(rel) > 0.75) realign = true
+        if (realign) {
+          goal = 0
+          if (Math.abs(rel) < 0.05) realign = false
+        }
+      }
+      rel += clamp((goal - rel) * Math.min(1, 8 * dt), -G.turn * dt, G.turn * dt)
+      lowerYaw = aim + clamp(rel, -G.twist, G.twist)
+    }
+    lowerYaw = wrap(lowerYaw)
+    const turnRate = dt > 0 ? wrap(lowerYaw - prevLower) / dt : 0
+    const rel = wrap(lowerYaw - aim)
+    const cosL = Math.cos(lowerYaw)
+    const sinL = Math.sin(lowerYaw)
+    /** Signed share of the motion along the lower-body heading. */
+    const along = sp > 0.3 ? (velX * sinL + velZ * cosL) / sp : 1
 
     // Weapon switching
     const wi = Math.min(WEAPONS.length - 1, Math.max(0, Math.round(weapon)))
@@ -506,42 +775,133 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
     if (!spec) return
 
     // ── Gait clock ──
-    const stance = 0.62
-    const freq = legs === 'spider' ? 1.1 + 1.0 * w : 0.9 + 1.0 * w
-    gait = fract(gait + dt * freq)
-    const stride = (v * stance) / freq
+    // Feet stay planted in world space; the clock only runs while the body
+    // travels, turns, or a foot is left out of place.
+    const duty = G.dutyWalk + (G.dutyRun - G.dutyWalk) * run
+    const freq = G.freq + G.freqPerMs * Math.min(sp, 10)
+    const tStance = duty / freq
+    const tSwing = (1 - duty) / freq
+    const moving = sp > 0.25
+    const splay = legs === 'biped' ? 0.05 + 0.09 * idle : 0
+    let need = moving || realign
+    for (const leg of legGroups) {
+      const n = leg.neutral
+      leg.home.set(posX + n.x * cosL + n.z * sinL, 0, posZ - n.x * sinL + n.z * cosL)
+      const yawHome = lowerYaw + splay * leg.side
+      if (snap) {
+        leg.plant.copy(leg.home)
+        leg.world.copy(leg.home)
+        leg.plantYaw = leg.yaw = yawHome
+        leg.swinging = leg.skipped = false
+      }
+      leg.error = Math.max(
+        leg.plant.distanceTo(leg.home) / G.settle,
+        legs === 'biped' ? Math.abs(wrap(leg.plantYaw - yawHome)) / 0.45 : 0,
+      )
+      if (leg.error > 1) need = true
+    }
+    if (legs !== 'tracks' && air < 0.5 && (need || legGroups.some((l) => l.swinging)))
+      gait = fract(gait + dt * freq)
 
     // ── Body ──
     const breath = Math.sin(time * TAU * 0.27)
     const shift = Math.sin(time * TAU * 0.11)
+    const mid = gait - duty * 0.5
     let bob = 0
     let sway = 0
     let hipYaw = 0
     let hipRoll = 0
+    let leanGain = 0
     if (legs === 'biped') {
-      bob = 0.022 * w * Math.cos(TAU * 2 * (gait - 0.31)) - 0.045 * w
-      sway = 0.032 * w * Math.cos(TAU * (gait - 0.31)) + 0.018 * idle * shift
-      hipYaw = -0.11 * w * Math.cos(TAU * gait)
-      hipRoll = -0.04 * w * Math.cos(TAU * (gait - 0.31)) + 0.02 * idle * shift
-      bob += -0.012 * idle * Math.abs(shift)
+      // Vaulting over the stance leg while walking, compressing into it while running.
+      bob = (0.022 * (1 - run) - 0.03 * run) * w * Math.cos(TAU * 2 * mid) - 0.045 * w - 0.07 * run
+      sway = 0.032 * w * (1 - run) * Math.cos(TAU * mid) + 0.018 * idle * shift
+      hipYaw = -0.11 * w * along * Math.cos(TAU * gait)
+      hipRoll = -0.04 * w * Math.cos(TAU * mid) + 0.02 * idle * shift
+      bob += -0.012 * idle * Math.abs(shift) - 0.11 * air
+      leanGain = 1
     } else if (legs === 'spider') {
-      bob = 0.012 * w * Math.cos(TAU * 2 * gait) - 0.02 * w
+      bob = 0.014 * w * Math.cos(TAU * 2 * gait) - 0.03 * w - 0.08 * air
       sway = 0.01 * idle * shift
-      hipYaw = 0.04 * w * Math.sin(TAU * gait)
+      hipYaw = 0.03 * w * Math.sin(TAU * gait)
+      hipRoll = 0.022 * w * Math.sin(TAU * gait)
+      leanGain = 0.55
     } else {
       bob = 0.003 * w * Math.sin(time * 47) + 0.002 * idle * breath
-      hipRoll = 0.01 * w * Math.sin(time * 3.1)
+      hipRoll = 0.006 * w * Math.sin(time * 3.1)
     }
-    pelvis.position.set(sway, RIG.pelvisY + bob + 0.004 * breath, 0)
-    pelvis.rotation.set(0.02 * w, hipYaw, hipRoll)
+
+    // Lean spring: into the velocity and the acceleration, with a little overshoot.
+    let goalX: number
+    let goalZ: number
+    if (legs === 'tracks') {
+      // Suspension: the hull squats under acceleration and rolls out of turns.
+      const aFwd = accX * sinL + accZ * cosL
+      const vFwd = velX * sinL + velZ * cosL
+      goalX = clamp(-0.006 * aFwd, -0.09, 0.09)
+      goalZ = clamp(0.012 * turnRate * vFwd, -0.06, 0.06)
+    } else {
+      // Rotation vector (x, z) leaning towards the local direction (dx, dz) is (dz, −dx).
+      const lx = Math.cos(rel) * lvx - Math.sin(rel) * lvz
+      const lz = Math.sin(rel) * lvx + Math.cos(rel) * lvz
+      const ax = Math.cos(rel) * lax - Math.sin(rel) * laz
+      const az = Math.sin(rel) * lax + Math.cos(rel) * laz
+      goalX = leanGain * (G.lean * lz + 0.008 * az)
+      goalZ = -leanGain * (G.lean * lx + 0.008 * ax)
+      const cap = dodging ? 0.4 : 0.24
+      const m = Math.hypot(goalX, goalZ)
+      if (m > cap) {
+        goalX *= cap / m
+        goalZ *= cap / m
+      }
+    }
+    if (dt === 0) {
+      leanX = goalX
+      leanZ = goalZ
+      leanVX = leanVZ = 0
+    } else {
+      for (let left = dt; left > 1e-6; left -= 1 / 120) {
+        const h = Math.min(left, 1 / 120)
+        leanVX += ((goalX - leanX) * 90 - leanVX * 12) * h
+        leanVZ += ((goalZ - leanZ) * 90 - leanVZ * 12) * h
+        leanX += leanVX * h
+        leanZ += leanVZ * h
+      }
+    }
+    // leanQ: the lean in the root frame (about the lower-body heading).
+    const leanAngle = Math.hypot(leanX, leanZ)
+    if (leanAngle > 1e-6)
+      leanQ.setFromAxisAngle(leanAxis.set(leanX / leanAngle, 0, leanZ / leanAngle), leanAngle)
+    else leanQ.identity()
+    relQ.setFromAxisAngle(_up, rel)
+    leanQ.premultiply(relQ).multiply(_q1.copy(relQ).invert())
+
+    if (base) {
+      base.quaternion.copy(leanQ).multiply(relQ)
+      base.position.set(0, bob * 0.5, 0)
+    }
+    // The pelvis rides the hips: sway across the heading, pivoting about the ground.
+    _v1.set(sway * Math.cos(rel), RIG.pelvisY + bob + 0.004 * breath, -sway * Math.sin(rel))
+    if (legs === 'tracks') _v1.applyQuaternion(leanQ)
+    else _v1.lerp(_v2.copy(_v1).applyQuaternion(leanQ), 0.4)
+    pelvis.position.copy(_v1)
+    pelvis.quaternion
+      .copy(leanQ)
+      .multiply(relQ)
+      .multiply(_q2.setFromEuler(_e.set(0.02 * w, hipYaw, hipRoll)))
+    if (collar) collar.quaternion.copy(pelvis.quaternion).invert().multiply(leanQ).multiply(relQ)
 
     const stanceYaw = -0.3
     const lookYaw = wobble(time * 0.21, 1.3) * 0.3 * idle
     const lookPitch = wobble(time * 0.17, 4.1) * 0.08 * idle
-    waist.rotation.set(0.1 * w + 0.012 * breath, stanceYaw - hipYaw * 0.6, -hipRoll * 0.6)
+    // The waist undoes the hip heading so the torso stays on the aim.
+    waist.quaternion
+      .setFromAxisAngle(_up, -rel)
+      .multiply(_q2.setFromEuler(_e.set(0.1 * w + 0.012 * breath, stanceYaw - hipYaw * 0.6, -hipRoll * 0.6)))
     const lean = -0.045 * rc * spec.recoil
     chest.rotation.set(0.03 * w + 0.018 * breath + lean, -hipYaw * 0.5 + lookYaw * 0.25, -hipRoll * 0.3)
     chest.position.set(RIG.chest[0], RIG.chest[1] + 0.006 * breath, RIG.chest[2])
+    chestQ.copy(pelvis.quaternion).multiply(waist.quaternion).multiply(chest.quaternion)
 
     // Head: stabilised, looking around while idle, tracking the aim when moving.
     const chestYaw = stanceYaw - hipYaw * 1.1 + hipYaw + lookYaw * 0.25
@@ -550,6 +910,7 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
       -chestYaw * 0.8 + lookYaw,
       -hipRoll * 0.4 + 0.04 * wobble(time * 0.13, 7),
     )
+    counterLean(head.quaternion, 0.6)
 
     // Weapon carrier: counter the torso so the weapon tracks forward.
     const aimSway = 0.012 * idle * wobble(time * 0.5, 2.2)
@@ -565,6 +926,7 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
       -chestYaw * 0.92 + 0.02 * wobble(time * 0.4, 9) - 0.3 * swap,
       -0.05 - 0.6 * swap + 0.05 * w * Math.sin(TAU * gait),
     )
+    counterLean(carrier.quaternion, 0.85)
     if (rc > lastRecoil + 0.2) flashRoll = Math.random() * TAU
     lastRecoil = rc
     const kickZ = -0.075 * rc * spec.recoil
@@ -585,31 +947,99 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
     pelvisInv.copy(pelvis.matrix).invert()
     for (const leg of legGroups) {
       const ph = fract(gait + leg.phase)
-      let dz: number
-      let lift: number
-      let pitch = 0
-      if (ph < stance) {
-        dz = stride * (0.5 - ph / stance)
-        lift = 0
-        pitch = 0.4 * w * smooth((ph - stance * 0.7) / (stance * 0.3))
-      } else {
-        const s = (ph - stance) / (1 - stance)
-        dz = stride * (-0.5 + smooth(s))
-        lift = (legs === 'spider' ? 0.14 : 0.13) * Math.min(1, w * 3) * Math.pow(Math.sin(PI * s), 0.8)
-        pitch =
-          w * (0.4 * (1 - smooth(s * 1.6)) - 0.3 * Math.sin(PI * Math.min(1, s * 1.15)) * smooth(s * 2 - 0.6))
+      const inSwing = ph >= duty
+      if (leg.swinging && !inSwing) {
+        // Touch down where the foot is.
+        leg.plant.copy(leg.world)
+        leg.plantYaw = leg.yaw
+        leg.swinging = false
       }
-      footTarget.set(leg.neutral.x, leg.neutral.y + lift, leg.neutral.z + dz)
+      if (!inSwing) leg.skipped = false
+      else if (!leg.swinging && !leg.skipped) {
+        // Idle steps only for feet that are out of place.
+        if (moving || leg.error > 0.3) {
+          leg.swinging = true
+          leg.lift.subVectors(leg.plant, leg.home)
+          leg.liftYaw = leg.plantYaw
+        } else leg.skipped = true
+      }
+      let height = 0
+      let s = 0
+      const n = leg.neutral
+      if (leg.swinging) {
+        s = clamp01((ph - duty) / (1 - duty))
+        // Land where the hip will be halfway through the next stance.
+        const lead = (1 - s) * tSwing + 0.5 * tStance
+        const hy = lowerYaw + clamp(turnRate * lead, -0.6, 0.6)
+        const ch = Math.cos(hy)
+        const sh = Math.sin(hy)
+        let tx = posX + velX * lead + n.x * ch + n.z * sh - leg.home.x
+        let tz = posZ + velZ * lead - n.x * sh + n.z * ch - leg.home.z
+        const reach = Math.hypot(tx, tz)
+        if (reach > G.reach) {
+          tx *= G.reach / reach
+          tz *= G.reach / reach
+        }
+        leg.target.set(leg.home.x + tx, 0, leg.home.z + tz)
+        leg.targetYaw = hy + splay * leg.side
+        // Interpolate relative to the hip so a fast body does not leave the foot behind.
+        const e = smooth(s)
+        leg.world.set(
+          leg.home.x + leg.lift.x + (tx - leg.lift.x) * e,
+          0,
+          leg.home.z + leg.lift.z + (tz - leg.lift.z) * e,
+        )
+        leg.yaw = leg.liftYaw + wrap(leg.targetYaw - leg.liftYaw) * e
+        const span = Math.hypot(tx - leg.lift.x, tz - leg.lift.z)
+        height = G.lift * clamp(0.3 + span / 0.6, 0.3, 1) * Math.pow(Math.sin(PI * s), 0.8)
+      } else {
+        leg.world.copy(leg.plant)
+        leg.yaw = leg.plantYaw
+      }
+      const dx = leg.world.x - posX
+      const dz = leg.world.z - posZ
+      footTarget.set(dx * cosA - dz * sinA, n.y + height, dx * sinA + dz * cosA)
+      if (air > 0.01) {
+        // Thrusters: the legs tuck under the body and trail the dash.
+        const tuck = legs === 'spider' ? 0.8 : 1
+        const cr = Math.cos(rel)
+        const sr = Math.sin(rel)
+        _v1.set(
+          (n.x * cr + n.z * sr) * tuck - clamp(lvx * 0.012, -0.3, 0.3),
+          n.y + (legs === 'spider' ? 0.16 : 0.08),
+          (-n.x * sr + n.z * cr) * tuck - clamp(lvz * 0.012, -0.3, 0.3),
+        )
+        footTarget.lerp(_v1, air)
+        // Keep the plant under the airborne foot so the landing is seamless.
+        leg.plant.set(
+          posX + footTarget.x * cosA + footTarget.z * sinA,
+          0,
+          posZ - footTarget.x * sinA + footTarget.z * cosA,
+        )
+        leg.world.copy(leg.plant)
+        leg.plantYaw = leg.yaw
+        leg.swinging = leg.skipped = false
+      }
       if (legs === 'biped') {
-        footTarget.y += pitch > 0 ? pitch * 0.2 : -pitch * 0.13
+        // Heel-to-toe roll along the direction of travel.
+        let pitch: number
+        if (leg.swinging)
+          pitch =
+            w *
+            (0.4 * (1 - smooth(s * 1.6)) - 0.3 * Math.sin(PI * Math.min(1, s * 1.15)) * smooth(s * 2 - 0.6))
+        else pitch = moving ? 0.4 * w * smooth((ph / duty - 0.7) / 0.3) : 0
+        const footYaw = wrap(leg.yaw - aim)
+        const roll = sp > 0.3 ? (lvx * Math.sin(footYaw) + lvz * Math.cos(footYaw)) / sp : 0
+        pitch *= roll * (1 - air)
+        footTarget.y += Math.abs(pitch) * (pitch > 0 ? 0.2 : 0.13)
         footTarget.applyMatrix4(pelvisInv)
         pole.set(0.12 * leg.side, 0, 1)
         solveTwoBone(leg.hip, footTarget, RIG.thigh, RIG.shin, pole, -1, ik)
         leg.upper.quaternion.copy(ik.upper)
         leg.lower.quaternion.copy(ik.lower)
         if (leg.foot) {
-          // Foot flat on the ground (plus roll-off pitch and a slight splay).
-          footQ.setFromEuler(_e.set(pitch, (0.05 + 0.09 * idle) * leg.side, 0, 'YXZ'))
+          // Foot flat on the ground (plus roll-off pitch), turned as it was planted.
+          footQ.setFromEuler(_e.set(pitch, footYaw, 0, 'YXZ'))
           _q2.copy(pelvis.quaternion).multiply(ik.lowerWorld).invert()
           leg.foot.quaternion.copy(_q2).multiply(footQ)
         }
@@ -627,6 +1057,14 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
         leg.lower.quaternion.copy(ik.lower)
       }
     }
+
+    // Track belts: each side runs at the hull speed plus its share of the turn.
+    if (legs === 'tracks') {
+      const vFwd = velX * sinL + velZ * cosL
+      travel[0] = (travel[0] ?? 0) + (vFwd - turnRate * RIG.trackX) * dt
+      travel[1] = (travel[1] ?? 0) + (vFwd + turnRate * RIG.trackX) * dt
+    }
+    const v = clamp(lvz, 0, 3.5) + 0.3 * Math.min(Math.abs(lvx), 3)
 
     // ── Arms (IK onto the weapon grips) ──
     carrier.updateMatrix()
@@ -658,7 +1096,7 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
 
     if (wheels && links) {
       wheelSpec.forEach((ws, i) => {
-        _q1.setFromAxisAngle(_v1.set(1, 0, 0), travel / ws.r)
+        _q1.setFromAxisAngle(_v1.set(1, 0, 0), (travel[ws.x > 0 ? 0 : 1] ?? 0) / ws.r)
         _s.set(0.2, ws.r, ws.r)
         _m2.compose(_v2.set(ws.x, ws.y, ws.z), _q1, _s)
         wheels?.setMatrixAt(i, _m2)
@@ -670,7 +1108,7 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
       for (let side = 0; side < 2; side++) {
         const x = side === 0 ? RIG.trackX : -RIG.trackX
         for (let i = 0; i < linkCount; i++) {
-          const s = fract(i / linkCount + travel / perimeter) * perimeter
+          const s = fract(i / linkCount + (travel[side] ?? 0) / perimeter) * perimeter
           let y: number
           let z: number
           let ang: number
@@ -728,6 +1166,8 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
   update(0, 0, 0, 0)
   last = Number.NaN
   shown = -1
+  placed = false
+  virtualZ = 0
 
   return { root, muzzle, update, dispose }
 }

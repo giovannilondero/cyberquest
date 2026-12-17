@@ -116,7 +116,7 @@ export function trackLink(kit: Kit): void {
 
 // ───────────────────────────── spider ─────────────────────────────
 
-/** Hub under the pelvis carrying the four leg mounts (pelvis space). */
+/** Hub under the pelvis carrying the six leg mounts (pelvis space). */
 export function spiderHub(kit: Kit, cfg: Config): void {
   const A = cfg.A
   const acc = accentColor(cfg)
@@ -127,11 +127,9 @@ export function spiderHub(kit: Kit, cfg: Config): void {
   kit.add(cbox(0.3, 0.08, 0.3, { c: 0.05 }), 'paint', C.dgrey, { p: [0, -0.26, 0] })
   kit.add(sphere(0.05, 12), 'glow', glow, { p: [0, -0.29, 0] }, { jitter: 0 })
   kit.add(torus(0.07, 0.012, 'y', 18), 'metal', C.steel, { p: [0, -0.3, 0] })
-  for (const sz of [1, -1] as const) {
+  for (const mount of RIG.spiderMounts) {
     kit.mirrorX(() => {
-      kit.add(ccyl(0.075, 0.12, 'y', 18), 'metal', C.dsteel, {
-        p: [RIG.coxa[0], RIG.coxa[1], RIG.coxa[2] * sz],
-      })
+      kit.add(ccyl(0.075, 0.12, 'y', 18), 'metal', C.dsteel, { p: [mount[0], mount[1], mount[2]] })
     })
   }
   kit.at({ p: [0, -0.1, 0.23 * A] }, () => {

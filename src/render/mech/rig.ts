@@ -31,8 +31,13 @@ export const RIG = {
   neck: [0, 0.5, 0.035] as const,
   /** Grip bar centre in hand space (bar along local X, fingers curl to +Z). */
   handGrip: [0, -0.1, 0.045] as const,
-  // Spider
+  // Spider: three hip mounts per side (front, middle, rear), mirrored on X.
   coxa: [0.2, -0.16, 0.19] as const,
+  spiderMounts: [
+    [0.2, -0.16, 0.19],
+    [0.235, -0.16, 0],
+    [0.2, -0.16, -0.19],
+  ] as const,
   femur: 0.5,
   tibia: 0.95,
   // Tracks

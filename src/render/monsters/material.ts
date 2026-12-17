@@ -7,7 +7,16 @@
 import { Color, MeshStandardMaterial, type IUniform } from 'three'
 
 export type MapId = 'rain' | 'lava' | 'forest' | 'abyss'
-export type KindId = 'crawler' | 'spitter' | 'brute' | 'wisp' | 'boss'
+export type KindId =
+  | 'crawler'
+  | 'spitter'
+  | 'brute'
+  | 'wisp'
+  | 'boss'
+  | 'reaper'
+  | 'sniper'
+  | 'mortar'
+  | 'swarm'
 
 export interface Palette {
   shell: string
@@ -21,25 +30,65 @@ export const PALETTES: Record<MapId, Palette> = {
     shell: '#324858',
     flesh: '#4a2333',
     wet: 1,
-    glow: { crawler: '#2fe0ff', spitter: '#b6ff3c', brute: '#6f9dff', wisp: '#9af2ff', boss: '#3ad8ff' },
+    glow: {
+      crawler: '#2fe0ff',
+      spitter: '#b6ff3c',
+      brute: '#6f9dff',
+      wisp: '#9af2ff',
+      boss: '#3ad8ff',
+      reaper: '#e8f4ff',
+      sniper: '#ff3b5c',
+      mortar: '#ffb02e',
+      swarm: '#5cffb0',
+    },
   },
   lava: {
     shell: '#1d1714',
     flesh: '#4d170a',
     wet: 0.15,
-    glow: { crawler: '#ff6a1a', spitter: '#ffd23a', brute: '#ff2d12', wisp: '#ffb36b', boss: '#ff5a10' },
+    glow: {
+      crawler: '#ff6a1a',
+      spitter: '#ffd23a',
+      brute: '#ff2d12',
+      wisp: '#ffb36b',
+      boss: '#ff5a10',
+      reaper: '#fff0c8',
+      sniper: '#ff2a6a',
+      mortar: '#ffe066',
+      swarm: '#ff8f3a',
+    },
   },
   forest: {
     shell: '#2b3a1e',
     flesh: '#4a3220',
     wet: 0.45,
-    glow: { crawler: '#a4ff3a', spitter: '#f2ff45', brute: '#ff8a2a', wisp: '#55ffc6', boss: '#c6ff2e' },
+    glow: {
+      crawler: '#a4ff3a',
+      spitter: '#f2ff45',
+      brute: '#ff8a2a',
+      wisp: '#55ffc6',
+      boss: '#c6ff2e',
+      reaper: '#e6ffe0',
+      sniper: '#ff3d6e',
+      mortar: '#ffb347',
+      swarm: '#d6ff5c',
+    },
   },
   abyss: {
     shell: '#1d1430',
     flesh: '#3a1240',
     wet: 0.7,
-    glow: { crawler: '#c63aff', spitter: '#35ffd8', brute: '#ff3a7d', wisp: '#8f80ff', boss: '#e040ff' },
+    glow: {
+      crawler: '#c63aff',
+      spitter: '#35ffd8',
+      brute: '#ff3a7d',
+      wisp: '#8f80ff',
+      boss: '#e040ff',
+      reaper: '#f2e6ff',
+      sniper: '#ff3355',
+      mortar: '#ffa53a',
+      swarm: '#6cf0ff',
+    },
   },
 }
 
@@ -147,7 +196,10 @@ export function createMonsterMaterial(map: MapId, kind: KindId, detail: number):
     uTime: time,
     uDetail: { value: detail },
     uWet: { value: pal.wet },
-    uGlowGain: { value: kind === 'boss' ? 3.2 : kind === 'wisp' ? 3.0 : 2.4 },
+    uGlowGain: {
+      value:
+        kind === 'boss' ? 3.2 : kind === 'wisp' || kind === 'swarm' ? 3.0 : kind === 'sniper' ? 2.8 : 2.4,
+    },
     uShell: { value: new Color(pal.shell) },
     uFlesh: { value: new Color(pal.flesh) },
     uGlow: { value: new Color(pal.glow[kind]) },

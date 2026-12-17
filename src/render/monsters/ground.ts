@@ -68,6 +68,8 @@ export class GroundFx {
   private readonly m = new Matrix4()
   private ns = 0
   private nt = 0
+  private ax = 0
+  private az = 0
   private readonly scene: Scene
   private readonly cap: number
 
@@ -113,15 +115,18 @@ export class GroundFx {
     this.tele.renderOrder = -1
   }
 
-  begin(time: number): void {
+  /** `ax, az`: floating-origin anchor; decals are stored relative to it. */
+  begin(time: number, ax = 0, az = 0): void {
     this.time.value = time
     this.ns = 0
     this.nt = 0
+    this.ax = ax
+    this.az = az
   }
 
   shadowAt(x: number, z: number, size: number, strength: number): void {
     if (this.ns >= this.cap || strength <= 0.01) return
-    this.m.makeScale(size, 1, size).setPosition(x, 0.012, z)
+    this.m.makeScale(size, 1, size).setPosition(x - this.ax, 0.012, z - this.az)
     this.m.toArray(this.shadow.instanceMatrix.array, this.ns * 16)
     this.shadowData.setXYZW(this.ns, 0, 0, 0, strength)
     this.ns++
@@ -129,7 +134,7 @@ export class GroundFx {
 
   telegraph(x: number, z: number, size: number, charge: number, color: Color): void {
     if (this.nt >= this.cap || charge <= 0.01) return
-    this.m.makeScale(size, 1, size).setPosition(x, 0.02, z)
+    this.m.makeScale(size, 1, size).setPosition(x - this.ax, 0.02, z - this.az)
     this.m.toArray(this.tele.instanceMatrix.array, this.nt * 16)
     this.teleData.setXYZW(this.nt, color.r, color.g, color.b, charge)
     this.nt++
@@ -138,6 +143,10 @@ export class GroundFx {
   end(): void {
     this.shadow.count = this.ns
     this.tele.count = this.nt
+    for (const m of [this.shadow, this.tele]) {
+      m.position.set(this.ax, 0, this.az)
+      m.visible = m.count > 0
+    }
     this.shadow.instanceMatrix.needsUpdate = true
     this.tele.instanceMatrix.needsUpdate = true
     this.shadowData.needsUpdate = true

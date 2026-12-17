@@ -19,6 +19,7 @@ import {
 import { bossRig } from './monsters/bosses.ts'
 import { bruteRig } from './monsters/brute.ts'
 import { crawlerRig } from './monsters/crawler.ts'
+import { mortarRig } from './monsters/mortar.ts'
 import { GroundFx } from './monsters/ground.ts'
 import {
   PALETTES,
@@ -27,8 +28,11 @@ import {
   type MapId,
   type MonsterMaterial,
 } from './monsters/material.ts'
+import { reaperRig } from './monsters/reaper.ts'
 import { at, clamp01, scratchFor, type PoseCtx, type Rig } from './monsters/rig.ts'
+import { sniperRig } from './monsters/sniper.ts'
 import { spitterRig } from './monsters/spitter.ts'
+import { swarmRig } from './monsters/swarm.ts'
 import { wispRig } from './monsters/wisp.ts'
 
 export type MonsterKind = KindId
@@ -54,11 +58,30 @@ export interface Monsters {
   dispose(): void
 }
 
-const KINDS: readonly MonsterKind[] = ['crawler', 'spitter', 'brute', 'wisp', 'boss']
+const KINDS: readonly MonsterKind[] = [
+  'crawler',
+  'spitter',
+  'brute',
+  'wisp',
+  'boss',
+  'reaper',
+  'sniper',
+  'mortar',
+  'swarm',
+]
+/** Kinds that fly: soft, small shadows and a stronger lean into turns. */
+const FLIERS: ReadonlySet<MonsterKind> = new Set(['wisp', 'swarm'])
 const SPAWN_TIME = 0.4
 const DEATH_TIME = 0.5
 const MOB_CAP = 110
 const BOSS_CAP = 4
+/**
+ * Floating origin: instance matrices are float32 on the GPU, so creatures
+ * far from the world origin (campaign maps) would jitter. Meshes are placed
+ * at a coarse anchor near the horde and instances are written relative to
+ * it; three.js composes anchor and camera in float64 on the CPU.
+ */
+const ANCHOR_GRID = 64
 
 // ------------------------------------------------------------------ batch ---
 
@@ -84,7 +107,7 @@ class Batch {
       const mesh = new InstancedMesh(part.geometry, mat.material, total)
       mesh.instanceMatrix.setUsage(DynamicDrawUsage)
       mesh.frustumCulled = false
-      mesh.castShadow = true
+      mesh.castShadow = part.shadow !== false
       mesh.receiveShadow = true
       mesh.count = 0
       mesh.name = `monster-${name}`
@@ -117,12 +140,15 @@ class Batch {
     this.n++
   }
 
-  end(time: number): void {
+  end(time: number, ax: number, az: number): void {
     this.mat.time.value = time
     const parts = this.rig.parts
     for (let p = 0; p < parts.length; p++) {
       const mesh = at(this.meshes, p)
       mesh.count = this.n * at(parts, p).count
+      // empty batches skip their draw and shadow passes entirely
+      mesh.visible = this.n > 0
+      mesh.position.set(ax, 0, az)
       mesh.instanceMatrix.needsUpdate = true
       at(this.fx, p).needsUpdate = true
     }
@@ -152,6 +178,13 @@ interface Track {
   charge: number
   vx: number
   vz: number
+  /** smoothed world acceleration */
+  ax: number
+  az: number
+  /** displayed charge, eased so telegraphs never pop */
+  shown: number
+  /** hit flinch impulse, decays to 0 */
+  hit: number
   turn: number
   gait: number
   recoil: number
@@ -182,6 +215,10 @@ export function createMonsters(scene: Scene, map: MonsterMap): Monsters {
     brute: bruteRig,
     wisp: wispRig,
     boss: () => bossRig(map),
+    reaper: reaperRig,
+    sniper: sniperRig,
+    mortar: mortarRig,
+    swarm: swarmRig,
   }
   const batches = new Map<MonsterKind, Batch>()
   const glow = new Map<MonsterKind, Color>()
@@ -194,7 +231,10 @@ export function createMonsters(scene: Scene, map: MonsterMap): Monsters {
   const ground = new GroundFx(scene, MOB_CAP * 4 + BOSS_CAP)
   const tracks = new Map<number, Track>()
   const root = new Matrix4()
+  const tilt = new Matrix4()
   const scaleV = new Vector3()
+  let anchorX = 0
+  let anchorZ = 0
   const hovers = map === 'abyss'
   const ctx: PoseCtx = {
     t: 0,
@@ -202,6 +242,7 @@ export function createMonsters(scene: Scene, map: MonsterMap): Monsters {
     seed: 0,
     gait: 0,
     move: 0,
+    speed: 0,
     dirX: 0,
     dirZ: 1,
     turn: 0,
@@ -229,6 +270,10 @@ export function createMonsters(scene: Scene, map: MonsterMap): Monsters {
         charge: 0,
         vx: 0,
         vz: 0,
+        ax: 0,
+        az: 0,
+        shown: 0,
+        hit: 0,
         turn: 0,
         gait: seedOf(e.id + 7),
         recoil: 0,
@@ -249,13 +294,29 @@ export function createMonsters(scene: Scene, map: MonsterMap): Monsters {
       if (dx * dx + dz * dz > 16) {
         tr.vx = 0
         tr.vz = 0
+        tr.ax = 0
+        tr.az = 0
       } else {
+        const pvx = tr.vx
+        const pvz = tr.vz
         tr.vx += (dx / dt - tr.vx) * k
         tr.vz += (dz / dt - tr.vz) * k
+        const ka = 1 - Math.exp(-dt * 6)
+        tr.ax += ((tr.vx - pvx) / dt - tr.ax) * ka
+        tr.az += ((tr.vz - pvz) / dt - tr.az) * ka
       }
       tr.turn += (wrapAngle(e.yaw - tr.yaw) / dt - tr.turn) * k
-      if (tr.charge > 0.35 && e.charge < tr.charge - 0.2) tr.recoil = 1
+      if (tr.charge > 0.35 && e.charge < tr.charge - 0.2) {
+        tr.recoil = 1
+        tr.shown = clamp01(e.charge)
+      }
       tr.recoil *= Math.exp(-dt * 5)
+      if (e.flash > tr.flash + 0.25) tr.hit = Math.min(1, tr.hit + e.flash)
+      tr.hit *= Math.exp(-dt * 7)
+      // rise fast, fall a little slower; a released shot is caught by recoil
+      tr.shown += (clamp01(e.charge) - tr.shown) * (1 - Math.exp(-dt * (e.charge > tr.shown ? 22 : 12)))
+    } else if (tr.stamp === frame) {
+      tr.shown = clamp01(e.charge)
     }
     tr.x = e.x
     tr.z = e.z
@@ -293,8 +354,24 @@ export function createMonsters(scene: Scene, map: MonsterMap): Monsters {
       }
     }
 
+    // re-anchor only when the horde drifts far, so the origin rarely moves
+    if (tracks.size > 0) {
+      let sx = 0
+      let sz = 0
+      for (const tr of tracks.values()) {
+        sx += tr.x
+        sz += tr.z
+      }
+      sx /= tracks.size
+      sz /= tracks.size
+      if (Math.abs(sx - anchorX) > ANCHOR_GRID * 2 || Math.abs(sz - anchorZ) > ANCHOR_GRID * 2) {
+        anchorX = Math.round(sx / ANCHOR_GRID) * ANCHOR_GRID
+        anchorZ = Math.round(sz / ANCHOR_GRID) * ANCHOR_GRID
+      }
+    }
+
     for (const b of batches.values()) b.begin()
-    ground.begin(time)
+    ground.begin(time, anchorX, anchorZ)
 
     for (const tr of tracks.values()) {
       const batch = batches.get(tr.kind)
@@ -322,29 +399,46 @@ export function createMonsters(scene: Scene, map: MonsterMap): Monsters {
       ctx.seed = tr.seed
       ctx.gait = tr.gait
       ctx.move = moveT * moveT * (3 - 2 * moveT)
+      ctx.speed = dying ? 0 : speed
       ctx.turn = dying ? 0 : tr.turn
-      ctx.charge = dying ? 0 : clamp01(tr.charge)
+      ctx.charge = dying ? 0 : clamp01(tr.shown)
       ctx.flash = tr.flash
       ctx.recoil = tr.recoil
       ctx.death = death
 
       const shrink = (1 - 0.25 * death) * (0.6 + 0.4 * spawn)
+      // whole-body weight shift: lean into acceleration, bank into turns
+      // (centripetal = yaw rate × speed) and flinch back from hits
+      const flier = FLIERS.has(tr.kind)
+      const big = tr.kind === 'boss' ? 0.35 : 1
+      const accF = (tr.ax * sy + tr.az * cy) / sc
+      const lim = flier ? 0.3 : 0.09 * big
+      const lean = dying ? 0 : Math.max(-lim, Math.min(lim, accF * (flier ? 0.03 : 0.012) * big))
+      const bank = dying ? 0 : Math.max(-lim, Math.min(lim, -tr.turn * speed * (flier ? 0.05 : 0.012) * big))
+      const hit = dying ? 0 : tr.hit * big
       root.makeRotationY(tr.yaw)
       root.scale(scaleV.setScalar(sc * shrink))
-      root.setPosition(tr.x, 0, tr.z)
+      tilt.makeRotationX(lean - hit * 0.12)
+      root.multiply(tilt)
+      tilt.makeRotationZ(bank)
+      root.multiply(tilt)
+      tilt.makeTranslation(0, 0, -hit * 0.07)
+      root.multiply(tilt)
+      root.setPosition(tr.x - anchorX, 0, tr.z - anchorZ)
 
       const flash = Math.max(clamp01(tr.flash), dying ? 1 - death * 1.6 : 0)
       const dissolve = dying ? 0.05 + death * 0.95 : (1 - spawn) * 0.95
       batch.add(ctx, root, flash, ctx.charge, tr.seed, dissolve)
 
-      const hover = tr.kind === 'wisp' || (tr.kind === 'boss' && hovers)
+      const hover = flier || (tr.kind === 'boss' && hovers)
       const vis = (1 - death) * spawn
       ground.shadowAt(tr.x, tr.z, tr.radius * (hover ? 1.0 : 1.35), vis * (hover ? 0.55 : 0.9))
       const g = glow.get(tr.kind)
-      if (g && !dying) ground.telegraph(tr.x, tr.z, tr.radius * 1.35, ctx.charge, g)
+      if (g && !dying)
+        ground.telegraph(tr.x, tr.z, tr.radius * (tr.kind === 'swarm' ? 1.8 : 1.35), ctx.charge, g)
     }
 
-    for (const b of batches.values()) b.end(time)
+    for (const b of batches.values()) b.end(time, anchorX, anchorZ)
     ground.end()
   }
 

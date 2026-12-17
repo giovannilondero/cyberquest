@@ -14,6 +14,8 @@ export interface PoseCtx {
   gait: number
   /** 0..1 locomotion intensity */
   move: number
+  /** rig-space ground speed, units/s (unclamped; dashes run far above 1) */
+  speed: number
   /** local-space unit direction of travel (x right, z forward) */
   dirX: number
   dirZ: number
@@ -31,6 +33,8 @@ export interface RigPart {
   geometry: BufferGeometry
   /** instances of this part per creature */
   count: number
+  /** false for light-like parts (beams) that must not cast shadows */
+  shadow?: boolean
 }
 
 export interface Rig {
