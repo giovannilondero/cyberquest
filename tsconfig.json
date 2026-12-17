@@ -8,13 +8,12 @@
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "allowImportingTsExtensions": true,
-    "resolveJsonModule": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,
     "skipLibCheck": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "test", "bench", "vite.config.ts"],
-  // Cloudflare's runtime, not the DOM nor Node: checked by tsconfig.worker.json.
-  "exclude": ["src/server/worker.ts"]
+  "include": ["src", "test", "audio-source", "e2e", "*.config.ts"]
 }

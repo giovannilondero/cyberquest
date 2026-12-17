@@ -1,1 +1,52 @@
-{"name":"cyberquest","version":"0.1.0","type":"module","private":true,"packageManager":"pnpm@12.29.0","scripts":{"dev":"vite","typecheck":"tsc --noEmit","build":"pnpm typecheck && vite build","test":"node --test test/*.test.ts","lint":"oxlint src test","check":"pnpm typecheck && pnpm lint && pnpm test","e2e":"playwright test"},"dependencies":{"@fontsource/barlow":"^5.3.1","@fontsource/barlow-condensed":"^5.3.1","@fontsource/ibm-plex-mono":"^5.3.2","@typeonce/ritmo":"^0.29.0","@typeonce/ritmo-math":"^0.29.0","effect":"^4.2.1","howler":"^2.2.4","lucide":"^1.93.0","three":"^0.187.0","ws":"^8.23.3"},"devDependencies":{"@axe-core/playwright":"^4.14.1","@playwright/test":"^1.66.0","@typeonce/oxlint-plugin-ritmo":"^0.29.0","@typeonce/ritmo-devtools":"^0.29.0","@typeonce/ritmo-tools":"^0.29.0","@types/howler":"^2.2.13","@types/node":"^26.6.12","@types/three":"^0.187.0","@types/ws":"^8.18.2","oxfmt":"^0.83.0","oxlint":"^1.98.0","typescript":"^7.0.2","vite":"^8.4.4"}}
+{
+  "name": "cyberquest",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "pnpm typecheck && vite build",
+    "test": "node --test test/*.test.ts",
+    "lint": "oxlint src test e2e audio-source && ritmo-devtools lint src/sim/lint.ts",
+    "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "e2e": "playwright test",
+    "start": "node src/net/server.ts",
+    "preview": "vite preview",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "audio:build": "node audio-source/build.ts"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@typeonce/ritmo": "^0.29.0",
+    "@typeonce/ritmo-browser": "0.29.0",
+    "@typeonce/ritmo-math": "^0.29.0",
+    "effect": "^4.2.1",
+    "howler": "^2.2.4",
+    "lucide": "^1.93.0",
+    "three": "^0.187.0",
+    "ws": "^8.23.3"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
+    "@typeonce/oxlint-plugin-ritmo": "^0.29.0",
+    "@typeonce/ritmo-devtools": "^0.29.0",
+    "@typeonce/ritmo-tools": "^0.29.0",
+    "@types/howler": "^2.2.13",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.2",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.29.0"
+}

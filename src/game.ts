@@ -1,44 +1,104 @@
-export const maps = ['rain','lava','forest','abyss'] as const
-export const classes = ['assault','ghost','engineer'] as const
-export const armors = ['light','medium','heavy'] as const
-export const legs = ['biped','tracks','spider'] as const
-export type Biome = typeof maps[number]
+export const maps = ['rain', 'lava', 'forest', 'abyss'] as const
+export const classes = ['assault', 'ghost', 'engineer'] as const
+export const armors = ['light', 'medium', 'heavy'] as const
+export const legs = ['biped', 'tracks', 'spider'] as const
+export type Biome = (typeof maps)[number]
 export interface Loadout {
-  role: typeof classes[number]
-  armor: typeof armors[number]
-  legs: typeof legs[number]
+  role: (typeof classes)[number]
+  armor: (typeof armors)[number]
+  legs: (typeof legs)[number]
 }
-export const standard: Loadout = {role:'assault', armor:'medium', legs:'biped'}
-export interface Pilot {id:number; name:string; loadout:Loadout}
-export interface Run {seed:number; map:Biome; pilots:Pilot[]}
+export const standard: Loadout = { role: 'assault', armor: 'medium', legs: 'biped' }
+export interface Pilot {
+  id: number
+  name: string
+  loadout: Loadout
+}
+export interface Run {
+  seed: number
+  map: Biome
+  pilots: Pilot[]
+}
 export interface Controls {
   // x,z movement [-1,1], yaw in radians from +Z towards +X.
-  x:number; z:number; yaw:number; fire:boolean; weapon:number
+  x: number
+  z: number
+  yaw: number
+  fire: boolean
+  weapon: number
   // one tick actions
-  dash:boolean; hack:boolean; choice:number // -1 or draft index 0..2
+  dash: boolean
+  hack: boolean
+  choice: number // -1 or draft index 0..2
 }
-export const neutral: Controls = {x:0,z:0,yaw:0,fire:false,weapon:0,dash:false,hack:false,choice:-1}
-export interface Command extends Controls {id:number}
-export interface Body {id:number;x:number;z:number;yaw:number;radius:number;hp:number;maxHp:number;flash:number}
+export const neutral: Controls = {
+  x: 0,
+  z: 0,
+  yaw: 0,
+  fire: false,
+  weapon: 0,
+  dash: false,
+  hack: false,
+  choice: -1,
+}
+export interface Command extends Controls {
+  id: number
+}
+export interface Body {
+  id: number
+  x: number
+  z: number
+  yaw: number
+  radius: number
+  hp: number
+  maxHp: number
+  flash: number
+}
 export interface Player extends Body, Pilot {
-  speed:number; recoil:number; // normalized 0..1
-  weapon:number; dash:number; breach:number; revive:number; // ready at 1
-  dodging:boolean; kills:number; upgrades:string[]; options:string[]
+  speed: number
+  recoil: number // normalized 0..1
+  weapon: number
+  dash: number
+  breach: number
+  revive: number // ready at 1
+  dodging: boolean
+  kills: number
+  upgrades: string[]
+  options: string[]
 }
-export interface Enemy extends Body {kind:'crawler'|'spitter'|'brute'|'wisp'|'boss'; charge:number}
-export interface Bullet {id:number;x:number;z:number;vx:number;vz:number;radius:number;kind:'hostile'|'rifle'|'shotgun'|'rail'|'plasma'|'hacked'}
-export interface GameEvent {kind:'shot'|'hit'|'hurt'|'kill'|'dash'|'hack'|'revive'|'wave'|'blast'|'graze'; x:number;z:number;value:number;playerId:number} // shot value=weapon, hit value=damage, hack/blast value=radius
+export interface Enemy extends Body {
+  kind: 'crawler' | 'spitter' | 'brute' | 'wisp' | 'boss'
+  charge: number
+}
+export interface Bullet {
+  id: number
+  x: number
+  z: number
+  vx: number
+  vz: number
+  radius: number
+  kind: 'hostile' | 'rifle' | 'shotgun' | 'rail' | 'plasma' | 'hacked'
+}
+export interface GameEvent {
+  kind: 'shot' | 'hit' | 'hurt' | 'kill' | 'dash' | 'hack' | 'revive' | 'wave' | 'blast' | 'graze'
+  x: number
+  z: number
+  value: number
+  playerId: number
+} // shot value=weapon, hit value=damage, hack/blast value=radius
 export interface View {
-  tick:number; // 60 Hz
-  wave:number; // 1..4 boss on 4
-  remaining:number; // enemies
-  phase:'fight'|'draft'|'won'|'lost'
-  draftSeconds:number
-  players:Player[]; enemies:Enemy[]; bullets:Bullet[]
-  events:GameEvent[] // current tick only
+  tick: number // 60 Hz
+  wave: number // 1..4 boss on 4
+  remaining: number // enemies
+  phase: 'fight' | 'draft' | 'won' | 'lost'
+  draftSeconds: number
+  players: Player[]
+  enemies: Enemy[]
+  bullets: Bullet[]
+  events: GameEvent[] // current tick only
 }
 export interface Simulation {
-  view():View
-  step(commands:readonly Command[]):View
-  remove(id:number):void
+  view(): View
+  step(commands: readonly Command[]): View
+  remove(id: number): void
 }

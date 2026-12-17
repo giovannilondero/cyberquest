@@ -197,6 +197,9 @@ importers:
       '@typeonce/ritmo':
         specifier: ^0.29.0
         version: 0.29.0(typescript@7.0.2)
+      '@typeonce/ritmo-browser':
+        specifier: 0.29.0
+        version: 0.29.0(typescript@7.0.2)
       '@typeonce/ritmo-math':
         specifier: ^0.29.0
         version: 0.29.0(typescript@7.0.2)
@@ -693,6 +696,10 @@ packages:
     engines: {node: '>=22.12'}
     peerDependencies:
       oxlint: '>=1.86.0'
+
+  '@typeonce/ritmo-browser@0.29.0':
+    resolution: {integrity: sha512-dak1/wOyqmNM+JptFqpaXlwWFlvsT4Vwt/TEtJRSCvm5Hqh7O8IRyphZtZTbFHV+auitRTjEg9CBUvq8x7Em0g==}
+    engines: {node: '>=22'}
 
   '@typeonce/ritmo-devtools@0.29.0':
     resolution: {integrity: sha512-OeY2n5iXSCjLrzuwGhRQLgAIs8uXJqajhVHox/KAEb7yf1CGUzAiMn+p1rZo8ewrXbXLgDEtomHrHXvjOazBfg==}
@@ -1378,6 +1385,12 @@ snapshots:
     dependencies:
       '@oxlint/plugins': 1.98.0
       oxlint: 1.98.0
+
+  '@typeonce/ritmo-browser@0.29.0(typescript@7.0.2)':
+    dependencies:
+      '@typeonce/ritmo': 0.29.0(typescript@7.0.2)
+    transitivePeerDependencies:
+      - typescript
 
   '@typeonce/ritmo-devtools@0.29.0(oxlint@1.98.0)(playwright@1.66.0)(rolldown@1.5.1)(typescript@7.0.2)(vite@8.4.4(@types/node@26.6.12))':
     dependencies:

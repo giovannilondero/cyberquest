@@ -5,3 +5,5 @@ test-results/
 .env*
 *.log
 .DS_Store
+.local/
+audio-source/out/

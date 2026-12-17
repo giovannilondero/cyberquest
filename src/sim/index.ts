@@ -1,4 +1,4 @@
-import { Clock, Descriptor, Random, Schema } from "@typeonce/ritmo"
+import { Clock, Descriptor, Random, Schema, Snapshot } from "@typeonce/ritmo"
 import type { Command, Run, Simulation, View } from "../game.ts"
 import { Battle } from "./battle.ts"
 
@@ -8,6 +8,7 @@ import { Battle } from "./battle.ts"
  * build it from the same `Run` and step it with the same commands.
  */
 export const step = Clock.hz(60)
+export const saves = Snapshot.migrations("3e9c45eed9758638")
 const Time = Clock.resource("Sim/Time", step)
 const Rng = Descriptor.ConstructedResource(Random.codec)("Sim/Rng")
 // The match lives in one transient resource: rebuilt from the Run, never saved.
@@ -15,12 +16,12 @@ const Match = Descriptor.TransientResource<Battle>()("Sim/Match")
 const Commands = Descriptor.Event<{ readonly list: readonly Command[] }>()("Sim/Commands")
 const Leave = Descriptor.Event<{ readonly id: number }>()("Sim/Leave")
 
-const Root = Schema.defineRoot("Sim")
+export const Root = Schema.defineRoot("Sim")
 const schema = Schema.fragment({ resources: { Time, Rng, Match }, events: { Commands, Leave } })
 type SchemaOf = typeof schema
 export interface SimSchema extends SchemaOf {}
 const named: SimSchema = schema
-const Game = Schema.bind(named, Root)
+export const Game = Schema.bind(named, Root)
 
 const AdvanceTime = Clock.system(Game, { name: "Sim/AdvanceTime", resource: Time, hold: [] })
 
@@ -71,6 +72,7 @@ export const fixedStep = Game.Schedule(AdvanceTime, Intake, Pilots, Director, En
 export const createSimulation = (run: Run): Simulation => {
   const battle = new Battle(run)
   const made = Game.Runtime.make({
+    saves,
     services: Game.Runtime.services(),
     resources: { Time: Clock.start(step), Rng: Random.seed(run.seed), Match: battle },
   })

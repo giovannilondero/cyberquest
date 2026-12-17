@@ -1,0 +1,6 @@
+{
+  "semi": false,
+  "singleQuote": true,
+  "printWidth": 110,
+  "ignorePatterns": ["pnpm-lock.yaml", "src/audio/sprites.ts"]
+}
