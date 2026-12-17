@@ -14,7 +14,11 @@ export interface MechMaterials {
   readonly glow: THREE.MeshBasicMaterial
 }
 
-let shared: { materials: MechMaterials; dispose: () => void; refs: number } | undefined
+// The CPU-side objects are generated once and kept; releasing the last mech
+// only frees their GPU resources (three re-uploads them lazily on reuse), so a
+// hangar swapping configurations never pays for texture generation twice.
+let shared: { materials: MechMaterials; dispose: () => void } | undefined
+let refs = 0
 
 function create(): { materials: MechMaterials; dispose: () => void } {
   const paintTex = paintMaps()
@@ -53,7 +57,7 @@ function create(): { materials: MechMaterials; dispose: () => void } {
     map: clothTex.map,
     roughnessMap: clothTex.roughness,
     normalMap: clothTex.normal,
-    normalScale: new THREE.Vector2(0.6, 0.6),
+    normalScale: new THREE.Vector2(0.35, 0.35),
     roughness: 1,
     metalness: 0,
   })
@@ -74,7 +78,7 @@ function create(): { materials: MechMaterials; dispose: () => void } {
     map: clothTex.map,
     roughnessMap: clothTex.roughness,
     normalMap: clothTex.normal,
-    normalScale: new THREE.Vector2(0.6, 0.6),
+    normalScale: new THREE.Vector2(0.35, 0.35),
     alphaMap: clothTex.alpha,
     alphaTest: 0.5,
     side: THREE.DoubleSide,
@@ -117,16 +121,13 @@ function create(): { materials: MechMaterials; dispose: () => void } {
 }
 
 export function acquireMaterials(): MechMaterials {
-  if (!shared) shared = { ...create(), refs: 0 }
-  shared.refs++
+  shared ??= create()
+  refs++
   return shared.materials
 }
 
 export function releaseMaterials(): void {
-  if (!shared) return
-  shared.refs--
-  if (shared.refs <= 0) {
-    shared.dispose()
-    shared = undefined
-  }
+  if (!shared || refs <= 0) return
+  refs--
+  if (refs === 0) shared.dispose()
 }

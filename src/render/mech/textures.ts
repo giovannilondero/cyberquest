@@ -228,7 +228,7 @@ export function clothMaps(size = 256): ClothMaps {
       albedo[k + 3] = 255
       rough[k] = rough[k + 1] = rough[k + 2] = b8(0.82 + 0.15 * weave)
       rough[k + 3] = 255
-      height[i] = weave * 0.6 + fbm(u, v, 8, 3, 71) * 0.8
+      height[i] = weave * 0.5 + fbm(u, v, 8, 3, 71) * 0.15
       // Torn tail: jagged rip line plus burn holes, both denser towards the tip.
       const rip = 0.8 + 0.12 * (fbm(u, 0.5, 6, 4, 73) - 0.5) * 2 + 0.06 * Math.sin(u * 37)
       const tooth = Math.abs(((u * 9 + fbm(u, v, 5, 2, 79) * 2) % 1) - 0.5) * 0.18
@@ -244,7 +244,7 @@ export function clothMaps(size = 256): ClothMaps {
   return {
     map: texture(albedo, size, true),
     roughness: texture(rough, size, false),
-    normal: texture(normalFromHeight(height, size, 1.2), size, false),
+    normal: texture(normalFromHeight(height, size, 0.6), size, false),
     alpha: texture(alpha, size, false, false),
   }
 }

@@ -9,6 +9,7 @@ import {
   cyl,
   decal,
   dome,
+  hull,
   hazard,
   link,
   sphere,
@@ -316,48 +317,71 @@ export function head(kit: Kit, cfg: Config): void {
   kit.at({ p: [0, 0.165, 0.01] }, () => {
     // Inner skull
     kit.add(dome(0.1, 0.1, 0.115, { floor: -0.6, seg: 10 }), 'metal', C.frame, { p: [0, -0.01, 0] })
-    // Crown shell, swept forward into a visor peak
-    kit.add(cbox(0.21, 0.07, 0.25, { c: 0.025, top: [0.7, 0.78], shift: [0, -0.01] }), 'paint', C.white, {
-      p: [0, 0.075, -0.015],
+    // Crown shell: sloped, faceted, swept forward into a pointed visor peak.
+    const crown: Array<readonly [number, number, number]> = [
+      [0.095, -0.03, -0.12],
+      [0, -0.04, -0.14],
+      [0.072, 0.092, -0.1],
+      [0, 0.112, -0.095],
+      [0.088, 0.108, 0.0],
+      [0, 0.128, 0.005],
+      [0.078, 0.064, 0.11],
+      [0, 0.078, 0.14],
+      [0.084, 0.03, 0.118],
+      [0.03, 0.03, 0.15],
+      [0, 0.032, 0.168],
+      [0.112, 0.045, -0.02],
+      [0.112, -0.005, -0.07],
+    ]
+    const pts: THREE.Vector3[] = []
+    for (const [x, y, z] of crown) {
+      pts.push(new THREE.Vector3(x, y, z), new THREE.Vector3(-x, y, z))
+    }
+    kit.add(hull(pts, 0.3), 'paint', C.white)
+    // Centre ridge
+    kit.add(cbox(0.022, 0.026, 0.22, { c: 0.006, top: [0.5, 0.9] }), 'paint', C.white2, {
+      p: [0, 0.128, -0.01],
+      r: [0.1, 0, 0],
+    })
+    stripe(kit, 0.012, 0.16, { p: [0, 0.1415, -0.005], r: [-PI / 2 + 0.1, 0, 0] }, acc)
+    // Visor glass and glowing V slit
+    kit.add(cbox(0.16, 0.044, 0.06, { c: 0.008, front: [0.72, 0.75] }), 'metal', C.lens, {
+      p: [0, -0.002, 0.098],
       r: [0.08, 0, 0],
     })
-    kit.add(cbox(0.2, 0.036, 0.11, { c: 0.012, front: [0.55, 0.6], top: [0.9, 1] }), 'paint', C.white2, {
-      p: [0, 0.04, 0.105],
-      r: [-0.3, 0, 0],
-    })
-    kit.add(cbox(0.03, 0.02, 0.2, { c: 0.006, top: [0.6, 1] }), 'paint', C.white, {
-      p: [0, 0.118, -0.01],
-      r: [0.08, 0, 0],
-    })
-    stripe(kit, 0.016, 0.18, { p: [0, 0.112, 0.0], r: [-PI / 2 + 0.08, 0, 0] }, acc)
-    // Visor glass and glowing slit
-    kit.add(cbox(0.17, 0.04, 0.05, { c: 0.008, front: [0.82, 0.7] }), 'metal', C.lens, { p: [0, 0.0, 0.095] })
-    kit.add(cbox(0.119, 0.017, 0.012, { c: 0.003 }), 'glow', glow, { p: [0, 0.0, 0.125] }, { jitter: 0 })
     kit.add(
-      cbox(0.055, 0.012, 0.008, { c: 0.002 }),
+      cbox(0.032, 0.011, 0.008, { c: 0.002 }),
       'glow',
-      glow.clone().multiplyScalar(2.5),
-      { p: [0, 0.0, 0.13] },
+      glow.clone().multiplyScalar(2.2),
+      { p: [0, -0.007, 0.131] },
       { jitter: 0 },
     )
     kit.mirrorX(() => {
       kit.add(
-        cbox(0.046, 0.015, 0.009, { c: 0.002 }),
+        cbox(0.07, 0.015, 0.01, { c: 0.003 }),
         'glow',
         glow,
-        { p: [0.068, 0.003, 0.116], r: [0, 0.55, -0.08] },
+        { p: [0.036, -0.001, 0.126], r: [0, 0.22, 0.13] },
+        { jitter: 0 },
+      )
+      kit.add(
+        cbox(0.03, 0.01, 0.008, { c: 0.002 }),
+        'glow',
+        glow,
+        { p: [0.074, 0.007, 0.108], r: [0, 0.75, 0.13] },
         { jitter: 0 },
       )
       // Side plates
-      kit.add(cbox(0.03, 0.13, 0.21, { c: 0.01, front: [1, 0.62], top: [1, 0.85] }), 'paint', C.white2, {
-        p: [0.105, 0.01, -0.01],
-        r: [0, -0.1, 0.05],
+      kit.add(cbox(0.03, 0.13, 0.21, { c: 0.01, front: [1, 0.62], top: [1, 0.8] }), 'paint', C.white2, {
+        p: [0.104, 0.008, -0.015],
+        r: [0, -0.1, 0.06],
       })
-      // Cheek guards
-      kit.add(cbox(0.028, 0.08, 0.1, { c: 0.008, front: [1, 0.7] }), 'paint', C.white, {
-        p: [0.085, -0.055, 0.07],
-        r: [0, 0.45, 0.1],
+      // Cheek guards sweeping back from the chin
+      kit.add(cbox(0.026, 0.07, 0.11, { c: 0.008, front: [1, 0.6] }), 'paint', C.white, {
+        p: [0.082, -0.05, 0.06],
+        r: [0.1, -0.32, 0.12],
       })
+      vent(kit, 0.04, 0.03, 3, { p: [0.088, -0.03, 0.02], r: [0, PI / 2 - 0.1, 0] }, C.frame, C.dsteel)
       // Ear sensor pods
       kit.add(ccyl(0.052, 0.05, 'x', 20), 'metal', C.dsteel, { p: [0.128, 0.005, -0.03] })
       kit.add(torus(0.042, 0.008, 'x', 18), 'metal', C.steel, { p: [0.153, 0.005, -0.03] })
@@ -365,12 +389,19 @@ export function head(kit: Kit, cfg: Config): void {
       kit.add(cyl(0.03, 0.012, 'x', 16), 'metal', C.lens, { p: [0.154, 0.005, -0.03] })
       kit.add(sphere(0.007, 8), 'glow', glow, { p: [0.16, 0.005, -0.03] }, { jitter: 0 })
     })
-    // Faceplate / jaw
-    kit.add(cbox(0.15, 0.075, 0.09, { c: 0.014, front: [0.5, 0.8], top: [1.15, 1] }), 'paint', C.white, {
-      p: [0, -0.06, 0.07],
-    })
-    vent(kit, 0.055, 0.03, 3, { p: [0, -0.066, 0.112], r: [0.12, 0, 0] }, C.frame, C.dsteel)
-    kit.add(cbox(0.12, 0.04, 0.12, { c: 0.01 }), 'metal', C.frame, { p: [0, -0.1, -0.005] })
+    // Angular chin plate
+    const jaw: Array<readonly [number, number, number]> = [
+      [0.07, -0.025, 0.1],
+      [0.065, -0.03, 0.02],
+      [0.05, -0.1, 0.05],
+      [0.04, -0.1, -0.01],
+      [0.012, -0.118, 0.11],
+      [0.02, -0.04, 0.142],
+    ]
+    const jp: THREE.Vector3[] = []
+    for (const [x, y, z] of jaw) jp.push(new THREE.Vector3(x, y, z), new THREE.Vector3(-x, y, z))
+    kit.add(hull(jp, 0.3), 'paint', C.dgrey)
+    kit.add(cbox(0.11, 0.04, 0.12, { c: 0.01 }), 'metal', C.frame, { p: [0, -0.1, -0.01] })
     // Rear plate
     kit.add(cbox(0.18, 0.12, 0.05, { c: 0.012, top: [0.9, 1] }), 'paint', C.grey, {
       p: [0, 0.0, -0.125],
@@ -395,53 +426,56 @@ export function pauldron(kit: Kit, cfg: Config, side: 1 | -1): void {
   const A = cfg.A
   const acc = accentColor(cfg)
   const heavy = cfg.armor === 'heavy'
-  sided(kit, side, () => {
-    kit.add(ccyl(0.06, 0.05, 'x'), 'metal', C.steel, { p: [0.055, 0, 0] })
-    kit.at({ p: [0.075, 0.03, 0], r: [0, 0, -0.38] }, () => {
-      kit.add(dome(0.175 * A, 0.15 * A, 0.2 * A, { floor: -0.62, seg: 7, crease: 0.25 }), 'paint', C.white)
-      // Raised spine ridge and rolled lips
-      kit.add(cbox(0.05, 0.03, 0.26 * A, { c: 0.01, top: [0.7, 0.8] }), 'paint', C.white2, {
-        p: [0.0, 0.138 * A, 0],
-      })
-      kit.add(cbox(0.17 * A, 0.04, 0.03, { c: 0.008 }), 'paint', C.white2, {
-        p: [0.02, -0.03, 0.2 * A],
-        r: [0.25, 0, 0],
-      })
-      kit.add(cbox(0.17 * A, 0.04, 0.03, { c: 0.008 }), 'paint', C.white2, {
-        p: [0.02, -0.03, -0.2 * A],
-        r: [-0.25, 0, 0],
-      })
-      bolts(
-        kit,
-        [
-          [-0.05, 0.02],
-          [0.05, 0.02],
-          [0.1, -0.02],
-        ],
-        0.21 * A,
-        0.007,
-      )
-    })
-    // Outer flank plate with hazard stripes and unit number
-    kit.at({ p: [0.235 * A, -0.1, 0], r: [0, 0, -0.14] }, () => {
-      kit.add(
-        cbox(0.045, 0.19 * A, 0.34 * A, { c: 0.014, front: [1, 0.85], top: [1, 0.9] }),
-        'paint',
-        C.white,
-      )
-      kit.at({ p: [0.023, 0, 0], r: [0, PI / 2, 0] }, () => {
-        hazard(kit, 0.28 * A, 0.04, 6, { p: [0, -0.06 * A, 0] }, acc)
-        decal(kit, 'number', 0.09, 0.09, { p: [0.06, 0.03, 0] }, C.black)
-        decal(kit, 'warning', 0.04, 0.04, { p: [-0.08, 0.035, 0] }, C.black)
-      })
-      if (heavy)
-        kit.add(cbox(0.04, 0.12, 0.3, { c: 0.012 }), 'paint', C.white2, {
-          p: [0.025, -0.15, 0],
-          r: [0, 0, 0.12],
+  // Pauldrons are the widest part of the silhouette (~1.4–1.55 m across).
+  sided(kit, side, () =>
+    kit.at({ s: 1.12 }, () => {
+      kit.add(ccyl(0.06, 0.05, 'x'), 'metal', C.steel, { p: [0.055, 0, 0] })
+      kit.at({ p: [0.075, 0.03, 0], r: [0, 0, -0.38] }, () => {
+        kit.add(dome(0.175 * A, 0.15 * A, 0.2 * A, { floor: -0.62, seg: 7, crease: 0.25 }), 'paint', C.white)
+        // Raised spine ridge and rolled lips
+        kit.add(cbox(0.05, 0.03, 0.26 * A, { c: 0.01, top: [0.7, 0.8] }), 'paint', C.white2, {
+          p: [0.0, 0.138 * A, 0],
         })
-    })
-    kit.add(cbox(0.08, 0.07, 0.18, { c: 0.012 }), 'metal', C.frame, { p: [0.15, -0.08, 0] })
-  })
+        kit.add(cbox(0.17 * A, 0.04, 0.03, { c: 0.008 }), 'paint', C.white2, {
+          p: [0.02, -0.03, 0.2 * A],
+          r: [0.25, 0, 0],
+        })
+        kit.add(cbox(0.17 * A, 0.04, 0.03, { c: 0.008 }), 'paint', C.white2, {
+          p: [0.02, -0.03, -0.2 * A],
+          r: [-0.25, 0, 0],
+        })
+        bolts(
+          kit,
+          [
+            [-0.05, 0.02],
+            [0.05, 0.02],
+            [0.1, -0.02],
+          ],
+          0.21 * A,
+          0.007,
+        )
+      })
+      // Outer flank plate with hazard stripes and unit number
+      kit.at({ p: [0.235 * A, -0.1, 0], r: [0, 0, -0.14] }, () => {
+        kit.add(
+          cbox(0.045, 0.19 * A, 0.34 * A, { c: 0.014, front: [1, 0.85], top: [1, 0.9] }),
+          'paint',
+          C.white,
+        )
+        kit.at({ p: [0.023, 0, 0], r: [0, PI / 2, 0] }, () => {
+          hazard(kit, 0.28 * A, 0.04, 6, { p: [0, -0.06 * A, 0] }, acc)
+          decal(kit, 'number', 0.09, 0.09, { p: [0.06, 0.03, 0] }, C.black)
+          decal(kit, 'warning', 0.04, 0.04, { p: [-0.08, 0.035, 0] }, C.black)
+        })
+        if (heavy)
+          kit.add(cbox(0.04, 0.12, 0.3, { c: 0.012 }), 'paint', C.white2, {
+            p: [0.025, -0.15, 0],
+            r: [0, 0, 0.12],
+          })
+      })
+      kit.add(cbox(0.08, 0.07, 0.18, { c: 0.012 }), 'metal', C.frame, { p: [0.15, -0.08, 0] })
+    }),
+  )
 }
 
 export function upperArm(kit: Kit, cfg: Config, side: 1 | -1): void {

@@ -70,5 +70,5 @@ export function glowColor(cfg: Config, intensity = 1.8): THREE.Color {
 
 /** Scarf cloth: deeper, redder, less saturated than the accent. */
 export function clothColor(cfg: Config): THREE.Color {
-  return new THREE.Color(cfg.accent).lerp(new THREE.Color(0x4a0c05), 0.62)
+  return new THREE.Color(cfg.accent).lerp(new THREE.Color(0x3a0904), 0.66)
 }

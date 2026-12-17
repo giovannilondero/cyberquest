@@ -1,5 +1,6 @@
 // Tracked and spider lower bodies, plus the instanced mechanical parts
 // (hydraulic pistons, road wheels, track links).
+import * as THREE from 'three'
 import {
   bellows,
   bolts,
@@ -94,11 +95,11 @@ export function trackPelvisAdapter(kit: Kit): void {
 
 /** Road wheel / sprocket for instancing (unit radius 1 → scaled per instance), axis X. */
 export function wheel(kit: Kit): void {
-  kit.add(ccyl(1, 0.6, 'x', 22, 0.15), 'metal', C.dsteel)
-  kit.add(cyl(0.55, 0.64, 'x', 16), 'metal', C.frame)
-  kit.add(cyl(0.22, 0.7, 'x', 10), 'metal', C.steel)
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * PI * 2
+  kit.add(ccyl(1, 0.6, 'x', 16, 0.15), 'metal', C.dsteel)
+  kit.add(cyl(0.55, 0.64, 'x', 12), 'metal', C.frame)
+  kit.add(cyl(0.22, 0.7, 'x', 8), 'metal', C.steel)
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * PI * 2
     kit.add(cyl(0.07, 0.68, 'x', 6), 'metal', C.chrome, { p: [0, Math.cos(a) * 0.38, Math.sin(a) * 0.38] })
   }
 }
@@ -106,8 +107,11 @@ export function wheel(kit: Kit): void {
 /** One track link (pitch ≈ 0.075), centred, outward normal +Y, along Z. */
 export function trackLink(kit: Kit): void {
   kit.add(cbox(RIG.trackW, 0.022, 0.066, { c: 0.006 }), 'metal', C.gun)
-  kit.add(cbox(RIG.trackW * 0.96, 0.016, 0.02, { c: 0.004 }), 'metal', C.frame, { p: [0, 0.018, 0] })
-  kit.mirrorX(() => kit.add(cbox(0.03, 0.03, 0.05, { c: 0.006 }), 'metal', C.dsteel, { p: [0.05, -0.02, 0] }))
+  // Grouser and guide horns: plain boxes, there are sixty of these.
+  kit.add(new THREE.BoxGeometry(RIG.trackW * 0.96, 0.016, 0.02), 'metal', C.frame, { p: [0, 0.018, 0] })
+  kit.mirrorX(() =>
+    kit.add(new THREE.BoxGeometry(0.03, 0.03, 0.05), 'metal', C.dsteel, { p: [0.05, -0.02, 0] }),
+  )
 }
 
 // ───────────────────────────── spider ─────────────────────────────
