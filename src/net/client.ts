@@ -1,0 +1,210 @@
+// Browser side of online co-op. The server relays ordered inputs; for every
+// `frame` callback the game must apply `removed` (simulation.remove) and then
+// step its own simulation with `commands`, exactly like the server does.
+import type {Biome, Command, Controls, Loadout, Pilot, Run} from '../game.ts'
+import {
+  encode,
+  hasActions,
+  mergeControls,
+  messages,
+  minPilots,
+  normalizeControls,
+  parseServerMessage,
+  path,
+  tickMs,
+  version,
+} from './protocol.ts'
+import type {ClientMessage} from './protocol.ts'
+
+export interface Lobby {
+  code: string
+  /** Your own pilot id. */
+  id: number
+  host: number
+  pilots: Pilot[]
+  map: Biome
+}
+
+export interface Request {
+  /** Empty to create a new room, otherwise the code of the room to join. */
+  code: string
+  /** The room's map: only used when creating it. */
+  map: Biome
+  name: string
+  loadout: Loadout
+}
+
+/** Called synchronously as messages arrive, never after `close()` or after a finished game. */
+export interface Callbacks {
+  lobby: (lobby: Lobby) => void
+  start: (run: Run, id: number) => void
+  /** Apply `simulation.remove(id)` for every removed id, then `simulation.step(commands)`. */
+  frame: (commands: Command[], removed: number[]) => void
+  /** The connection is over: `message` is in Italian, ready to show. */
+  error: (message: string) => void
+}
+
+export interface Connection {
+  /** Asks the server to start the run: only the host can, with at least two pilots in the lobby. */
+  start(): void
+  /** Sends the local input; call it freely (e.g. every animation frame): it is coalesced and one-tick actions are kept. */
+  send(controls: Controls): void
+  /** Leaves without any further callback. */
+  close(): void
+}
+
+export interface Options {
+  /** WebSocket endpoint, by default `/coop` on the page's own host. */
+  url?: string
+}
+
+type State = 'connecting' | 'lobby' | 'playing' | 'done'
+
+/** Minimum gap between two input messages: a little faster than the tick rate, so no tick waits for input. */
+const sendGapMs = tickMs * 0.75
+
+export function connect(request: Request, callbacks: Callbacks, options: Options = {}): Connection {
+  let state: State = 'connecting'
+  let opened = false
+  /** Our own copy of what `start()` checks: the game may mutate the objects it receives. */
+  let seat = {id: 0, host: -1, pilots: 0}
+  let tick = 0
+  let pending: Controls | undefined
+  let sent: Controls | undefined
+  let sentAt = -Infinity
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let socket: WebSocket | undefined
+
+  function finish(): void {
+    state = 'done'
+    clearTimeout(timer)
+    pending = undefined
+    if (socket && socket.readyState <= WebSocket.OPEN) socket.close(1000)
+  }
+
+  function fail(message: string): void {
+    if (state === 'done') return
+    finish()
+    callbacks.error(message)
+  }
+
+  function post(message: ClientMessage): void {
+    if (socket?.readyState === WebSocket.OPEN) socket.send(encode(message))
+  }
+
+  function receive(data: unknown): void {
+    if (state === 'done') return
+    const message = typeof data === 'string' ? parseServerMessage(data) : undefined
+    if (message === undefined) return fail(messages.response)
+    switch (message._tag) {
+      case 'lobby': {
+        if (state !== 'connecting' && state !== 'lobby') return fail(messages.response)
+        state = 'lobby'
+        const {code, id, host, pilots, map} = message
+        seat = {id, host, pilots: pilots.length}
+        return callbacks.lobby({code, id, host, pilots, map})
+      }
+      case 'start':
+        if (state !== 'lobby') return fail(messages.response)
+        state = 'playing'
+        return callbacks.start(message.run, message.id)
+      case 'frame':
+        if (state !== 'playing') return fail(messages.response)
+        if (message.tick !== tick + 1) return fail(messages.desync)
+        tick = message.tick
+        return callbacks.frame(message.commands, message.removed)
+      case 'error':
+        finish()
+        return callbacks.error(message.message)
+      case 'end':
+        return finish()
+    }
+  }
+
+  function flush(): void {
+    timer = undefined
+    if (pending === undefined || state !== 'playing') return
+    const wait = sentAt + sendGapMs - performance.now()
+    if (wait > 0) {
+      timer = setTimeout(flush, wait)
+      return
+    }
+    // The server keeps the last input, so repeating an identical one is pointless.
+    if (!hasActions(pending) && sent !== undefined && same(pending, sent)) {
+      pending = undefined
+      return
+    }
+    post({_tag: 'input', controls: pending})
+    sent = pending
+    sentAt = performance.now()
+    pending = undefined
+  }
+
+  try {
+    socket = new WebSocket(options.url ?? defaultUrl())
+  } catch {
+    queueMicrotask(() => fail(messages.unreachable))
+  }
+  if (socket) {
+    const {code, map, name, loadout} = request
+    socket.onopen = () => {
+      opened = true
+      post({_tag: 'join', version, code, map, name, loadout})
+    }
+    socket.onmessage = (event) => receive(event.data)
+    socket.onclose = () => fail(opened ? messages.lost : messages.unreachable)
+  }
+
+  return {
+    start() {
+      if (state === 'lobby' && seat.host === seat.id && seat.pilots >= minPilots) post({_tag: 'start'})
+    },
+    send(controls) {
+      if (state !== 'playing') return
+      const clean = sanitize(controls)
+      pending = pending === undefined ? clean : mergeControls(pending, clean)
+      if (timer === undefined) flush()
+    },
+    close() {
+      if (state !== 'done') finish()
+    },
+  }
+}
+
+function defaultUrl(): string {
+  const url = new URL(path, location.href)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  return url.href
+}
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
+const finite = (value: number) => (Number.isFinite(value) ? value : 0)
+
+/** Brings any input within what the server accepts, which would otherwise drop the connection. */
+function sanitize(controls: Controls): Controls {
+  const yaw = finite(controls.yaw)
+  const choice = Math.trunc(finite(controls.choice))
+  return normalizeControls({
+    x: clamp(finite(controls.x), -1, 1),
+    z: clamp(finite(controls.z), -1, 1),
+    yaw: Math.abs(yaw) > 1e6 ? yaw % (2 * Math.PI) : yaw,
+    fire: Boolean(controls.fire),
+    weapon: clamp(Math.trunc(finite(controls.weapon)), 0, 15),
+    dash: Boolean(controls.dash),
+    hack: Boolean(controls.hack),
+    choice: choice >= 0 && choice <= 2 ? choice : -1,
+  })
+}
+
+function same(a: Controls, b: Controls): boolean {
+  return (
+    a.x === b.x &&
+    a.z === b.z &&
+    a.yaw === b.yaw &&
+    a.fire === b.fire &&
+    a.weapon === b.weapon &&
+    a.dash === b.dash &&
+    a.hack === b.hack &&
+    a.choice === b.choice
+  )
+}
