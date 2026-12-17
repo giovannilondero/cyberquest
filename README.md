@@ -1,8 +1,8 @@
 # Cyberquest
 
-Un hacker pilota un cyborg da remoto. Tre ondate, tre scelte di potenziamento e un guardiano con tre fasi per ogni missione. Puoi combattere da solo o in squadra con altri tre piloti.
+Pilota un cyborg da remoto, sfonda i cancelli e viola i sistemi nemici. Cyberquest è uno sparatutto 3D con visuale dall’alto per uno o più hacker, fino a quattro. Puoi esplorare 30 missioni in sei atti o affrontare quattro arene a ondate.
 
-![Arconte scatena una spirale di proiettili sui tetti del Distretto 09](docs/distretto-09.jpg)
+![Scontro con Arconte a Portovecchio dopo aver violato il terminale e distrutto il reattore](docs/portovecchio.jpg)
 
 ## Avvio rapido
 
@@ -13,7 +13,31 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Apri l’indirizzo indicato da Vite, di solito [localhost sulla porta 5173](http://localhost:5173). Scegli **Gioca in solo → Distretto 09 → Avvia missione**. Se il computer fatica, seleziona **Impostazioni → Grafica → Prestazioni** prima di entrare.
+Apri l’indirizzo indicato da Vite, di solito [localhost sulla porta 5173](http://localhost:5173). Scegli **Gioca in solo → Campagna**, prepara le armi e premi **Avvia missione**. Se il computer fatica, seleziona **Impostazioni → Grafica → Prestazioni** prima di entrare.
+
+## La prima spedizione
+
+Scegli una missione a piacere. L’anteprima mostra il percorso, le risorse e la regola dell’elemento attivo. Nell’armeria scegli uno dei quattro slot e poi un’arma. Se era già equipaggiata, le due armi si scambiano di posto. Lo slot selezionato al momento della partenza è quello iniziale. Prova **Fucile, Pompa, Tesla e Lanciamissili**.
+
+Segui la traccia sul radar o cerca le risorse nelle diramazioni. Puoi completare gli obiettivi in qualunque ordine. I proiettili si fermano contro le pareti e i cancelli chiusi. Puoi aprirti un varco sparando contro un cancello o usando la saldatrice da vicino.
+
+| Segnale       | Azione                                                                                 |
+| ------------- | -------------------------------------------------------------------------------------- |
+| H · Terminale | Rimani nel cerchio per tre secondi per infiltrare il sistema.                          |
+| D · Difesa    | Presidia il generatore per dieci secondi. Nel Vuoto il progresso cala se ti allontani. |
+| X · Reattore  | Spara al nucleo finché cede.                                                           |
+| Guardiano     | Dopo l’ultimo obiettivo raggiungi il segnale magenta e abbatti il guardiano.           |
+
+Le eliminazioni, le brecce nei cancelli e gli obiettivi danno esperienza alla squadra. Le monete cadono a terra e si avvicinano al pilota in vista entro 6,5 metri. Ciascun pilota riceve i crediti raccolti da qualunque compagno. A ogni passaggio di livello puoi installare un modulo gratuito o spendere 20 o 45 crediti per un altro. Il menu attende una pausa nello scontro per un massimo di otto secondi. Dopo la scelta hai un secondo di protezione.
+
+Puoi portare un solo strumento alla volta. Avvicinati per raccoglierlo e premi **F** per usarlo. Se non hai bisogno di riparazioni puoi scambiare il medikit o la saldatrice con uno strumento sotto i piedi.
+
+| Strumento  | Effetto                                                                                                                                |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Medikit    | Recupera il 60% dell’integrità massima e cura il veleno.                                                                               |
+| Saldatrice | Apre un cancello vicino. Altrimenti rianima un compagno o ripara di 45 punti il mezzo nella squadra con meno integrità in proporzione. |
+| Torretta   | Spara per 24 secondi contro i nemici visibili.                                                                                         |
+| Estintore  | Spegne le braci, annulla i fulmini in arrivo e i proiettili ostili, cura il veleno e blocca per 3 s i nemici comuni entro 10 m.        |
 
 ## Come sopravvivere
 
@@ -23,15 +47,22 @@ Il primo impulso di **Breccia** è già carico. Aspetta che una raffica rosa si 
 | ------------------------------ | ---------------------------------------- |
 | Movimento                      | WASD                                     |
 | Mira e fuoco continuo          | Mouse e pulsante sinistro, oppure frecce |
-| Fucile, pompa, railgun, plasma | 1–4 o rotella                            |
+| Cambia slot                    | 1–4 o rotella                            |
 | Scatto                         | Spazio o Maiusc                          |
 | Breccia                        | E o pulsante destro                      |
+| Usa strumento                  | F                                        |
 | Installa un modulo             | Clic o 1–3                               |
 | Pausa in solo, menu in squadra | Esc o P                                  |
 
-In combattimento puoi anche usare le due levette di un gamepad standard, i dorsali per le armi e i grilletti sinistro e destro per scatto e Breccia. Su touch usa le due leve a schermo. I menu si gestiscono con puntatore, tocco o tastiera.
+In combattimento puoi anche usare le due levette di un gamepad standard, i dorsali per le armi e i grilletti sinistro e destro per scatto e Breccia. Usa Y o triangolo per lo strumento. Su touch usa le due leve a schermo. I menu si gestiscono con puntatore, tocco o tastiera.
 
-Nell’**Hangar** trascina il cyborg per ruotarlo. Per iniziare prova Tecnico, armatura pesante e zampe da aracnide. Rigeneri integrità e puoi scattare spesso. Assalto aumenta il danno, mentre Spettro premia le schivate ravvicinate. I cingoli stabilizzano il tiro e aggiungono protezione. Tutte le configurazioni portano quattro armi e puoi scegliere quella iniziale.
+Nell’**Hangar** trascina il cyborg per ruotarlo. Per iniziare prova Tecnico, armatura pesante e zampe da aracnide. Rigeneri integrità e puoi scattare spesso. Assalto aumenta il danno, mentre Spettro premia le schivate ravvicinate. I cingoli stabilizzano il tiro e aggiungono protezione. L’Aracnide cammina su sei zampe, a gruppi alternati di tre.
+
+La minigun accelera con il fuoco continuo, il criocannone congela i nemici comuni, il Tesla scarica archi su altri tre bersagli e il lanciamissili insegue il nemico visibile più vicino. Completano l’arsenale fucile, pompa, railgun perforante e plasma ad area.
+
+## Settori e guardiani
+
+La campagna combina quattro ambientazioni con 15 elementi. Ogni elemento cambia le regole della missione e la raffica emessa dal guardiano al cambio di fase. Per una partita classica scegli **Arena**. Qui affronti tre ondate, intervallate da potenziamenti gratuiti, e un guardiano.
 
 | Settore      | Guardiano | Attacco caratteristico                          |
 | ------------ | --------- | ----------------------------------------------- |
@@ -40,7 +71,9 @@ Nell’**Hangar** trascina il cyborg per ruotarlo. Per iniziare prova Tecnico, a
 | Selva Zero   | Silvano   | Spore a ricerca tra le radici                   |
 | Fossa Nera   | Leviatano | Attrazione verso il nucleo e linee rotanti      |
 
-I 14 moduli sono estratti durante la missione. Al termine riparti dal tuo equipaggiamento di base. Il browser conserva nome, configurazione, preferenze e statistiche locali. Il profilo è specifico dell’indirizzo e della porta usati per giocare.
+![Arconte scatena una spirale di proiettili nell’arena del Distretto 09](docs/distretto-09.jpg)
+
+Il gioco sorteggia i potenziamenti da un catalogo di 14 moduli. Livello, moduli, strumento e crediti valgono per la singola missione. Il browser conserva nome, configurazione, preferenze, missioni completate e statistiche locali. Il profilo è specifico dell’indirizzo e della porta usati per giocare.
 
 ## Co-op da 2 a 4
 
@@ -53,10 +86,10 @@ pnpm start
 
 La porta predefinita è 8080. Puoi impostare `HOST` e `PORT`. Per limitare l’ascolto alla macchina locale usa `HOST=127.0.0.1 pnpm start` su una shell POSIX. In LAN ogni partecipante apre lo stesso indirizzo, per esempio `http://192.168.1.25:8080`, sostituendo l’IP con quello del computer che ospita la partita.
 
-1. Un pilota seleziona **Co-op → Crea stanza**, sceglie il settore e comunica il codice di sei caratteri.
+1. Un pilota seleziona **Co-op → Crea stanza**, sceglie la missione o l’arena e comunica il codice di sei caratteri.
 2. Gli altri inseriscono il codice in **Co-op**. L’host avvia la missione.
 3. Per rianimare un compagno, rimani accanto a lui per tre secondi. Attivando due Brecce vicine entro un secondo, la seconda guadagna il 50% di raggio.
-4. Tra le ondate avete 15 secondi per decidere. Allo scadere il gioco installa la prima opzione per chi non ha scelto. A fine partita **Rivincita** riutilizza la stanza quando tutti sono pronti.
+4. Avete 15 secondi per scegliere il modulo al passaggio di livello o tra le ondate. Allo scadere il gioco installa la prima opzione gratuita per chi non ha scelto. Dopo una vittoria scegliete **Prossima missione** per continuare insieme con lo stesso codice e le stesse armi. Dopo una sconfitta, nell’ultima missione o in Arena, **Rivincita** ripropone lo stesso livello. L’host può avviare la partita quando tutti i piloti ancora connessi sono pronti.
 
 Il menu in co-op lascia proseguire lo scontro. La partita continua se l’host si disconnette. Non è previsto il rientro a missione iniziata. Le stanze vivono in memoria e si perdono al riavvio del server. Per il gioco via Internet servono un server raggiungibile e il supporto WebSocket su `/coop`. Il codice stanza serve per riunire la squadra e non autentica i giocatori.
 
@@ -70,7 +103,8 @@ Durante lo sviluppo usa `pnpm test` per i test Node e `pnpm check` per includere
 pnpm verify
 ```
 
-- `pnpm check` esegue TypeScript, Oxlint, i controlli di Ritmo e i test Node. I test coprono anche le partite complete con un pilota automatico e la sincronizzazione di quattro client via WebSocket.
+- `pnpm check` esegue TypeScript, Oxlint, i controlli di Ritmo e i test Node. I test completano le 30 missioni in solo e le prime tre con quattro piloti nella stessa stanza. Un test separato controlla la sincronizzazione di quattro client via WebSocket.
+- `node test/expedition-bot.ts` gioca la campagna completa dalla riga di comando, con un pilota automatico che usa gli stessi comandi di un giocatore. Per limitare la prova usa per esempio `node test/expedition-bot.ts 1 7 30 --seed=7`.
 - `pnpm e2e` avvia la build sulla porta 5188. Verifica navigazione, accessibilità di menu e settori con axe, profilo, hangar, combattimento, pausa, co-op e replay tra Node e browser. Puoi indicare un eseguibile Chromium compatibile con `CQ_BROWSER`. Su Linux viene rilevato anche Brave.
 - `pnpm format` applica Oxfmt. Per i messaggi Git usa Conventional Commits.
 - `pnpm audio:build` rigenera le tracce e gli effetti con FFmpeg. Gli asset pronti sono inclusi. Vedi [sorgenti audio](audio-source/README.md).

@@ -2,15 +2,27 @@
 
 ## Un’unica simulazione
 
-Il contratto in [game.ts](../src/game.ts) definisce la configurazione iniziale, i comandi e la vista di un tick. [Ritmo](../src/sim/index.ts) esegue a 60 Hz sette sistemi in ordine fisso. Avanza il tempo, applica gli ingressi, aggiorna i piloti, gestisce l’ondata, muove i nemici, risolve i proiettili e verifica l’esito. I comandi sono ordinati per ID e l’unico generatore casuale della simulazione riceve il seed della missione. La casualità delle particelle e delle varianti audio resta locale.
+Il contratto in [game.ts](../src/game.ts) definisce la configurazione iniziale, i comandi e la vista di un tick. [Ritmo](../src/sim/index.ts) esegue a 60 Hz sette sistemi in ordine fisso. Avanza il tempo, applica gli ingressi, aggiorna i piloti, gestisce la missione o l’ondata, muove i nemici, risolve i proiettili e verifica l’esito. I comandi sono ordinati per ID e l’unico generatore casuale della simulazione riceve il seed della missione. La casualità delle particelle e delle varianti audio resta locale.
 
 Lo stato di [Battle](../src/sim/battle.ts) è una risorsa transitoria. Questa scelta permette di condividere le stesse regole tra Node e browser e di testarle senza grafica. Gli snapshot Ritmo non includono il contenuto della risorsa. Per introdurre rollback o ripristino a metà partita occorrerà rendere serializzabile anche lo stato del combattimento, compresi timer, potenziamenti, proiettili e selezioni in corso.
 
-Le collisioni sono cerchi sul piano XZ. I proiettili condividono il piano di gioco, mentre l’altezza serve al rendering. Usiamo Ops e ritmo-math per gli angoli e i calcoli della simulazione. La semplicità del modello evita un motore fisico 3D separato. Rivalutare Rapier se entrano in gioco dislivelli, ostacoli solidi o corpi dinamici. I dettagli a terra sono scenografici.
+Le collisioni sono cerchi sul piano XZ. I proiettili condividono il piano di gioco, mentre l’altezza serve al rendering. Usiamo Ops e ritmo-math per gli angoli e i calcoli della simulazione. La semplicità del modello evita un motore fisico 3D separato. Rivalutare Rapier se entrano in gioco dislivelli percorribili o corpi rigidi dinamici. I dettagli a terra sono scenografici.
+
+## Campagna e simulazione
+
+La missione è indicata da un ID da 1 a 30. Quando manca si usa la modalità Arena. Il server ricava il bioma dalla missione scelta dall’host. Il profilo usa 0 come preferenza locale per l’arena. Le configurazioni dei piloti contengono quattro ID di armi distinti, mentre i comandi selezionano uno slot da 0 a 3. Gli eventi di sparo trasportano l’ID dell’arma per gli effetti e il suono.
+
+Il [catalogo delle missioni](../src/campaign.ts) descrive livelli statici. La griglia usa coordinate XZ con passo 8 e origine al centro della prima cella. Simulazione, radar e terreno leggono la stessa definizione. La vista contiene lo stato variabile di cancelli, obiettivi, oggetti, torrette e progressione. Il [direttore della spedizione](../src/sim/expedition.ts) governa gli incontri, i drop e l’accesso al boss. [Fields](../src/sim/fields.ts) gestisce fulmini, braci e ritorno dei non morti. Il danno ambientale rispetta schivate e protezione dopo una scelta o una rianimazione. Non concede immunità ai proiettili. Le [raffiche dei guardiani](../src/sim/signatures.ts) cambiano con l’elemento della missione. Le pattuglie si attivano una volta sola. Le imboscate ambientali hanno un numero massimo per livello.
+
+[Terrain](../src/sim/terrain.ts) risolve il movimento a sotto-passi e verifica la linea di tiro contro muri e cancelli. I nemici seguono campi di distanza memorizzati per destinazione e raggio, invalidati alla rottura di un cancello. Per il pilota i cancelli si possono distruggere, quindi il [percorso suggerito](../src/route.ts) li considera attraversabili. Il radar calcola i percorsi a ogni cambio di cella. Il renderer divide la geometria in blocchi da 32 metri per escludere quelli fuori campo.
+
+Il livello è condiviso fino a un massimo di 10. Il numero di nemici aumenta in co-op e i premi per le eliminazioni sono normalizzati rispetto alla dimensione iniziale della squadra. Il server valida il prezzo di ogni scelta. La prima opzione è sempre gratuita, anche in caso di timeout. Una scelta in attesa lascia finire lo scontro per un massimo di otto secondi. Durante la scelta la simulazione di combattimento si ferma e il timer di rete continua. Le partite in Arena mantengono le regole tra ondate.
 
 ## Sincronizzazione
 
 Il server Node simula la partita, assegna i posti e determina i comandi accettati a ogni tick. Il ruolo di host riguarda la stanza. Ogni client inizializza la stessa simulazione, applica le uscite e poi i comandi nell’ordine ricevuto. Un frame trasporta gli input di al massimo quattro piloti anche quando ci sono centinaia di proiettili.
+
+Quando una squadra vince, la stanza prepara la missione successiva. Dopo una sconfitta, in Arena o al termine della campagna mantiene il livello. Il passaggio avviene dopo il fotogramma finale. Ogni pilota torna in sala dal proprio rapporto di missione. Il codice resta invariato e tutti i piloti connessi devono essere pronti per ripartire.
 
 Prima del primo tick, ogni client segnala quando ha disegnato l’arena. Il server aspetta fino a 30 secondi e ignora i posti lasciati liberi nel frattempo. Il tempo di caricamento non viene recuperato come tempo di combattimento.
 
