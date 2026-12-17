@@ -1,0 +1,37 @@
+# Decisioni tecniche del prototipo
+
+## Un’unica simulazione
+
+Il contratto in [game.ts](../src/game.ts) definisce la configurazione iniziale, i comandi e la vista di un tick. [Ritmo](../src/sim/index.ts) esegue a 60 Hz sette sistemi in ordine fisso. Avanza il tempo, applica gli ingressi, aggiorna i piloti, gestisce l’ondata, muove i nemici, risolve i proiettili e verifica l’esito. I comandi sono ordinati per ID e l’unico generatore casuale della simulazione riceve il seed della missione. La casualità delle particelle e delle varianti audio resta locale.
+
+Lo stato di [Battle](../src/sim/battle.ts) è una risorsa transitoria. Questa scelta permette di condividere le stesse regole tra Node e browser e di testarle senza grafica. Gli snapshot Ritmo non includono il contenuto della risorsa. Per introdurre rollback o ripristino a metà partita occorrerà rendere serializzabile anche lo stato del combattimento, compresi timer, potenziamenti, proiettili e selezioni in corso.
+
+Le collisioni sono cerchi sul piano XZ. I proiettili condividono il piano di gioco, mentre l’altezza serve al rendering. Usiamo Ops e ritmo-math per gli angoli e i calcoli della simulazione. La semplicità del modello evita un motore fisico 3D separato. Rivalutare Rapier se entrano in gioco dislivelli, ostacoli solidi o corpi dinamici. I dettagli a terra sono scenografici.
+
+## Sincronizzazione
+
+Il server Node simula la partita, assegna i posti e determina i comandi accettati a ogni tick. Il ruolo di host riguarda la stanza. Ogni client inizializza la stessa simulazione, applica le uscite e poi i comandi nell’ordine ricevuto. Un frame trasporta gli input di al massimo quattro piloti anche quando ci sono centinaia di proiettili.
+
+Ogni 30 tick il server aggiunge un checksum a 32 bit della vista. [Il client](../src/net/client.ts) controlla continuità dei tick e checksum, segnalando al giocatore eventuali divergenze. Il controllo riguarda lo stato osservabile e può rilevare un errore interno solo quando questo modifica la vista. Quando cambia il contratto di simulazione aggiornare la versione in [protocol.ts](../src/net/protocol.ts).
+
+In co-op il client attende i comandi confermati. L’assenza di predizione rende percepibile il tempo di andata e ritorno su reti lente. Un ping ogni cinque secondi rileva connessioni interrotte. La stanza elimina il posto disconnesso e prosegue con i superstiti. Per supportare la riconnessione serviranno un’identità di sessione separata dal socket e un replay verificabile o uno snapshot completo.
+
+Il server usa limiti per indirizzo di rete, dimensione e frequenza dei messaggi. Se si introduce un reverse proxy, verificare la configurazione degli indirizzi reali. Con la configurazione attuale tutti i client dello stesso proxy possono condividere il limite di 16 connessioni. Per un servizio pubblico servono anche una configurazione TLS, una politica sulle origini e prove con latenza reale.
+
+## Confini del client
+
+Effect Schema valida il protocollo nelle due direzioni e il profilo locale. Effect gestisce gli errori di lettura e scrittura del profilo. La simulazione rimane sincrona. Il profilo può essere modificato dall’utente e i suoi record non sono adatti a una classifica competitiva.
+
+Three.js carica il renderer su richiesta. Il modello articolato è condiviso fra hangar e combattimento. Le parti dei nemici e i proiettili usano instancing, gli effetti transitori hanno capacità fissa e i dettagli di ciascun terreno sono uniti in geometrie condivise. Il profilo grafico automatico riduce la risoluzione se i fotogrammi rallentano a lungo. Il profilo Prestazioni riduce i dettagli e disattiva ombre dinamiche e bloom.
+
+Modelli, materiali e movimenti sono generati in codice. La copertina e le illustrazioni dei settori sono immagini generate e convertite in WebP. Le immagini del gioco nel README sono catture del renderer con comandi di test. Le tracce e gli effetti sono sintetizzati dai sorgenti del progetto e riprodotti con Howler.
+
+## Dove intervenire
+
+| Modifica                          | Punto di ingresso                                                     | Verifica                                                                 |
+| --------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Classi, statistiche, armi, ondate | [Catalogo](../src/sim/catalog.ts)                                     | [Partite complete](../test/autopilot.test.ts)                            |
+| Attacchi, danni, Breccia          | [Combattimento](../src/sim/battle.ts)                                 | [Test di simulazione](../test/sim.test.ts)                               |
+| Stanze e trasporto                | [Stanza](../src/net/room.ts) e [server WebSocket](../src/net/coop.ts) | [Quattro client](../test/sync.test.ts) e [replay](../e2e/parity.spec.ts) |
+| Camera, ambienti e modelli        | [Scena](../src/render/world.ts) e [hangar](../src/render/studio.ts)   | [Test browser](../e2e/game.spec.ts) e controllo visivo                   |
+| Controlli, audio e interfaccia    | [Sessione](../src/session.ts)                                         | [Test browser](../e2e/game.spec.ts) e [mix audio](../test/audio.test.ts) |
