@@ -8,7 +8,7 @@ import { createEffects } from './fx.ts'
 import { createMonsters } from './monsters.ts'
 import { createMech } from './mech.ts'
 import { environment } from './studio.ts'
-import type { Run, View, Player, GameEvent } from '../game.ts'
+import type { Run, View, Player } from '../game.ts'
 import type { Profile } from '../profile.ts'
 
 const accents = [0xff561c, 0x33dfff, 0x91fd42, 0xc17aff]
@@ -105,10 +105,10 @@ export function createWorld(canvas: HTMLCanvasElement, run: Run, id: number, pro
       target.set(x, y, z).project(camera)
       return { x: ((1 + target.x) * innerWidth) / 2, y: ((1 - target.y) * innerHeight) / 2 }
     },
-    emit(events: readonly GameEvent[]) {
-      fx.emit(events, id)
+    emit(view: View) {
+      fx.emit(view, id)
       if (profile.shake)
-        for (const e of events)
+        for (const e of view.events)
           if (e.playerId === id) {
             if (e.kind === 'hurt' || e.kind === 'hack') shake = 0.23
             if (e.kind === 'shot' && e.value !== 0) shake = Math.max(shake, 0.065)

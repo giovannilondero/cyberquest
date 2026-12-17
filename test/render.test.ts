@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { InstancedMesh, Scene, Vector3 } from 'three'
-import { armors, legs, maps, standard } from '../src/game.ts'
+import { armors, legs, maps, neutral, standard } from '../src/game.ts'
 import { createMech } from '../src/render/mech.ts'
 import { solveTwoBone, twoBoneResult } from '../src/render/mech/ik.ts'
 import { createMonsters } from '../src/render/monsters.ts'
@@ -67,8 +67,8 @@ for (const map of maps)
     })
     monsters.update(group, 0)
     monsters.update(group, 0.5)
-    const view = sim.step([])
-    fx.emit(view.events, 1)
+    const view = sim.step([{ ...neutral, id: 1, fire: true, yaw: Math.PI / 2 }])
+    fx.emit(view, 1)
     fx.update(view, 1 / 60, 1)
     let instances = 0
     scene.traverse((obj) => {

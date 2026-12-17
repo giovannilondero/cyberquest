@@ -105,7 +105,7 @@ export function startSession({ run, id, profile, audio, online, changed, retry, 
     view = simulation.step(commands)
     if (view.events.length) {
       audio.play(view.events, id)
-      world.emit(view.events)
+      world.emit(view)
       if (view.events.some((e) => e.kind === 'chain')) notify('Breccia concatenata  ·  +50% raggio')
     }
     if (view.phase !== phase) transition()

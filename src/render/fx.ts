@@ -4,7 +4,7 @@ import { Decals, G, S, Sprites } from './fx/batch.ts'
 import { Particles, Rings, type Rgb } from './fx/pools.ts'
 
 export interface Effects {
-  emit(events: readonly GameEvent[], localId: number): void
+  emit(view: View, localId: number): void
   update(view: View, dt: number, localId: number): void
   dispose(): void
 }
@@ -108,16 +108,6 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
   let tickGap = 1 / 60
   let hurtT = 0
 
-  const findPlayer = (id: number): Player | undefined => {
-    if (last === undefined) return undefined
-    for (const p of last.players) if (p.id === id) return p
-    return undefined
-  }
-  const findEnemy = (id: number): Enemy | undefined => {
-    if (last === undefined) return undefined
-    for (const e of last.enemies) if (e.id === id) return e
-    return undefined
-  }
   const nearestEnemy = (x: number, z: number, within: number): Enemy | undefined => {
     if (last === undefined) return undefined
     let best: Enemy | undefined
@@ -264,22 +254,18 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
     rings.add({ x, z, r0: 1.3, life: 0.1, c: HOSTILE, a: 0.45, shape: G.pool })
   }
 
-  const shot = (ev: GameEvent, localId: number): void => {
-    const p = findPlayer(ev.playerId)
+  const shot = (ev: GameEvent, localId: number, view: View): void => {
+    // Several commands can be simulated between draws. Use the aim from the
+    // tick that fired this round, even if the player turned since the last draw.
+    const p = view.players.find((player) => player.id === ev.playerId)
     if (p !== undefined) {
       const fx = Math.sin(p.yaw)
       const fz = Math.cos(p.yaw)
-      let mx = ev.x
-      let mz = ev.z
-      if (Math.hypot(ev.x - p.x, ev.z - p.z) < p.radius * 0.9) {
-        mx = p.x + fx * (p.radius + 0.5)
-        mz = p.z + fz * (p.radius + 0.5)
-      }
       const kind = weapons[clamp(Math.round(ev.value), 0, weapons.length - 1)] ?? 'rifle'
-      muzzle(mx, mz, fx, fz, kind, ev.playerId === localId)
+      muzzle(ev.x, ev.z, fx, fz, kind, ev.playerId === localId)
       return
     }
-    const e = findEnemy(ev.playerId) ?? nearestEnemy(ev.x, ev.z, 2.5)
+    const e = nearestEnemy(ev.x, ev.z, 2.5)
     if (e !== undefined)
       hostileMuzzle(ev.x, Math.min(chestY[e.kind], 1.6), ev.z, Math.sin(e.yaw), Math.cos(e.yaw))
     else hostileMuzzle(ev.x, BULLET_Y, ev.z, 0, 0)
@@ -533,7 +519,7 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
   }
 
   const blast = (ev: GameEvent): void => {
-    const friendly = findPlayer(ev.playerId) !== undefined
+    const friendly = ev.playerId >= 0
     const radius = ev.value > 0 ? ev.value : 3
     const hot = friendly ? CYAN_HOT : HOSTILE_HOT
     rings.add({ x: ev.x, z: ev.z, r0: 0.3, r1: radius, life: 0.4, c: hot, a: 1.7, th: 0.16, ease: 4 })
@@ -1367,11 +1353,11 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
   }
 
   return {
-    emit(events, localId) {
-      for (const ev of events) {
+    emit(view, localId) {
+      for (const ev of view.events) {
         switch (ev.kind) {
           case 'shot':
-            shot(ev, localId)
+            shot(ev, localId, view)
             break
           case 'hit':
             impact(ev.x, ev.z, ev.value)
