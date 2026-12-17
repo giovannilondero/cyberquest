@@ -293,7 +293,9 @@ const FONT: Record<string, string> = {
 
 class Atlas {
   readonly data: Uint8Array
-  constructor(readonly size: number) {
+  readonly size: number
+  constructor(size: number) {
+    this.size = size
     this.data = new Uint8Array(size * size * 4)
   }
   /** Plots in UV space: (u, v) with v up. */

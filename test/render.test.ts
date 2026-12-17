@@ -1,0 +1,72 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import { InstancedMesh, Scene, Vector3 } from 'three'
+import {armors,legs,maps,standard} from '../src/game.ts'
+import {createMech} from '../src/render/mech.ts'
+import {solveTwoBone,twoBoneResult} from '../src/render/mech/ik.ts'
+import {createMonsters} from '../src/render/monsters.ts'
+import {createEffects} from '../src/render/fx.ts'
+import {createSimulation} from '../src/sim/index.ts'
+import {enemyStats,kinds,MAX_ENEMIES} from '../src/sim/catalog.ts'
+
+test('two-bone solver reaches its target even when it lies along the pole',()=>{
+ const origin=new Vector3()
+ const pole=new Vector3(0,0,1)
+ for(const target of [new Vector3(.3,-.4,.1), new Vector3(0,0,.7),new Vector3(0,0,-.7)]) {
+  const pose=solveTwoBone(origin,target,.5,.5,pole,1,twoBoneResult())
+  const mid=new Vector3(0,-.5,0).applyQuaternion(pose.upper)
+  const tip=new Vector3(0,-.5,0).applyQuaternion(pose.lower).applyQuaternion(pose.upper).add(mid)
+  assert.ok(mid.distanceTo(pose.mid)<1e-6)
+  assert.ok(tip.distanceTo(target)<1e-6)
+ }
+})
+
+test('all chassis keep a finite muzzle transform across weapon swaps and gait changes',()=>{
+ // Keep a pilot alive to exercise ref-counted resources during loadout changes.
+ const anchor=createMech('biped','medium',0x3399ff)
+ const position=new Vector3()
+ try {
+  for(const armor of armors) for(const drive of legs){
+   const mech=createMech(drive,armor,0xff561c)
+   try{
+    for(let i=0;i<196;i++){
+     mech.update(i/60,i%2,i%5===0?1:0,Math.floor(i/49))
+     mech.muzzle.getWorldPosition(position)
+     assert.ok(position.length()<5,drive+' '+armor)
+    }
+   }finally{mech.dispose()}
+  }
+  anchor.update(1,1,1,0)
+  assert.ok(anchor.muzzle.getWorldPosition(position).length()<5)
+ }finally{anchor.dispose()}
+})
+
+for(const map of maps)test('render a full horde, dissolve and release the scene in '+map,()=>{
+ const scene=new Scene()
+ const monsters=createMonsters(scene,map)
+ const fx=createEffects(scene,true)
+ const sim=createSimulation({map,seed:1,pilots:[{id:1,name:'Test',loadout:standard}]})
+ const group=Array.from({length:MAX_ENEMIES},(_,i)=>{
+ const kind=i===0?'boss':kinds[i%4]!
+ return {id:i,kind,x:i%10,z:Math.floor(i/10),yaw:i,radius:enemyStats[kind].radius,flash:0,charge:.8}
+ })
+ monsters.update(group,0)
+ monsters.update(group,.5)
+ const view=sim.step([])
+ fx.emit(view.events,1)
+ fx.update(view,1/60,1)
+ let instances=0
+ scene.traverse(obj=>{
+  if(obj instanceof InstancedMesh){
+   instances+=obj.count
+   assert.ok(obj.count<=obj.instanceMatrix.count)
+   assert.ok(obj.instanceMatrix.array.every(Number.isFinite))
+  }
+ })
+ assert.ok(instances>=MAX_ENEMIES)
+ monsters.update([],1)
+ monsters.update([],2)
+ monsters.dispose()
+ fx.dispose()
+ assert.equal(scene.children.length,0)
+})

@@ -39,7 +39,11 @@ export function solveTwoBone(root: THREE.Vector3, target: THREE.Vector3, a: numb
   dist = Math.min(Math.max(dist, Math.abs(a - b) + 1e-4), a + b - 1e-4)
   // Pole direction orthogonal to the root→target line.
   _p.copy(pole).addScaledVector(_d, -pole.dot(_d))
-  if (_p.lengthSq() < 1e-10) _p.set(0, 0, 1).addScaledVector(_d, -_d.z)
+  if (_p.lengthSq() < 1e-10) {
+    // When the target and pole align, project a nonparallel axis instead.
+    if (Math.abs(_d.z) < 0.9) _p.set(0, 0, 1).addScaledVector(_d, -_d.z)
+    else _p.set(1, 0, 0).addScaledVector(_d, -_d.x)
+  }
   _p.normalize()
   const cosA = (a * a + dist * dist - b * b) / (2 * a * dist)
   const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA))
