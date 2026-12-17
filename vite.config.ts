@@ -9,7 +9,11 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            { name: 'environments', test: /[\\/]render[\\/](arena|terrain|objects)([\\/]|\.ts$)/ },
+            {
+              name: 'environments',
+              includeDependenciesRecursively: false,
+              test: /[\\/]render[\\/](arena|terrain|objects)([\\/]|\.ts$)/,
+            },
             { name: 'three-core', test: /[\\/]three[\\/]build[\\/]three\.core\.js$/ },
             { name: 'three-webgl', test: /[\\/]three[\\/]build[\\/]three\.module\.js$/ },
           ],
