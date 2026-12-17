@@ -70,7 +70,7 @@ async function hangar(done: () => void) {
     const { studio } = await import('./render/studio.ts')
     if (request !== loading) return
     const canvas = el('canvas')
-    const preview = studio(canvas)
+    const preview = studio(canvas, profile.quality !== 'low')
     garage(
       profile,
       canvas,

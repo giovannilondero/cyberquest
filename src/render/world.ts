@@ -22,19 +22,19 @@ function postprocess(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera
 }
 
 export function createWorld(canvas: HTMLCanvasElement, run: Run, id: number, profile: Profile) {
-  const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance', antialias: true })
   const high =
     profile.quality === 'high' ||
     (profile.quality === 'auto' &&
       navigator.hardwareConcurrency >= 6 &&
       !matchMedia('(pointer:coarse)').matches)
+  const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance', antialias: high })
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = run.map === 'forest' ? 0.78 : run.map === 'abyss' ? 0.95 : 1.13
   renderer.shadowMap.enabled = high
   renderer.shadowMap.type = T.PCFShadowMap
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(32, 1, 0.4, 145)
-  const disposeEnv = environment(renderer, scene)
+  const disposeEnv = environment(renderer, scene, high)
   const arena = createArena(scene, run.map, high)
   if (run.map === 'rain') {
     scene.add(new T.HemisphereLight(0xc9e5ff, 0x899bd1, 0.64))

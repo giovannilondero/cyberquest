@@ -3,10 +3,10 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { createMech } from './mech.ts'
 import type { Loadout } from '../game.ts'
 
-export function environment(renderer: T.WebGLRenderer, scene: T.Scene) {
+export function environment(renderer: T.WebGLRenderer, scene: T.Scene, high: boolean) {
   const pmrem = new T.PMREMGenerator(renderer)
   const room = new RoomEnvironment()
-  const env = pmrem.fromScene(room, 0.04)
+  const env = pmrem.fromScene(room, high ? 0.04 : 0, 0.1, 100, { size: high ? 256 : 64 })
   scene.environment = env.texture
   scene.environmentIntensity = 0.35
   room.dispose()
@@ -14,15 +14,15 @@ export function environment(renderer: T.WebGLRenderer, scene: T.Scene) {
   return () => env.dispose()
 }
 
-export function studio(canvas: HTMLCanvasElement) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
+export function studio(canvas: HTMLCanvasElement, high: boolean) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: high, alpha: true })
   renderer.setPixelRatio(Math.min(2, devicePixelRatio))
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = 0.92
-  renderer.shadowMap.enabled = true
+  renderer.shadowMap.enabled = high
   renderer.shadowMap.type = T.PCFShadowMap
   const scene = new T.Scene()
-  const disposeEnv = environment(renderer, scene)
+  const disposeEnv = environment(renderer, scene, high)
   scene.environmentIntensity = 0.37
   const camera = new T.PerspectiveCamera(29, 1, 0.1, 80)
   function light(color: number, power: number, x: number, y: number, z: number) {
