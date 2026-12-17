@@ -70,6 +70,7 @@ test('four pilots stay in sync through combat and a host disconnect', { timeout:
                 done.add(index)
                 if (done.size === 3) resolve()
               }
+              return view
             } catch (error) {
               reject(error)
             }
