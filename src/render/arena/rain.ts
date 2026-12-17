@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { type Ctx, HX, HZ, addSun, instanced, merge, particles, patch } from './common.ts';
+import { AUX_FRAG_HEAD, AUX_VERT, AUX_VERT_HEAD, Bake, clump } from './ground.ts';
 
 /** Night industrial megacity rooftop: wet concrete, hazard markings, amber beacons, rain. */
 
@@ -14,6 +15,144 @@ const BEACON_GLSL = /* glsl */ `
 float chase(vec2 b, float t){ float a = atan(b.y, b.x); return .25 + .75 * pow(.5 + .5 * sin(a * 4. - t * 3.2), 6.); }
 float cornerBeam(float i, float t){ return t * 2.6 + i * 1.7; }
 `;
+
+/** Deck hardware baked into one mesh: drain grates, hatches, conduit runs, tie-downs, signal studs, scrap. */
+function deckHardware(ctx: Ctx): void {
+  const r = ctx.rng;
+  const b = new Bake();
+  const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  const disc = new THREE.CylinderGeometry(1, 1, 1, 14, 1).translate(0, 0.5, 0);
+  const hexBolt = new THREE.CylinderGeometry(1, 1, 1, 6, 1).translate(0, 0.5, 0);
+  const ring = new THREE.TorusGeometry(1, 0.22, 5, 14).rotateX(Math.PI / 2);
+  const DARK = new THREE.Color(0.05, 0.055, 0.06);
+  const STEEL = new THREE.Color(0.32, 0.34, 0.36);
+  const PAINT = new THREE.Color(0.42, 0.3, 0.05);
+  const RUBBER = new THREE.Color(0.025, 0.025, 0.028);
+  const K = { metal: 0, painted: 1, rubber: 2, lamp: 3, grate: 4 } as const;
+  const v3 = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
+  const bolts = (x: number, z: number, hx: number, hz: number, ry: number): void => {
+    const c = Math.cos(ry);
+    const s = Math.sin(ry);
+    for (const [dx, dz] of [
+      [-hx, -hz],
+      [hx, -hz],
+      [-hx, hz],
+      [hx, hz],
+      [0, -hz],
+      [0, hz],
+    ] as const)
+      b.add(hexBolt, x + dx * c + dz * s, 0, z - dx * s + dz * c, { ry: r() * 1, s: v3(0.028, 0.03, 0.028), c: STEEL, kind: K.metal, seed: r() });
+  };
+  // drain grates sitting on panel seams (low frame + slats)
+  const grates: Array<[number, number, number]> = [
+    [-12, 4, 0],
+    [12, -4, 0],
+    [-4, -12, Math.PI / 2],
+    [8, 12, Math.PI / 2],
+    [-16, -8, 0],
+    [16, 8, Math.PI / 2],
+  ];
+  for (const [x, z, ry] of grates) {
+    const w = 1.3;
+    const d = 0.55;
+    b.add(box, x, 0, z, { ry, s: v3(w + 0.12, 0.012, d + 0.12), c: DARK, kind: K.metal, seed: r() });
+    b.add(box, x, 0.012, z, { ry, s: v3(w, 0.022, d), c: DARK, kind: K.grate, seed: r() });
+    bolts(x, z, w / 2 + 0.02, d / 2 + 0.02, ry);
+  }
+  // access hatches with hinges + handles
+  for (const [x, z, ry] of [
+    [-8, -4, 0],
+    [4, 8, Math.PI / 2],
+    [18.5, -2, 0],
+  ] as const) {
+    b.add(box, x, 0, z, { ry, s: v3(1.15, 0.03, 1.15), c: PAINT, kind: K.painted, seed: r() });
+    b.add(box, x, 0.03, z, { ry, s: v3(0.95, 0.01, 0.95), c: PAINT, kind: K.painted, seed: r() });
+    const c = Math.cos(ry);
+    const s = Math.sin(ry);
+    for (const o of [-0.3, 0.3])
+      b.add(disc, x + o * c - 0.6 * s, 0.035, z - o * s - 0.6 * c, { rz: Math.PI / 2, ry, s: v3(0.035, 0.18, 0.035), c: STEEL, kind: K.metal, seed: r() });
+    b.add(box, x + 0.35 * s, 0.04, z + 0.35 * c, { ry, s: v3(0.3, 0.02, 0.05), c: STEEL, kind: K.metal, seed: r() });
+    bolts(x, z, 0.52, 0.52, ry);
+  }
+  // rubber conduit runs along two seams, with clamp blocks
+  for (const [x0, x1, z] of [
+    [-20, -9, 8],
+    [10, 20, -8],
+  ] as const) {
+    b.add(box, (x0 + x1) / 2, 0, z, { s: v3(x1 - x0, 0.03, 0.14), c: RUBBER, kind: K.rubber, seed: r() });
+    b.add(disc, (x0 + x1) / 2, 0.035, z + 0.04, { rz: Math.PI / 2, s: v3(0.025, x1 - x0, 0.025), c: RUBBER, kind: K.rubber, seed: r() });
+    b.add(disc, (x0 + x1) / 2, 0.035, z - 0.04, { rz: Math.PI / 2, s: v3(0.022, x1 - x0, 0.022), c: new THREE.Color(0.25, 0.08, 0.02), kind: K.rubber, seed: r() });
+    for (let x = x0 + 0.5; x < x1; x += 1.2) b.add(box, x, 0, z, { s: v3(0.12, 0.05, 0.22), c: PAINT, kind: K.painted, seed: r() });
+  }
+  // tie-down rings at panel intersections around the pad
+  for (let x = -12; x <= 12; x += 4)
+    for (let z = -8; z <= 8; z += 4) {
+      if (Math.hypot(x, z) < 7 || r() < 0.35) continue;
+      b.add(disc, x, 0, z, { s: v3(0.11, 0.01, 0.11), c: DARK, kind: K.metal, seed: r() });
+      b.add(ring, x, 0.018, z, { ry: r() * 3, s: v3(0.075, 0.07, 0.075), c: STEEL, kind: K.metal, seed: r() });
+    }
+  // flush signal studs: runway lane lines + pad ring
+  for (let x = -18; x <= 18; x += 2)
+    for (const z of [-9.5, 9.5]) {
+      b.add(disc, x + 1, 0, z, { s: v3(0.1, 0.012, 0.1), c: DARK, kind: K.metal, seed: r() });
+      b.add(disc, x + 1, 0.012, z, { s: v3(0.06, 0.008, 0.06), c: new THREE.Color(0.2, 0.9, 1), kind: K.lamp, seed: (x + 18) / 36 });
+    }
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.26;
+    const x = Math.cos(a) * 6.35;
+    const z = Math.sin(a) * 6.35;
+    b.add(disc, x, 0, z, { s: v3(0.11, 0.014, 0.11), c: DARK, kind: K.metal, seed: r() });
+    b.add(disc, x, 0.014, z, { s: v3(0.065, 0.008, 0.065), c: new THREE.Color(1, 0.55, 0.12), kind: K.lamp, seed: 2 + i / 12 });
+  }
+  // scrap: loose bolts, washers, bent strips swept against the edges
+  for (const [cx, cz] of [
+    [-20.5, 14.5],
+    [21, -14.8],
+    [-21, -6],
+    [20.6, 5],
+    [-3, 14.8],
+  ] as const)
+    for (const [x, z] of clump(r, cx, cz, 6 + Math.floor(r() * 6), 0.7)) {
+      if (Math.abs(x) > HX - 0.2 || Math.abs(z) > HZ - 0.2) continue;
+      const k = r();
+      if (k < 0.4) b.add(box, x, 0, z, { ry: r() * 6.28, rz: (r() - 0.5) * 0.2, s: v3(0.18 + r() * 0.25, 0.008, 0.03 + r() * 0.04), c: r() < 0.5 ? STEEL : PAINT, kind: k < 0.2 ? K.metal : K.painted, seed: r() });
+      else if (k < 0.75) b.add(hexBolt, x, 0, z, { ry: r() * 6.28, s: v3(0.025, 0.02, 0.025), c: STEEL, kind: K.metal, seed: r() });
+      else b.add(ring, x, 0.005, z, { s: v3(0.03, 0.03, 0.03), c: STEEL, kind: K.metal, seed: r() });
+    }
+  const mat = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.6, envMapIntensity: 0.6 }), ctx, {
+    vertexHead: AUX_VERT_HEAD,
+    vertex: AUX_VERT,
+    fragHead: AUX_FRAG_HEAD,
+    pre: /* glsl */ `
+float kind = floor(vAux.z + .5);
+float rn = fbm3(vW.xz * 9. + vAux.w * 13.);
+vec3 c = vCol * (.75 + .45 * rn);
+float up = smoothstep(.5, .9, vWN.y);
+// painted parts: chipped to bare steel on edges, rain grime
+float chip = kind == 1. ? smoothstep(.72, .82, vnoise(vW.xz * 6. + vW.y * 30.) * .8 + vnoise(vW.xz * 23.) * .2 + (1. - up) * .25) : 0.;
+c = mix(c, vec3(.25, .26, .27), chip);
+// grate slats
+float slat = kind == 4. ? step(.45, fract((vW.x + vW.z) * 9.)) : 1.;
+c *= mix(.15, 1., slat);
+float met = kind == 0. || kind == 4. ? .85 : kind == 1. ? chip * .8 : 0.;
+diffuseColor.rgb = c;`,
+    roughness: 'roughnessFactor = kind == 2. ? .5 : kind == 3. ? .1 : mix(.18, .5, rn) * (up > .5 ? .6 : 1.);',
+    metalness: 'metalnessFactor = met;',
+    normal: 'normal = bumpN(normal, rn * .01 + (1. - slat) * -.01, 1.);',
+    emissive: /* glsl */ `
+if (kind == 3.) {
+  float lane = step(vAux.w, 1.5);
+  float ph = lane > .5 ? fract(uTime * .55 - vAux.w) : fract(uTime * .35 + vAux.w);
+  float pulse = lane > .5 ? pow(1. - ph, 10.) * 5. + .35 : .5 + 2.5 * pow(.5 + .5 * sin(uTime * 3. + vAux.w * 25.), 8.);
+  totalEmissiveRadiance += vCol * pulse * up;
+}`,
+  });
+  const mesh = new THREE.Mesh(b.build(), mat);
+  mesh.receiveShadow = true;
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+  ctx.root.add(mesh);
+}
 
 export function buildRain(ctx: Ctx): void {
   ctx.uFogColor.value.setRGB(0.035, 0.045, 0.07);
@@ -94,7 +233,26 @@ float outside = smoothstep(.6, 1.2, sd);
 vec2 gp = fract(p / 4.); float dseam = min(min(gp.x, 1. - gp.x), min(gp.y, 1. - gp.y)) * 4.;
 float seam = (1. - smoothstep(.025, .07, dseam)) * (1. - outside);
 float strip = (1. - smoothstep(.02, .06, abs(fract(p.x / 1.8) - .5) * 1.8 - .86)) * outside;
+// per-panel cast variation, a few replaced (darker, newer) slabs
+vec2 pc = floor(p / 4.); float ph = hash12(pc + 17.);
+conc *= mix(1., .78 + .38 * ph, 1. - outside);
+conc = mix(conc, vec3(.06, .065, .072) * (.9 + .2 * n2), step(.88, ph) * (1. - outside));
+// trowel swirls + hairline cracks
+conc *= 1. - .06 * sin(length(gp - .5) * 40. + ph * 30.) * (1. - outside);
+vec3 vk = voronoi(p * .9 + 13.);
+float hair = (1. - smoothstep(0., .02, vk.y)) * smoothstep(.55, .7, fbm3(p * .5 + 3.)) * (1. - outside);
+// panel corner bolts (4 per panel corner) with rust bleed
+vec2 cq = abs(fract(p / 4. + .5) - .5) * 4.;
+float bolt = (1. - smoothstep(.045, .065, length(cq - vec2(.32)))) * (1. - outside);
+float rust = (1. - smoothstep(.06, .4, length(cq - vec2(.32)))) * smoothstep(.45, .7, vnoise(p * 3.)) * (1. - outside);
+// tyre skids: long dark arcs crossing the deck
+vec2 sq = vec2(p.x * .94 + p.y * .34, p.y * .94 - p.x * .34);
+float skid = smoothstep(.62, .75, vnoise(vec2(sq.x * .18, sq.y * 6.))) * smoothstep(.55, .7, fbm3(sq * .09 + 5.)) * (1. - outside);
 vec3 alb = mix(conc, tar, outside) * (1. - seam * .55) * (1. - strip * .3);
+alb *= 1. - hair * .45;
+alb = mix(alb, vec3(.16, .07, .03), rust * .5);
+alb *= 1. - skid * .35;
+alb = mix(alb, vec3(.12, .125, .13), bolt);
 // oil / grime stains
 alb *= mix(1., .6, smoothstep(.55, .75, fbm3(p * .45 + 21.)));
 // paint wear mask
@@ -121,6 +279,14 @@ pcol = mix(pcol, mix(vec3(.85), vec3(.95, .62, .05), step(5.3, rr)), pad); paint
 // dashed lane crosses
 float dash = step(.5, fract(p.x * .35)) * (1. - smoothstep(.05, .08, abs(abs(p.y) - 9.5))) * step(abs(p.x), 18.);
 pcol = mix(pcol, vec3(.75), dash); paint = max(paint, dash * .8);
+// stencilled approach chevrons on both short sides, pointing at the pad
+float cx = abs(p.x) - 17.5; float cz = p.y;
+float chev = (1. - smoothstep(.03, .06, abs(fract((cx * .5 - abs(cz) * .45) * 1.) - .5) - .32)) * step(abs(cz), 2.2) * step(abs(cx), 1.6);
+pcol = mix(pcol, vec3(.85, .8, .7), chev); paint = max(paint, chev * .85);
+// keep-out boxes (yellow hatched) in two corners
+vec2 kb = vec2(abs(p.x) - 18.2, p.y + 11.3 * sign(p.x));
+float kbox = step(rectSd(kb, vec2(1.6, 1.4)), 0.) * (1. - step(rectSd(kb, vec2(1.42, 1.22)), 0.)) + step(rectSd(kb, vec2(1.42, 1.22)), 0.) * step(.72, fract((kb.x - kb.y) * 1.4));
+pcol = mix(pcol, vec3(.95, .62, .05), kbox); paint = max(paint, clamp(kbox, 0., 1.));
 paint *= wear * (1. - outside);
 alb = mix(alb, pcol * (.85 + .15 * n2), paint);
 // wetness / puddles
@@ -129,9 +295,10 @@ puddle = max(puddle, (1. - smoothstep(0., 1.2, min(min(p.x - ${RX0}., ${RX1}. - 
 alb *= mix(.6, .18, puddle);
 diffuseColor.rgb = alb;
 `,
-    roughness: /* glsl */ `roughnessFactor = mix(mix(.38, .3, paint) + n2 * .1, .035, puddle);`,
+    roughness: /* glsl */ `roughnessFactor = mix(mix(.38, .3, paint) + n2 * .1 - bolt * .2 + skid * .1, .035, puddle);`,
+    metalness: 'metalnessFactor = bolt * .8;',
     normal: /* glsl */ `
-float hgt = n2 * .006 - seam * .02 + paint * .002;
+float hgt = n2 * .006 - seam * .02 + paint * .002 - hair * .006 + bolt * .015;
 float rp = ripple(p * 1.7, uTime) + ripple(p * 1.7 + vec2(.5, .37), uTime * 1.13 + .5) + .5 * ripple(p * 2.6 + 9., uTime * 1.3);
 hgt = mix(hgt, rp * .0045, puddle);
 normal = bumpN(normal, hgt, 1.);
@@ -166,6 +333,7 @@ totalEmissiveRadiance += vec3(1., .5, .1) * edge * (1.4 + .6 * sin(uTime * 2. + 
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(RX1 - RX0, RZ1 - RZ0).rotateX(-Math.PI / 2).translate(0, 0, (RZ0 + RZ1) / 2), floorMat);
   floor.receiveShadow = true;
   ctx.root.add(floor);
+  deckHardware(ctx);
 
   /* ------------------------------------------------- shared materials */
   const wetGLSL = /* glsl */ `

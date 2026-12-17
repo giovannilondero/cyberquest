@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { type Ctx, GLSL_NOISE_BASE, HX, HZ, addSun, fbm2, heightfield, instanced, jitter, particles, patch, rectSd, scatter, smooth } from './common.ts';
+import { AUX_FRAG_HEAD, AUX_VERT, AUX_VERT_HEAD, Bake, clump, pebble, slab } from './ground.ts';
 
 /** Volcanic basalt island surrounded by a flowing lava moat. */
 
@@ -24,6 +25,112 @@ function lavaHeight(x: number, z: number): number {
   // keep the camera side low so nothing occludes the arena
   if (z > HZ) h = Math.min(h, -1.7 + (z - HZ - 4) * 0.9);
   return h;
+}
+
+/** Low-lying volcanic debris baked into one mesh: heaved crust slabs, toppled basalt columns, obsidian shards, scoria. */
+function lavaFloor(ctx: Ctx): void {
+  const r = ctx.rng;
+  const b = new Bake();
+  const C = (r0: number, g0: number, b0: number, v = 0.3): THREE.Color => {
+    const k = 1 - v / 2 + r() * v;
+    return new THREE.Color(r0 * k, g0 * k, b0 * k);
+  };
+  const ok = (x: number, z: number, m = 0.4): boolean => rectSd(x, z) < -m;
+  // heaved crust: a broken plate in 2-4 pieces, edges lifted, hot seams between them
+  const slabs = Array.from({ length: 6 }, () => slab(r, 5 + Math.floor(r() * 3), 1, 0.18));
+  const groups = scatter(r, 16, -HX + 2, HX - 2, -HZ + 2, HZ - 2, (x, z) => Math.hypot(x, z) > 4 && ok(x, z, 1.5));
+  for (const [cx, cz] of groups) {
+    const n = 2 + Math.floor(r() * 3);
+    const base = r() * 6.28;
+    const w = 0.7 + r() * 0.6;
+    for (let i = 0; i < n; i++) {
+      const a = base + (i / n) * 6.28 + (r() - 0.5) * 0.5;
+      const d = w * (0.55 + r() * 0.25);
+      const x = cx + Math.cos(a) * d;
+      const z = cz + Math.sin(a) * d;
+      const s = w * (0.55 + r() * 0.35);
+      // tilt so the outer edge lifts (pressure ridge)
+      b.add(slabs[Math.floor(r() * slabs.length)]!, x, -0.06, z, {
+        ry: r() * 6.28,
+        rx: Math.sin(a) * (0.16 + r() * 0.2),
+        rz: -Math.cos(a) * (0.16 + r() * 0.2),
+        s: new THREE.Vector3(s, 0.16 + r() * 0.1, s * (0.7 + r() * 0.4)),
+        c: C(0.045, 0.04, 0.04),
+        kind: 0,
+        seed: r(),
+      });
+    }
+    // crumbs around the heave
+    for (const [x, z] of clump(r, cx, cz, 6 + Math.floor(r() * 8), w * 1.8)) {
+      const s2 = 0.06 + r() * 0.1;
+      if (ok(x, z)) b.add(slabs[Math.floor(r() * slabs.length)]!, x, -0.01, z, { ry: r() * 6.28, rx: (r() - 0.5) * 0.5, rz: (r() - 0.5) * 0.5, s: new THREE.Vector3(s2, s2 * 0.6, s2 * 0.8), c: C(0.04, 0.035, 0.035), kind: 0, seed: r() });
+    }
+  }
+  // toppled basalt column segments, broken in rows near the rim
+  const colGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1).rotateZ(Math.PI / 2);
+  const colSpots = scatter(r, 12, -HX, HX, -HZ, HZ, (x, z) => rectSd(x, z) > -3.2 && ok(x, z, 0.7));
+  for (const [cx, cz] of colSpots) {
+    const ry = r() * 6.28;
+    const rad = 0.11 + r() * 0.07;
+    let off = 0;
+    const segs = 2 + Math.floor(r() * 3);
+    for (let i = 0; i < segs; i++) {
+      const len = 0.3 + r() * 0.35;
+      const x = cx + Math.cos(ry) * (off + len / 2);
+      const z = cz - Math.sin(ry) * (off + len / 2);
+      off += len + 0.04 + r() * 0.18;
+      if (!ok(x, z, 0.5)) continue;
+      b.add(colGeo, x, rad * 0.82, z, { ry: ry + (r() - 0.5) * 0.35, rx: r() * 1.05, s: new THREE.Vector3(len, rad, rad), c: C(0.085, 0.075, 0.07), kind: 1, seed: r() });
+    }
+  }
+  // obsidian shards: glassy blades jutting from the cracks, in small sprays
+  const shard = new THREE.ConeGeometry(1, 1, 4, 1).translate(0, 0.5, 0).scale(1, 1, 0.35);
+  const shardSpots = scatter(r, 22, -HX, HX, -HZ, HZ, (x, z) => ok(x, z, 0.8) && Math.hypot(x, z) > 3);
+  for (const [cx, cz] of shardSpots) {
+    for (const [x, z] of clump(r, cx, cz, 3 + Math.floor(r() * 5), 0.35)) {
+      const h = 0.07 + Math.pow(r(), 2) * 0.22;
+      b.add(shard, x, -0.02, z, { ry: r() * 6.28, rx: (r() - 0.5) * 1.1, rz: (r() - 0.5) * 1.1, s: new THREE.Vector3(h * 0.22, h, h * 0.3), c: C(0.012, 0.01, 0.016, 0.2), kind: 2, seed: r() });
+    }
+  }
+  // scoria gravel and ash-dusted cinders, drifting along the cracks
+  const pebs = [0, 1, 2].map((i) => pebble(i * 2.3 + 1, 0));
+  const gravel = scatter(r, 40, -HX, HX, -HZ, HZ, (x, z) => ok(x, z, 0.3));
+  for (const [cx, cz] of gravel) {
+    for (const [x, z] of clump(r, cx, cz, 6 + Math.floor(r() * 14), 0.4 + r() * 0.6)) {
+      if (!ok(x, z, 0.2)) continue;
+      const s = 0.02 + Math.pow(r(), 2.2) * 0.07;
+      const red = r() < 0.35;
+      b.add(pebs[Math.floor(r() * 3)]!, x, s * 0.1, z, { ry: r() * 6.28, s: new THREE.Vector3(s * 1.2, s * 0.8, s), c: red ? C(0.1, 0.035, 0.02) : C(0.035, 0.032, 0.032), kind: 3, seed: r() });
+    }
+  }
+  const mat = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, envMapIntensity: 0.4 }), ctx, {
+    vertexHead: AUX_VERT_HEAD,
+    vertex: AUX_VERT,
+    fragHead: AUX_FRAG_HEAD,
+    pre: /* glsl */ `
+float kind = floor(vAux.z + .5);
+float rn = fbm3(vW.xz * 6. + vW.y * 4. + vAux.w * 11.);
+vec3 c = vCol * (.7 + .6 * rn);
+float up = smoothstep(.4, .9, vWN.y);
+// ash settles on top faces, soot on sides
+c = mix(c, vec3(.15, .14, .135) * (.8 + .3 * rn), up * smoothstep(.55, .8, fbm3(vW.xz * 3. + vAux.w * 5.)) * (kind == 2. ? .1 : .35));
+vec3 vr = voronoi(vW.xz * 7. + vW.y * 5. + vAux.w * 3.);
+float cr = (1. - smoothstep(0., .05, vr.y)) * (kind < .5 ? 1. : kind < 1.5 ? .6 : 0.);
+float under = (1. - smoothstep(.2, .7, abs(vWN.y))) * exp(-max(vW.y + .02, 0.) * 7.);
+float glassy = kind == 2. ? 1. : 0.;
+diffuseColor.rgb = c * (1. - cr * .6);`,
+    roughness: 'roughnessFactor = mix(.9 - up * .1, .06, glassy);',
+    normal: 'normal = bumpN(normal, rn * .06 - cr * .04 + (1. - glassy) * vnoise(vW.xz * 30. + vW.y * 20.) * .01, 1.);',
+    emissive: /* glsl */ `
+float pl = .55 + .45 * sin(uTime * 1.5 + vW.x * .4 + vW.z * .3 + vAux.w * 6.);
+totalEmissiveRadiance += vec3(1., .28, .04) * (cr * (.25 + .7 * pl) * (kind < .5 ? up : .3) + under * (kind < .5 ? 3. : kind < 1.5 ? 1.2 : .4) * (.4 + .6 * pl));
+totalEmissiveRadiance += vec3(1., .35, .1) * glassy * pow(max(vWN.y, 0.), 6.) * .03;`,
+  });
+  const mesh = new THREE.Mesh(b.build(), mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  ctx.root.add(mesh);
 }
 
 export function buildLava(ctx: Ctx): void {
@@ -89,12 +196,27 @@ bas = mix(bas, vec3(.015, .012, .018), obs);
 // scorched rim near edge
 float rim = smoothstep(-1.4, 0., sd) * inA;
 bas = mix(bas, bas * vec3(.6, .4, .35), rim * .6);
+// interior surface: ropy pahoehoe folds, fine crazing, sulphur + soot around live seams
+vec2 wq = p + vec2(fbm3(p * .35), fbm3(p * .35 + 5.)) * 3.;
+float rope = sin(dot(wq, vec2(.8, .55)) * 5.5 + fbm3(p * 1.4) * 5.) * .5 + .5;
+float ropeA = smoothstep(.45, .7, fbm3(p * .2 + 13.)) * inA;
+bas *= mix(1., .8 + .35 * rope, ropeA);
+vec3 vc = voronoi(p * 5.2 + 7.);
+float craze = (1. - smoothstep(0., .03, vc.y)) * inA * smoothstep(.35, .6, fbm3(p * .7 + 1.));
+float nearC = (1. - smoothstep(.02, .16, vo.y)) * (1. - crack);
+float sulf = nearC * smoothstep(.5, .75, vnoise(p * 6.) * .6 + live * .6) * inA;
+bas = mix(bas, vec3(.36, .3, .07) * (.7 + .5 * n2), sulf * .55);
+bas = mix(bas, vec3(.01, .008, .008), nearC * live * .7 * inA);
+float ashA = smoothstep(.55, .8, fbm(p * .4 + 21.) + n2 * .15) * inA;
+bas = mix(bas, vec3(.2, .19, .185) * (.75 + .4 * vnoise(p * 9.)), ashA * .35);
+bas *= mix(1., mix(.55, 1.12, hash12(floor(vo.zz * 97.))), inA);
+bas *= 1. - craze * .35;
 diffuseColor.rgb = bas * (1. - crack * .7);
 float heat = exp(-max(vW.y - ${LAVA_Y}, 0.) * 4.5);
 `,
-    roughness: `roughnessFactor = mix(mix(.88, .65, crack), .12, obs) - ash * .0;`,
+    roughness: `roughnessFactor = mix(mix(.88, .65, crack), .12, obs) + ashA * .08 - ropeA * rope * .2;`,
     normal: /* glsl */ `
-float hh = n2 * .04 - crack * .07 - crack2 * .025 + fbm3(p * .8) * .15 * (1. - inA * .7);
+float hh = n2 * .04 - crack * .07 - crack2 * .025 + fbm3(p * .8) * .15 * (1. - inA * .7) + rope * ropeA * .035 - craze * .012 + (1. - smoothstep(0., .4, vo.y)) * vo.y * .12 * inA;
 normal = bumpN(normal, hh, 1.);`,
     emissive: /* glsl */ `
 float pl = pulse(p, uTime);
@@ -107,7 +229,9 @@ totalEmissiveRadiance += vec3(1., .3, .06) * heat * (.35 + .25 * pl) * (1. - up 
 // arena border: glowing seam
 float edge = 1. - smoothstep(0., .07, abs(sd + .12));
 totalEmissiveRadiance += vec3(1., .45, .1) * edge * (2.2 + .8 * sin(uTime * 2.4 + (p.x + p.y) * .4));
-totalEmissiveRadiance += vec3(1., .2, .03) * rim * rim * .35 * (.6 + .4 * pl);`,
+totalEmissiveRadiance += vec3(1., .2, .03) * rim * rim * .35 * (.6 + .4 * pl);
+// dull ember bleed in the soot beside live seams
+totalEmissiveRadiance += vec3(.9, .18, .02) * nearC * live * inA * (.03 + .1 * pl);`,
   });
   const step = ctx.high ? 0.5 : 0.8;
   const terrain = new THREE.Mesh(heightfield(-80, 80, -95, 50, step, lavaHeight), terrainMat);
@@ -225,6 +349,8 @@ totalEmissiveRadiance += vec3(1., .3, .05) * (heat * (.5 + 1.8 * cr) + cr * .12)
     return { x, y: lavaHeight(x, z) - 0.4, z, s: new THREE.Vector3(w, h, w), rx: (r() - 0.5) * 0.35, rz: (r() - 0.5) * 0.35, ry: r() * 6 };
   });
   instanced(ctx, spireGeo, rockMat, spires, { cast: true, receive: true });
+
+  lavaFloor(ctx);
 
   /* ------------------------------------------------------------ atmos */
   particles(ctx, {

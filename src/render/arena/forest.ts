@@ -17,6 +17,7 @@ import {
   scatter,
   smooth,
 } from './common.ts';
+import { AUX_FRAG_HEAD, AUX_VERT, AUX_VERT_HEAD, Bake, clump, pebble, slab, tris } from './ground.ts';
 
 /** Lush golden-hour woodland clearing. */
 
@@ -34,11 +35,41 @@ function forestHeight(x: number, z: number): number {
   return h;
 }
 
+/** Meandering worn deer trail crossing the clearing (centreline z). */
+const trailZ = (x: number): number => -1.5 + 3.2 * Math.sin(x * 0.12 + 0.7) + 1.3 * Math.sin(x * 0.29 + 2.1);
+function trailDist(x: number, z: number): number {
+  const d = (trailZ(x + 0.05) - trailZ(x - 0.05)) * 10;
+  return Math.abs(z - trailZ(x)) / Math.sqrt(1 + d * d);
+}
+const TRAIL_GLSL = /* glsl */ `
+float trailZ(float x){ return -1.5 + 3.2 * sin(x * .12 + .7) + 1.3 * sin(x * .29 + 2.1); }
+float trailDist(vec2 p){ float d = (trailZ(p.x + .05) - trailZ(p.x - .05)) * 10.; return abs(p.y - trailZ(p.x)) / sqrt(1. + d * d); }
+// dappled canopy light: drifting leaf-shadow blotches, strongest near the tree line
+float dapple(vec2 p, float sd){
+  vec2 w = vec2(uTime * .045, uTime * .028);
+  float a = vnoise(p * 1.1 + w) * .55 + vnoise(p * 2.6 - w * 1.6 + 4.) * .3 + vnoise(p * 5.3 + w * 2.) * .15;
+  a += .05 * sin(uTime * 1.4 + p.x * .8 + p.y * .5);
+  float lit = smoothstep(.36, .64, a);
+  float cover = clamp(smoothstep(.3, .7, fbm3(p * .065 + 3.)) * .75 + smoothstep(-7., -1., sd) * .6, 0., 1.);
+  return mix(1., mix(.62, 1.12, lit), cover);
+}`;
+/** Damp leaf-litter patches where the grass thins out (0..1). */
+function litterAt(x: number, z: number): number {
+  const sd = rectSd(x, z);
+  if (sd > 0.4) return 0;
+  const wx = x + (fbm2(x * 0.21 + 3, z * 0.21, 2) - 0.5) * 5;
+  const wz = z + (fbm2(x * 0.21, z * 0.21 + 9, 2) - 0.5) * 5;
+  return Math.max(smooth(0.6, 0.72, fbm2(wx * 0.11 + wz * 0.09 + 40, wz * 0.13 - wx * 0.07 - 7, 3)), smooth(-2.2, -0.4, sd) * 0.7);
+}
+
 /** grass density / height scale */
 function grassAt(x: number, z: number): [number, number] {
   const sd = rectSd(x, z);
   const path = 1 - smooth(0.3, 0.55, Math.abs(sd - 0.95) - 0.35);
-  if (sd < 0.4) return [0.55 + fbm2(x * 0.2, z * 0.2, 2) * 0.5, 0.22 + fbm2(x * 0.3, z * 0.3, 2) * 0.22];
+  if (sd < 0.4) {
+    const bare = Math.max(litterAt(x, z) * 0.85, 1 - smooth(0.45, 1.1, trailDist(x, z)));
+    return [(0.55 + fbm2(x * 0.2, z * 0.2, 2) * 0.5) * (1 - bare), (0.22 + fbm2(x * 0.3, z * 0.3, 2) * 0.22) * (1 - bare * 0.5)];
+  }
   const n = fbm2(x * 0.12 + 9, z * 0.12, 3);
   return [Math.max(0, (0.35 + n) * (1 - path)), 0.75 + n * 1.0];
 }
@@ -117,6 +148,233 @@ function foliageGeometry(rng: () => number, clusters: Array<[number, number, num
   return g;
 }
 
+/* Fallen leaf: curled lanceolate blade, uv = (across -1..1, along 0..1). */
+function leafGeo(): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const N = 6;
+  const pt = (t: number, side: number): [number, number, number, number, number] => {
+    const w = Math.sin(Math.PI * Math.pow(t, 0.8)) * 0.32 * side;
+    return [w, Math.abs(w) * 0.35 + Math.sin(t * Math.PI) * 0.03, t - 0.5, side, t];
+  };
+  for (let i = 0; i < N; i++) {
+    const t0 = i / N;
+    const t1 = (i + 1) / N;
+    for (const side of [-1, 1]) {
+      const a = [0, Math.sin(t0 * Math.PI) * 0.03, t0 - 0.5, 0, t0];
+      const b = [0, Math.sin(t1 * Math.PI) * 0.03, t1 - 0.5, 0, t1];
+      const c = pt(t0, side);
+      const d = pt(t1, side);
+      const quad = side > 0 ? [a, c, d, a, d, b] : [a, d, c, a, b, d];
+      for (const q of quad) {
+        pos.push(q[0] ?? 0, q[1] ?? 0, q[2] ?? 0);
+        uv.push(q[3] ?? 0, q[4] ?? 0);
+      }
+    }
+  }
+  return tris(pos, uv);
+}
+
+/* Fern frond along +z, arching up then drooping; pinnate leaflets. uv = (along leaflet, along frond). */
+function frondGeo(): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const P = (t: number): THREE.Vector3 => new THREE.Vector3(0, t * 1.05 - t * t * 0.85, t);
+  const n = 13;
+  for (let i = 1; i <= n; i++) {
+    const t = i / (n + 1);
+    const t2 = (i + 0.7) / (n + 1);
+    const a = P(t);
+    const b = P(Math.min(t2, 1));
+    const L = 0.3 * Math.sin(Math.PI * Math.pow(t, 0.75)) + 0.03;
+    for (const side of [-1, 1]) {
+      const tip = new THREE.Vector3(side * L, -L * 0.25 - t * 0.04, L * 0.35).add(a);
+      const tri = side > 0 ? [a, tip, b] : [a, b, tip];
+      const us = side > 0 ? [0, 1, 0] : [0, 0, 1];
+      tri.forEach((v, k) => {
+        pos.push(v.x, v.y, v.z);
+        uv.push(us[k] ?? 0, t);
+      });
+    }
+  }
+  return tris(pos, uv);
+}
+
+const DETAIL_KIND = { stone: 0, leaf: 1, fern: 2, twig: 3, cap: 4, stem: 5 } as const;
+
+/** Low-lying forest-floor detail baked into one mesh: stepping stones, leaf drifts, ferns, twigs, fungi. */
+function forestFloor(ctx: Ctx, fragHead: string): void {
+  const r = ctx.rng;
+  const b = new Bake();
+  const C = (r0: number, g0: number, b0: number, v = 0.25): THREE.Color => {
+    const k = 1 - v / 2 + r() * v;
+    return new THREE.Color(r0 * k, g0 * k, b0 * k);
+  };
+  const hAt = (x: number, z: number): number => (rectSd(x, z) < 1.6 ? 0 : forestHeight(x, z));
+  const inside = (x: number, z: number): boolean => rectSd(x, z) < -0.3;
+
+  // worn stepping stones along the trail
+  const stones = [0, 1, 2, 3].map(() => slab(r, 6 + Math.floor(r() * 3), 1, 0.3));
+  for (let x = -HX - 1.5; x <= HX + 1.5; x += 0.75 + r() * 0.55) {
+    if (r() < 0.22) continue;
+    const z = trailZ(x) + (r() - 0.5) * 0.55;
+    const s = 0.22 + r() * 0.2;
+    b.add(stones[Math.floor(r() * 4)] ?? stones[0]!, x, -0.015, z, {
+      ry: r() * 6.28,
+      rx: (r() - 0.5) * 0.06,
+      rz: (r() - 0.5) * 0.06,
+      s: new THREE.Vector3(s * (1 + r() * 0.5), 0.045 + r() * 0.04, s),
+      c: C(0.17, 0.165, 0.15),
+      kind: DETAIL_KIND.stone,
+      seed: r(),
+    });
+  }
+  // pebble clumps hugging the trail edges and stones
+  const pebs = [0, 1, 2].map((i) => pebble(i * 3.7, 0));
+  for (let i = 0; i < 26; i++) {
+    const x = (r() * 2 - 1) * (HX - 1);
+    const z = trailZ(x) + (r() < 0.5 ? -1 : 1) * (0.75 + r() * 0.5);
+    for (const [px, pz] of clump(r, x, z, 5 + Math.floor(r() * 9), 0.45)) {
+      if (!inside(px, pz)) continue;
+      const s = 0.025 + Math.pow(r(), 2) * 0.07;
+      b.add(pebs[i % 3]!, px, s * 0.15, pz, { ry: r() * 6.28, s: new THREE.Vector3(s * 1.3, s * 0.6, s), c: C(0.28, 0.27, 0.24, 0.5), kind: DETAIL_KIND.stone, seed: r() });
+    }
+  }
+  // wet leaf drifts in the litter patches + trail verges, plus sparse strays
+  const leaf = leafGeo();
+  const LEAF = [
+    [0.42, 0.24, 0.05],
+    [0.36, 0.11, 0.03],
+    [0.19, 0.11, 0.045],
+    [0.5, 0.36, 0.07],
+    [0.18, 0.22, 0.05],
+  ] as const;
+  const addLeaf = (x: number, z: number, k: number): void => {
+    const p = LEAF[Math.floor(r() * LEAF.length)] ?? LEAF[0];
+    const s = 0.1 + r() * 0.09;
+    b.add(leaf, x, 0.008 + k * 0.004, z, { ry: r() * 6.28, rx: (r() - 0.5) * 0.3, rz: (r() - 0.5) * 0.3, s: new THREE.Vector3(s, s * (0.6 + r() * 0.8), s * 1.2), c: C(p[0], p[1], p[2], 0.45), kind: DETAIL_KIND.leaf, seed: r() });
+  };
+  const drifts = scatter(r, 46, -HX + 0.5, HX - 0.5, -HZ + 0.5, HZ - 0.5, (x, z) => litterAt(x, z) > 0.35 || Math.abs(trailDist(x, z) - 1) < 0.25);
+  for (const [cx, cz] of drifts) {
+    const pts = clump(r, cx, cz, 22 + Math.floor(r() * 40), 0.5 + r() * 0.9);
+    pts.forEach(([x, z], k) => inside(x, z) && addLeaf(x, z, k % 4));
+  }
+  for (let i = 0; i < 420; i++) addLeaf((r() * 2 - 1) * HX, (r() * 2 - 1) * HZ, 0);
+
+  // fern clumps: corners and edges of the clearing, a denser band just past the path
+  const frond = frondGeo();
+  const fern = (x: number, z: number, s: number): void => {
+    const y = hAt(x, z) - 0.02;
+    const n = 6 + Math.floor(r() * 4);
+    const col = C(0.06, 0.16, 0.035, 0.4);
+    for (let i = 0; i < n; i++) {
+      const fs = s * (0.7 + r() * 0.45);
+      b.add(frond, x, y, z, { ry: (i / n) * 6.28 + r() * 0.5, rx: -(r() * 0.35), s: new THREE.Vector3(fs, fs * (0.8 + r() * 0.5), fs), c: col, kind: DETAIL_KIND.fern, seed: r() });
+    }
+  };
+  const fernSpots = scatter(r, 16, -HX, HX, -HZ, HZ, (x, z) => {
+    const sd = rectSd(x, z);
+    return sd > -2.6 && sd < -0.7 && trailDist(x, z) > 1.6;
+  });
+  for (const [x, z] of fernSpots) for (const [fx, fz] of clump(r, x, z, 1 + Math.floor(r() * 3), 0.7)) fern(fx, fz, 0.8 + r() * 0.35);
+  const outerFerns = scatter(r, ctx.high ? 70 : 40, -HX - 7, HX + 7, -HZ - 7, HZ + 2.5, (x, z) => {
+    const sd = rectSd(x, z);
+    return sd > 1.45 && sd < 6;
+  });
+  for (const [x, z] of outerFerns) fern(x, z, 0.65 + r() * 0.5);
+
+  // fallen twigs (some forked)
+  const twig = new THREE.CylinderGeometry(1, 1, 1, 5, 1).rotateZ(Math.PI / 2);
+  for (let i = 0; i < 46; i++) {
+    const x = (r() * 2 - 1) * (HX - 0.5);
+    const z = (r() * 2 - 1) * (HZ - 0.5);
+    const len = 0.25 + r() * 0.6;
+    const rad = 0.01 + r() * 0.014;
+    const ry = r() * 6.28;
+    const c = C(0.15, 0.1, 0.065, 0.4);
+    b.add(twig, x, rad, z, { ry, rz: (r() - 0.5) * 0.08, s: new THREE.Vector3(len, rad, rad), c, kind: DETAIL_KIND.twig, seed: r() });
+    if (r() < 0.5) {
+      const a = ry + (r() < 0.5 ? 0.6 : -0.6);
+      const l2 = len * (0.35 + r() * 0.3);
+      const ox = x + Math.cos(ry) * len * (r() - 0.5) * 0.6;
+      const oz = z - Math.sin(ry) * len * (r() - 0.5) * 0.6;
+      b.add(twig, ox + Math.cos(a) * l2 * 0.5, rad * 0.8, oz - Math.sin(a) * l2 * 0.5, { ry: a, s: new THREE.Vector3(l2, rad * 0.7, rad * 0.7), c, kind: DETAIL_KIND.twig, seed: r() });
+    }
+  }
+  // little fungus clusters on the margins
+  const stem = new THREE.CylinderGeometry(0.6, 1, 1, 6, 1).translate(0, 0.5, 0);
+  const cap = new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.6, 1);
+  const fung = scatter(r, 12, -HX, HX, -HZ, HZ, (x, z) => rectSd(x, z) > -2.2 && rectSd(x, z) < -0.5);
+  for (const [cx, cz] of fung) {
+    const capC = r() < 0.6 ? C(0.5, 0.27, 0.11) : C(0.62, 0.57, 0.46);
+    for (const [x, z] of clump(r, cx, cz, 3 + Math.floor(r() * 5), 0.18)) {
+      const h = 0.03 + r() * 0.05;
+      const w = 0.018 + r() * 0.03;
+      const tilt = (r() - 0.5) * 0.3;
+      b.add(stem, x, 0, z, { rz: tilt, s: new THREE.Vector3(w * 0.35, h, w * 0.35), c: C(0.6, 0.55, 0.45), kind: DETAIL_KIND.stem, seed: r() });
+      b.add(cap, x - Math.sin(tilt) * h, h * 0.95, z, { rz: tilt, s: w, c: capC, kind: DETAIL_KIND.cap, seed: r() });
+    }
+  }
+
+  const mat = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.35 }), ctx, {
+    vertexHead: AUX_VERT_HEAD,
+    vertex: /* glsl */ `${AUX_VERT}
+if (abs(aux.z - 2.) < .5) {
+  float fy = aux.y * aux.y;
+  transformed.x += sin(uTime * 1.6 + transformed.x * .9 + transformed.z * .6) * .03 * fy;
+  transformed.z += cos(uTime * 1.3 + transformed.z * .8) * .02 * fy;
+  vec2 dp = transformed.xz - uPlayer.xz; float dl = length(dp); float k = exp(-dl * dl * 1.4);
+  transformed.xz += (dl > .01 ? dp / dl : vec2(0.)) * k * .3 * aux.y; transformed.y -= k * .12 * aux.y;
+}`,
+    fragHead: AUX_FRAG_HEAD + fragHead,
+    pre: /* glsl */ `
+float kind = floor(vAux.z + .5);
+float rn = fbm3(vW.xz * 7. + vW.y * 5. + vAux.w * 9.);
+vec3 c = vCol * (.8 + .4 * rn);
+float wet = 0., bh = rn * .02, glow = 0.;
+if (kind < .5) {
+  float moss = smoothstep(.55, .85, vWN.y * .6 + (fbm3(vW.xz * 5. + vAux.w * 20.) - .5) * 1.4 + vAux.w * .25);
+  float lich = step(.8, vnoise(vW.xz * 24. + vAux.w * 40.)) * (1. - moss);
+  c = mix(c, vec3(.075, .16, .03) * (.7 + .6 * rn), moss);
+  c = mix(c, vec3(.42, .45, .32), lich * .6);
+  wet = (1. - moss) * smoothstep(.5, .8, vAux.w) * .7;
+  bh = rn * .05 + moss * vnoise(vW.xz * 40.) * .015;
+} else if (kind < 1.5) {
+  vec2 u = vAux.xy;
+  float vein = 1. - smoothstep(.0, .09, abs(u.x));
+  float rib = 1. - smoothstep(0., .1, abs(fract(u.y * 5. - abs(u.x) * 1.6) - .5) - .38);
+  c *= .8 + .35 * vnoise(u * 9. + vAux.w * 30.);
+  c = mix(c, c * 1.4 + .03, vein * .7 + rib * abs(u.x) * .2);
+  float rot = smoothstep(.55, .9, vnoise(u * 3.5 + vAux.w * 17.) + abs(u.x) * .2);
+  c = mix(c, vec3(.06, .04, .02), rot * .65);
+  wet = smoothstep(.25, .55, vAux.w);
+  bh = vein * .006 + rib * .002;
+} else if (kind < 2.5) {
+  float t = vAux.y;
+  c *= mix(.5, 1.25, t) * (1. - .3 * vAux.x);
+  c = mix(c, vec3(.3, .2, .06), smoothstep(.75, 1., t + vAux.w * .3) * .5);
+  glow = t;
+  bh = 0.;
+} else if (kind < 3.5) {
+  c *= .65 + .55 * vnoise(vec2((vW.x + vW.z) * 40., vW.y * 60.));
+  c = mix(c, vec3(.08, .15, .03), smoothstep(.4, .8, vWN.y + rn - .5) * .6);
+} else if (kind < 4.5) {
+  c = vWN.y < -.05 ? vec3(.32, .26, .2) : c * (.8 + .35 * smoothstep(.3, 1., vWN.y)) + step(.82, vnoise(vW.xz * 140.)) * .25 * step(.5, c.g / max(c.r, .01));
+  wet = .6;
+}
+diffuseColor.rgb = c;`,
+    roughness: 'roughnessFactor = mix(kind > 1.5 && kind < 2.5 ? .6 : .88, .28, wet);',
+    normal: 'normal = bumpN(normal, bh, 1.);',
+    emissive: 'totalEmissiveRadiance += c * vec3(.35, .45, .05) * glow * .35;',
+    post: `outgoingLight *= dapple(vW.xz, rectSd(vW.xz, vec2(${HX}., ${HZ}.)));`,
+  });
+  const mesh = new THREE.Mesh(b.build(), mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  ctx.root.add(mesh);
+}
+
 export function buildForest(ctx: Ctx): void {
   const r = ctx.rng;
   ctx.uFogColor.value.setRGB(0.42, 0.5, 0.42);
@@ -127,7 +385,37 @@ export function buildForest(ctx: Ctx): void {
   addSun(ctx, 0xffd3a0, 3.3, new THREE.Vector3(0.55, 0.85, -0.65), 36);
 
   /* ----------------------------------------------------------- terrain */
+  /* ------------------------------------------------- terrain data tex */
+  const res = 1;
+  const nx = Math.round((TX1 - TX0) / res) + 1;
+  const nz = Math.round((TZ1 - TZ0) / res) + 1;
+  const data = new Float32Array(nx * nz * 4);
+  for (let iz = 0; iz < nz; iz++)
+    for (let ix = 0; ix < nx; ix++) {
+      const x = TX0 + ix * res;
+      const z = TZ0 + iz * res;
+      const [dens, hs] = grassAt(x, z);
+      const o = (iz * nx + ix) * 4;
+      data[o] = forestHeight(x, z);
+      data[o + 1] = dens;
+      data[o + 2] = hs;
+      data[o + 3] = litterAt(x, z);
+    }
+  const terrTex = new THREE.DataTexture(data, nx, nz, THREE.RGBAFormat, THREE.FloatType);
+  terrTex.magFilter = THREE.NearestFilter;
+  terrTex.minFilter = THREE.NearestFilter;
+  terrTex.needsUpdate = true;
+  const terrU = { uTerrTex: { value: terrTex }, uTerr: { value: new THREE.Vector4(TX0, TZ0, TX1 - TX0, TZ1 - TZ0) } };
+  const TERR_AT = /* glsl */ `
+vec4 terrAt(vec2 wp){ vec2 res = vec2(textureSize(uTerrTex, 0)); vec2 t = (wp - uTerr.xy) / uTerr.zw * (res - 1.);
+  vec2 i = floor(t); vec2 f = t - i; ivec2 ii = ivec2(clamp(i, vec2(0.), res - 2.));
+  vec4 a = texelFetch(uTerrTex, ii, 0); vec4 b = texelFetch(uTerrTex, ii + ivec2(1, 0), 0);
+  vec4 c = texelFetch(uTerrTex, ii + ivec2(0, 1), 0); vec4 d = texelFetch(uTerrTex, ii + ivec2(1, 1), 0);
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }`;
+
   const groundMat = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0, envMapIntensity: 0.3 }), ctx, {
+    uniforms: terrU,
+    fragHead: TERR_AT + TRAIL_GLSL,
     pre: /* glsl */ `
 vec2 p = vW.xz;
 float sd = rectSd(p, vec2(${HX}., ${HZ}.));
@@ -152,6 +440,32 @@ float flower = step(vf.x, .07) * step(.8, vf.z) * (1. - path) * (1. - woods * .7
 vec3 fcol = vf.z > .93 ? vec3(.9, .85, .75) : vf.z > .87 ? vec3(.95, .75, .1) : vec3(.55, .3, .8);
 alb = mix(alb, fcol, flower);
 alb = mix(alb, dirt, path);
+// ---- clearing floor: damp leaf litter, worn trail, mossy flagstones
+float inA = 1. - smoothstep(-.5, .25, sd);
+float lit = smoothstep(.3, .75, terrAt(p).a + (fbm3(p * 1.6 + 3.) - .5) * .55 + (n2 - .5) * .12) * inA;
+vec2 lp = vec2(p.x * .8 + p.y * .35, p.y * 1.25 - p.x * .2) * 6.5;
+vec3 lv = voronoi(lp + vec2(fbm3(p * 2.3), fbm3(p * 2.3 + 7.)) * .9);
+float lh = fract(lv.z * 7.31);
+vec3 leafC = lh < .3 ? vec3(.2, .1, .035) : lh < .55 ? vec3(.24, .17, .05) : lh < .8 ? vec3(.12, .085, .04) : vec3(.12, .15, .04);
+float lEdge = smoothstep(.02, .14, lv.y);
+vec3 soil = mix(vec3(.05, .035, .02), vec3(.1, .07, .04), n2);
+float leafy = smoothstep(.25, .6, lit + (vl.z - .5) * .4);
+vec3 litterC = mix(soil, leafC * (.6 + .5 * lv.z) * (.55 + .45 * lEdge), leafy);
+// litter thins into grass with a soft dark damp rim
+alb = mix(alb * mix(1., .7, smoothstep(.0, .25, lit)), litterC, smoothstep(.2, .55, lit));
+float td = trailDist(p) + (fbm3(p * 1.1) - .5) * .7;
+float trail = (1. - smoothstep(.45, 1.05, td)) * inA;
+vec3 vs = voronoi(vec2(p.x * 1.15, p.y * 1.5) + 31.);
+float flag = step(.42, vs.z) * (1. - smoothstep(.35, .75, td)) * inA;
+float joint = 1. - smoothstep(.04, .13, vs.y);
+vec3 trailC = mix(vec3(.11, .08, .05), vec3(.2, .155, .1), n2 * .6 + n3 * .4);
+trailC = mix(trailC, leafC * .6, smoothstep(.55, 1., td) * .6);
+vec3 stoneC = mix(vec3(.13, .125, .11), vec3(.24, .23, .2), vs.z) * (.8 + .35 * n2);
+stoneC = mix(stoneC, vec3(.09, .17, .03) * (.8 + .5 * n3), clamp(joint * 1.4 + smoothstep(.55, .8, fbm3(p * 3.1 + 2.)) * .6, 0., 1.));
+trailC = mix(trailC, stoneC, flag * (1. - joint * .35));
+alb = mix(alb, trailC, trail);
+float wetL = max(lit * smoothstep(.4, .7, vnoise(p * 1.4 + 3.)), trail * smoothstep(.5, .75, fbm3(p * .6 + 9.)));
+alb *= 1. - wetL * .25;
 // rock on slopes
 float slope = 1. - smoothstep(.7, .9, vWN.y);
 alb = mix(alb, vec3(.2, .19, .17) * (.7 + .5 * n2), slope);
@@ -160,36 +474,16 @@ float cl = smoothstep(.45, .75, fbm3(p * .035 + uTime * vec2(.012, .006)));
 alb *= mix(1., .72, cl);
 diffuseColor.rgb = alb;
 `,
-    roughness: `roughnessFactor = mix(.95, .85, path);`,
-    normal: /* glsl */ `normal = bumpN(normal, n2 * .03 + path * step(vp.x, .2) * step(.55, vp.z) * .03 - vl.x * woods * .02, 1.);`,
+    roughness: `roughnessFactor = mix(mix(.95, .85, path), .38, wetL) - flag * .15;`,
+    normal: /* glsl */ `normal = bumpN(normal, n2 * .03 + path * step(vp.x, .2) * step(.55, vp.z) * .03 - vl.x * woods * .02 + lEdge * lit * .012 + flag * (1. - joint) * .03 + (1. - flag) * trail * n2 * .015, 1.);`,
     emissive: /* glsl */ `
 float edge = 1. - smoothstep(0., .05, abs(sd + .05));
 totalEmissiveRadiance += vec3(1., .85, .45) * edge * .35;`,
+    post: 'outgoingLight *= dapple(p, sd);',
   });
   const terrain = new THREE.Mesh(heightfield(TX0, TX1, TZ0, TZ1, ctx.high ? 0.6 : 1, forestHeight), groundMat);
   terrain.receiveShadow = true;
   ctx.root.add(terrain);
-
-  /* ------------------------------------------------- terrain data tex */
-  const res = 1;
-  const nx = Math.round((TX1 - TX0) / res) + 1;
-  const nz = Math.round((TZ1 - TZ0) / res) + 1;
-  const data = new Float32Array(nx * nz * 4);
-  for (let iz = 0; iz < nz; iz++)
-    for (let ix = 0; ix < nx; ix++) {
-      const x = TX0 + ix * res;
-      const z = TZ0 + iz * res;
-      const [dens, hs] = grassAt(x, z);
-      const o = (iz * nx + ix) * 4;
-      data[o] = forestHeight(x, z);
-      data[o + 1] = dens;
-      data[o + 2] = hs;
-      data[o + 3] = 1;
-    }
-  const terrTex = new THREE.DataTexture(data, nx, nz, THREE.RGBAFormat, THREE.FloatType);
-  terrTex.magFilter = THREE.NearestFilter;
-  terrTex.minFilter = THREE.NearestFilter;
-  terrTex.needsUpdate = true;
 
   /* -------------------------------------------------------------- grass */
   const bladeBase = new THREE.PlaneGeometry(0.11, 1, 1, 4).translate(0, 0.5, 0);
@@ -212,7 +506,7 @@ totalEmissiveRadiance += vec3(1., .85, .45) * edge * .35;`,
   grassGeo.instanceCount = gCount;
   const grassBox = new THREE.Vector2(62, 46);
   const grassMat = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, metalness: 0, side: THREE.DoubleSide }), ctx, {
-    uniforms: { uTerrTex: { value: terrTex }, uTerr: { value: new THREE.Vector4(TX0, TZ0, TX1 - TX0, TZ1 - TZ0) }, uBox: { value: grassBox } },
+    uniforms: { ...terrU, uBox: { value: grassBox } },
     vertexHead: /* glsl */ `
 attribute vec4 aOff; varying float vGH; varying float vGR;
 vec4 terrAt(vec2 wp){ vec2 res = vec2(textureSize(uTerrTex, 0)); vec2 t = (wp - uTerr.xy) / uTerr.zw * (res - 1.);
@@ -243,7 +537,7 @@ bp.xz += bend; bp.y -= dot(bend, bend) * .5;
 transformed = vec3(wp.x, td.r, wp.y) + bp;
 vGH = y; vGR = aOff.z;
 vNormal = normalize(normalMatrix * normalize(vec3(sa * .35 + bend.x, 1., ca * .35 + bend.y)));`,
-    fragHead: 'varying float vGH; varying float vGR;',
+    fragHead: 'varying float vGH; varying float vGR;' + TRAIL_GLSL,
     pre: /* glsl */ `
 vec3 gb = mix(vec3(.02, .045, .01), vec3(.06, .12, .02), vGR);
 vec3 gt = mix(vec3(.14, .25, .05), vec3(.26, .32, .08), vGR * vGR);
@@ -252,6 +546,7 @@ gt = mix(gt, vec3(.36, .33, .14), dry * .5);
 diffuseColor.rgb = mix(gb, gt, smoothstep(0., 1., vGH));`,
     normal: 'normal = normalize(vNormal);',
     emissive: 'totalEmissiveRadiance += vec3(.5, .45, .15) * vGH * vGH * .025;',
+    post: `outgoingLight *= dapple(vW.xz, rectSd(vW.xz, vec2(${HX}., ${HZ}.)));`,
   });
   const grass = new THREE.Mesh(grassGeo, grassMat);
   grass.frustumCulled = false;
@@ -420,6 +715,8 @@ diffuseColor.rgb = mix(rc, mix(vec3(.08, .17, .03), vec3(.2, .3, .06), rn), moss
     lanternSpots.map(([x, z]) => ({ x, y: 0, z, s: 1 })),
     { cast: false, receive: false },
   );
+
+  forestFloor(ctx, TRAIL_GLSL);
 
   /* ------------------------------------------------------------- atmos */
   lightShafts(
