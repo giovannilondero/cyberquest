@@ -1,8 +1,8 @@
 // Materials and textures shared by every mech instance (ref-counted). Colours
 // live in vertex colours, so one material set serves every accent and armour.
 import * as THREE from 'three'
-import type {Slot} from './kit.ts'
-import {clothMaps, decalAtlas, flashTexture, metalMaps, paintMaps} from './textures.ts'
+import type { Slot } from './kit.ts'
+import { clothMaps, decalAtlas, flashTexture, metalMaps, paintMaps } from './textures.ts'
 
 export interface MechMaterials {
   readonly slots: Readonly<Record<Slot, THREE.Material>>
@@ -14,9 +14,9 @@ export interface MechMaterials {
   readonly glow: THREE.MeshBasicMaterial
 }
 
-let shared: {materials: MechMaterials; dispose: () => void; refs: number} | undefined
+let shared: { materials: MechMaterials; dispose: () => void; refs: number } | undefined
 
-function create(): {materials: MechMaterials; dispose: () => void} {
+function create(): { materials: MechMaterials; dispose: () => void } {
   const paintTex = paintMaps()
   const metalTex = metalMaps()
   const clothTex = clothMaps()
@@ -46,7 +46,7 @@ function create(): {materials: MechMaterials; dispose: () => void} {
     roughness: 1,
     metalness: 0.82,
   })
-  const glow = new THREE.MeshBasicMaterial({name: 'mech/glow', vertexColors: true})
+  const glow = new THREE.MeshBasicMaterial({ name: 'mech/glow', vertexColors: true })
   const cloth = new THREE.MeshStandardMaterial({
     name: 'mech/cloth',
     vertexColors: true,
@@ -92,18 +92,32 @@ function create(): {materials: MechMaterials; dispose: () => void} {
     side: THREE.DoubleSide,
     toneMapped: false,
   })
-  const materials: MechMaterials = {slots: {paint, metal, glow, cloth, decal}, scarf, flash, glow}
+  const materials: MechMaterials = { slots: { paint, metal, glow, cloth, decal }, scarf, flash, glow }
   return {
     materials,
     dispose: () => {
       for (const m of [paint, metal, glow, cloth, decal, scarf, flash]) m.dispose()
-      for (const t of [paintTex.map, paintTex.roughness, paintTex.normal, metalTex.map, metalTex.roughness, metalTex.normal, clothTex.map, clothTex.roughness, clothTex.normal, clothTex.alpha, atlas, flashTex]) t.dispose()
+      for (const t of [
+        paintTex.map,
+        paintTex.roughness,
+        paintTex.normal,
+        metalTex.map,
+        metalTex.roughness,
+        metalTex.normal,
+        clothTex.map,
+        clothTex.roughness,
+        clothTex.normal,
+        clothTex.alpha,
+        atlas,
+        flashTex,
+      ])
+        t.dispose()
     },
   }
 }
 
 export function acquireMaterials(): MechMaterials {
-  if (!shared) shared = {...create(), refs: 0}
+  if (!shared) shared = { ...create(), refs: 0 }
   shared.refs++
   return shared.materials
 }

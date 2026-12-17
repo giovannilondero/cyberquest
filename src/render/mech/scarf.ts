@@ -43,8 +43,8 @@ export class Scarf {
     this.colliders = colliders
     this.worldColliders = colliders.map(() => new THREE.Vector3())
     const specs = [
-      {anchor: new THREE.Vector3(-0.1, 0.53, -0.13), length: 0.95, width: 0.17, phase: 0},
-      {anchor: new THREE.Vector3(-0.02, 0.55, -0.14), length: 0.68, width: 0.13, phase: 1.7},
+      { anchor: new THREE.Vector3(-0.1, 0.53, -0.13), length: 0.95, width: 0.17, phase: 0 },
+      { anchor: new THREE.Vector3(-0.02, 0.55, -0.14), length: 0.68, width: 0.13, phase: 1.7 },
     ]
     const verts = specs.length * (N + 1) * COLS
     const pos = new Float32Array(verts * 3)
@@ -75,12 +75,23 @@ export class Scarf {
           }
         }
       }
-      this.tails.push({anchor: s.anchor, nodes, prev, seg: s.length / N, width: s.width, offset, phase: s.phase})
+      this.tails.push({
+        anchor: s.anchor,
+        nodes,
+        prev,
+        seg: s.length / N,
+        width: s.width,
+        offset,
+        phase: s.phase,
+      })
       offset += (N + 1) * COLS
     }
     this.geometry = new THREE.BufferGeometry()
     this.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage))
-    this.geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(verts * 3), 3).setUsage(THREE.DynamicDrawUsage))
+    this.geometry.setAttribute(
+      'normal',
+      new THREE.BufferAttribute(new Float32Array(verts * 3), 3).setUsage(THREE.DynamicDrawUsage),
+    )
     this.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
     this.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3))
     this.geometry.setIndex(index)
@@ -145,7 +156,9 @@ export class Scarf {
         _wind.set(-0.9 - 0.5 * gust, 0.55 + 0.3 * gust, -2.2 * gust - 0.8 - speed * 1.8)
         // Flutter: travelling wave perpendicular to the tail.
         const flutter = Math.sin(time * (9 + speed * 3) - i * 0.9 + t.phase) * (1.6 + speed * 2.5) * f
-        _g.set(0, -9.8, 0).add(_wind.multiplyScalar(4.6)).addScaledVector(_side, flutter * 2)
+        _g.set(0, -9.8, 0)
+          .add(_wind.multiplyScalar(4.6))
+          .addScaledVector(_side, flutter * 2)
         _g.y += flutter * 1.5
         _t.subVectors(n, p).multiplyScalar(0.965)
         p.copy(n)
@@ -203,7 +216,12 @@ export class Scarf {
           const s = j / (COLS - 1) - 0.5
           const cup = (0.25 - s * s) * w * 0.35
           const k = t.offset + i * COLS + j
-          pos.setXYZ(k, n.x + _a.x * s * w + _b.x * cup, n.y + _a.y * s * w + _b.y * cup, n.z + _a.z * s * w + _b.z * cup)
+          pos.setXYZ(
+            k,
+            n.x + _a.x * s * w + _b.x * cup,
+            n.y + _a.y * s * w + _b.y * cup,
+            n.z + _a.z * s * w + _b.z * cup,
+          )
         }
       }
     }

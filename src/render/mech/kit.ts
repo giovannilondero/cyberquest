@@ -2,8 +2,8 @@
 // the local space of the group (bone) that moves it, then merged so that each
 // moving group costs one draw call per material it uses.
 import * as THREE from 'three'
-import {ConvexGeometry} from 'three/addons/geometries/ConvexGeometry.js'
-import {mergeGeometries, toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js'
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js'
+import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 
 export type Slot = 'paint' | 'metal' | 'glow' | 'cloth' | 'decal'
 export const SLOTS: readonly Slot[] = ['paint', 'metal', 'glow', 'cloth', 'decal']
@@ -96,7 +96,13 @@ export class Kit {
    * after the current kit transform. Brightness is jittered slightly per part so
    * that panels do not read as one flat colour.
    */
-  add(geo: THREE.BufferGeometry, slot: Slot, color: THREE.ColorRepresentation, place: Place = {}, opts: {keepUv?: boolean; jitter?: number; emissive?: number} = {}): void {
+  add(
+    geo: THREE.BufferGeometry,
+    slot: Slot,
+    color: THREE.ColorRepresentation,
+    place: Place = {},
+    opts: { keepUv?: boolean; jitter?: number; emissive?: number } = {},
+  ): void {
     let g = geo.index ? geo.toNonIndexed() : geo
     if (g !== geo) geo.dispose()
     if (!g.getAttribute('normal')) g.computeVertexNormals()
@@ -113,10 +119,14 @@ export class Kit {
     const j = opts.jitter ?? 0.05
     const k = (1 + (this.jitter() * 2 - 1) * j) * (opts.emissive ?? 1)
     const colors = new Float32Array(count * 3)
+    const nrm = g.getAttribute('normal')
+    // Cheap baked sky occlusion: undersides read darker and dirtier.
+    const ao = slot === 'paint' || slot === 'metal' || slot === 'cloth' ? 0.3 : 0
     for (let i = 0; i < count; i++) {
-      colors[i * 3] = c.r * k
-      colors[i * 3 + 1] = c.g * k
-      colors[i * 3 + 2] = c.b * k
+      const sky = 1 - ao * (0.5 - 0.5 * nrm.getY(i))
+      colors[i * 3] = c.r * k * sky
+      colors[i * 3 + 1] = c.g * k * sky
+      colors[i * 3 + 2] = c.b * k * sky
     }
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     const list = this.buckets.get(slot)
@@ -248,7 +258,11 @@ export function cbox(w: number, h: number, d: number, shape: BoxShape = {}): THR
  * Prism from a convex profile in the YZ plane extruded along X (width `w`), with
  * chamfered side edges.
  */
-export function prism(profile: ReadonlyArray<readonly [number, number]>, w: number, c = 0.01): THREE.BufferGeometry {
+export function prism(
+  profile: ReadonlyArray<readonly [number, number]>,
+  w: number,
+  c = 0.01,
+): THREE.BufferGeometry {
   let cy = 0
   let cz = 0
   for (const [y, z] of profile) {
@@ -273,7 +287,12 @@ export function prism(profile: ReadonlyArray<readonly [number, number]>, w: numb
 }
 
 /** Ellipsoid cap (|angle| ≤ `cut` from +Y is kept down to y = cosine of `cut`). */
-export function dome(rx: number, ry: number, rz: number, opts: {floor?: number; seg?: number; front?: number; crease?: number} = {}): THREE.BufferGeometry {
+export function dome(
+  rx: number,
+  ry: number,
+  rz: number,
+  opts: { floor?: number; seg?: number; front?: number; crease?: number } = {},
+): THREE.BufferGeometry {
   const seg = opts.seg ?? 14
   const floor = opts.floor ?? -0.15
   const front = opts.front ?? 1
@@ -298,17 +317,23 @@ export function dome(rx: number, ry: number, rz: number, opts: {floor?: number; 
 
 export type Axis = 'x' | 'y' | 'z'
 
-const AXIS_ROT: Record<Axis, V3> = {x: [0, 0, Math.PI / 2], y: [0, 0, 0], z: [Math.PI / 2, 0, 0]}
+const AXIS_ROT: Record<Axis, V3> = { x: [0, 0, Math.PI / 2], y: [0, 0, 0], z: [Math.PI / 2, 0, 0] }
 
 /** Cylinder along `axis`. */
 export function cyl(r: number, h: number, axis: Axis = 'y', seg = 16, r2 = r): THREE.BufferGeometry {
   const g = new THREE.CylinderGeometry(r2, r, h, seg, 1)
-  g.applyMatrix4(placeMatrix({r: AXIS_ROT[axis]}))
+  g.applyMatrix4(placeMatrix({ r: AXIS_ROT[axis] }))
   return g
 }
 
 /** Cylinder with chamfered caps (looks machined), along `axis`. */
-export function ccyl(r: number, h: number, axis: Axis = 'y', seg = 18, c = Math.min(r, h) * 0.2): THREE.BufferGeometry {
+export function ccyl(
+  r: number,
+  h: number,
+  axis: Axis = 'y',
+  seg = 18,
+  c = Math.min(r, h) * 0.2,
+): THREE.BufferGeometry {
   const pts: THREE.Vector2[] = [
     new THREE.Vector2(0, -h / 2),
     new THREE.Vector2(r - c, -h / 2),
@@ -320,18 +345,23 @@ export function ccyl(r: number, h: number, axis: Axis = 'y', seg = 18, c = Math.
   const g = new THREE.LatheGeometry(pts, seg)
   const t = toCreasedNormals(g, 0.5)
   g.dispose()
-  t.applyMatrix4(placeMatrix({r: AXIS_ROT[axis]}))
+  t.applyMatrix4(placeMatrix({ r: AXIS_ROT[axis] }))
   return t
 }
 
-export function lathe(profile: ReadonlyArray<readonly [number, number]>, axis: Axis = 'y', seg = 18, crease = 0.5): THREE.BufferGeometry {
+export function lathe(
+  profile: ReadonlyArray<readonly [number, number]>,
+  axis: Axis = 'y',
+  seg = 18,
+  crease = 0.5,
+): THREE.BufferGeometry {
   const g = new THREE.LatheGeometry(
     profile.map(([r, y]) => new THREE.Vector2(r, y)),
     seg,
   )
   const t = toCreasedNormals(g, crease)
   g.dispose()
-  t.applyMatrix4(placeMatrix({r: AXIS_ROT[axis]}))
+  t.applyMatrix4(placeMatrix({ r: AXIS_ROT[axis] }))
   return t
 }
 
@@ -339,11 +369,17 @@ export function sphere(r: number, seg = 14): THREE.BufferGeometry {
   return new THREE.SphereGeometry(r, seg, Math.max(6, Math.round(seg * 0.7)))
 }
 
-export function torus(r: number, tube: number, axis: Axis = 'y', seg = 24, arc = Math.PI * 2): THREE.BufferGeometry {
+export function torus(
+  r: number,
+  tube: number,
+  axis: Axis = 'y',
+  seg = 24,
+  arc = Math.PI * 2,
+): THREE.BufferGeometry {
   const g = new THREE.TorusGeometry(r, tube, 8, seg, arc)
   // Torus lies in XY with its axis on Z.
-  const rot: Record<Axis, V3> = {x: [0, Math.PI / 2, 0], y: [Math.PI / 2, 0, 0], z: [0, 0, 0]}
-  g.applyMatrix4(placeMatrix({r: rot[axis]}))
+  const rot: Record<Axis, V3> = { x: [0, Math.PI / 2, 0], y: [Math.PI / 2, 0, 0], z: [0, 0, 0] }
+  g.applyMatrix4(placeMatrix({ r: rot[axis] }))
   return g
 }
 
@@ -364,7 +400,11 @@ export function bellows(r: number, h: number, rings = 6, depth = 0.18): THREE.Bu
   return lathe(prof, 'y', 14, 1.2)
 }
 
-export function quad(w: number, h: number, uv?: readonly [number, number, number, number]): THREE.BufferGeometry {
+export function quad(
+  w: number,
+  h: number,
+  uv?: readonly [number, number, number, number],
+): THREE.BufferGeometry {
   const g = new THREE.PlaneGeometry(w, h)
   if (uv) {
     const [u0, v0, u1, v1] = uv
@@ -379,41 +419,78 @@ export function quad(w: number, h: number, uv?: readonly [number, number, number
 // ───────────────────────────── details ─────────────────────────────
 
 /** Recessed vent: dark housing with slanted slats, facing +Z. */
-export function vent(kit: Kit, w: number, h: number, slats: number, place: Place, frame: THREE.ColorRepresentation, inner: THREE.ColorRepresentation): void {
+export function vent(
+  kit: Kit,
+  w: number,
+  h: number,
+  slats: number,
+  place: Place,
+  frame: THREE.ColorRepresentation,
+  inner: THREE.ColorRepresentation,
+): void {
   kit.at(place, () => {
-    kit.add(cbox(w, h, 0.03, {c: 0.006}), 'metal', frame, {p: [0, 0, 0]})
-    kit.add(cbox(w * 0.86, h * 0.84, 0.01, {c: 0.002}), 'metal', 0x050506, {p: [0, 0, 0.012]}, {jitter: 0})
+    kit.add(cbox(w, h, 0.03, { c: 0.006 }), 'metal', frame, { p: [0, 0, 0] })
+    kit.add(
+      cbox(w * 0.86, h * 0.84, 0.01, { c: 0.002 }),
+      'metal',
+      0x050506,
+      { p: [0, 0, 0.012] },
+      { jitter: 0 },
+    )
     const step = (h * 0.8) / slats
     for (let i = 0; i < slats; i++) {
       const y = -h * 0.4 + step * (i + 0.5)
-      kit.add(cbox(w * 0.84, step * 0.42, 0.012, {c: 0.002}), 'metal', inner, {p: [0, y, 0.016], r: [-0.6, 0, 0]})
+      kit.add(cbox(w * 0.84, step * 0.42, 0.012, { c: 0.002 }), 'metal', inner, {
+        p: [0, y, 0.016],
+        r: [-0.6, 0, 0],
+      })
     }
   })
 }
 
 /** Row of hex bolts on a surface facing +Z. */
-export function bolts(kit: Kit, pts: ReadonlyArray<readonly [number, number]>, z: number, r = 0.007, color: THREE.ColorRepresentation = 0x7d8288): void {
+export function bolts(
+  kit: Kit,
+  pts: ReadonlyArray<readonly [number, number]>,
+  z: number,
+  r = 0.007,
+  color: THREE.ColorRepresentation = 0x7d8288,
+): void {
   for (const [x, y] of pts) {
-    kit.add(cyl(r, 0.008, 'z', 6), 'metal', color, {p: [x, y, z + 0.003]}, {jitter: 0.1})
+    kit.add(cyl(r, 0.008, 'z', 6), 'metal', color, { p: [x, y, z + 0.003] }, { jitter: 0.1 })
   }
 }
 
 /** Flat marking strip slightly proud of a +Z facing surface. */
-export function stripe(kit: Kit, w: number, h: number, place: Place, color: THREE.ColorRepresentation, skew = 0): void {
-  const g = cbox(w, h, 0.004, {c: 0.001})
+export function stripe(
+  kit: Kit,
+  w: number,
+  h: number,
+  place: Place,
+  color: THREE.ColorRepresentation,
+  skew = 0,
+): void {
+  const g = cbox(w, h, 0.004, { c: 0.001 })
   if (skew !== 0) {
     const p = g.getAttribute('position')
     for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + p.getY(i) * skew)
   }
-  kit.add(g, 'paint', color, place, {jitter: 0.02})
+  kit.add(g, 'paint', color, place, { jitter: 0.02 })
 }
 
 /** Hazard chevrons: alternating slanted stripes inside a w×h band. */
-export function hazard(kit: Kit, w: number, h: number, n: number, place: Place, color: THREE.ColorRepresentation): void {
+export function hazard(
+  kit: Kit,
+  w: number,
+  h: number,
+  n: number,
+  place: Place,
+  color: THREE.ColorRepresentation,
+): void {
   kit.at(place, () => {
     const step = w / n
     for (let i = 0; i < n; i++) {
-      stripe(kit, step * 0.5, h, {p: [-w / 2 + step * (i + 0.5), 0, 0]}, color, 0.7)
+      stripe(kit, step * 0.5, h, { p: [-w / 2 + step * (i + 0.5), 0, 0] }, color, 0.7)
     }
   })
 }
@@ -434,19 +511,34 @@ export const DECAL = {
 export type DecalName = keyof typeof DECAL
 
 /** Decal quad facing +Z at `place`, 1.5 mm proud of the surface. */
-export function decal(kit: Kit, name: DecalName, w: number, h: number, place: Place, color: THREE.ColorRepresentation): void {
+export function decal(
+  kit: Kit,
+  name: DecalName,
+  w: number,
+  h: number,
+  place: Place,
+  color: THREE.ColorRepresentation,
+): void {
   kit.at(place, () => {
     const [u0, v0, u1, v1] = DECAL[name]
     // Never print mirrored text: undo the mirror in UV space.
     const uv = kit.matrix.determinant() < 0 ? ([u1, v0, u0, v1] as const) : DECAL[name]
-    kit.add(quad(w, h, uv), 'decal', color, {p: [0, 0, 0.0015]}, {keepUv: true, jitter: 0})
+    kit.add(quad(w, h, uv), 'decal', color, { p: [0, 0, 0.0015] }, { keepUv: true, jitter: 0 })
   })
 }
 
 const _up = new THREE.Vector3(0, 1, 0)
 
 /** Places `make(length)` (built along Y, centred) between points `a` and `b`. */
-export function link(kit: Kit, a: V3, b: V3, make: (len: number) => THREE.BufferGeometry, slot: Slot, color: THREE.ColorRepresentation, roll = 0): void {
+export function link(
+  kit: Kit,
+  a: V3,
+  b: V3,
+  make: (len: number) => THREE.BufferGeometry,
+  slot: Slot,
+  color: THREE.ColorRepresentation,
+  roll = 0,
+): void {
   const va = new THREE.Vector3(...a)
   const vb = new THREE.Vector3(...b)
   const dir = vb.clone().sub(va)
@@ -456,5 +548,5 @@ export function link(kit: Kit, a: V3, b: V3, make: (len: number) => THREE.Buffer
   const q = new THREE.Quaternion().setFromUnitVectors(_up, dir)
   if (roll !== 0) q.multiply(new THREE.Quaternion().setFromAxisAngle(_up, roll))
   const mid = va.add(vb).multiplyScalar(0.5)
-  kit.add(make(len), slot, color, {p: [mid.x, mid.y, mid.z], q})
+  kit.add(make(len), slot, color, { p: [mid.x, mid.y, mid.z], q })
 }

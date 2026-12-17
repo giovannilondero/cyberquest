@@ -29,7 +29,15 @@ export interface TwoBoneResult {
  * lower bone folds to (times `bend`: +1 elbow-style, -1 knee-style), so that
  * the hinge axis is always local X.
  */
-export function solveTwoBone(root: THREE.Vector3, target: THREE.Vector3, a: number, b: number, pole: THREE.Vector3, bend: 1 | -1, out: TwoBoneResult): TwoBoneResult {
+export function solveTwoBone(
+  root: THREE.Vector3,
+  target: THREE.Vector3,
+  a: number,
+  b: number,
+  pole: THREE.Vector3,
+  bend: 1 | -1,
+  out: TwoBoneResult,
+): TwoBoneResult {
   _d.subVectors(target, root)
   let dist = _d.length()
   if (dist < 1e-6) {
@@ -47,7 +55,10 @@ export function solveTwoBone(root: THREE.Vector3, target: THREE.Vector3, a: numb
   _p.normalize()
   const cosA = (a * a + dist * dist - b * b) / (2 * a * dist)
   const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA))
-  const mid = out.mid.copy(root).addScaledVector(_d, a * cosA).addScaledVector(_p, a * sinA)
+  const mid = out.mid
+    .copy(root)
+    .addScaledVector(_d, a * cosA)
+    .addScaledVector(_p, a * sinA)
   const end = _w.copy(root).addScaledVector(_d, dist)
 
   // Upper frame.
@@ -72,5 +83,10 @@ export function solveTwoBone(root: THREE.Vector3, target: THREE.Vector3, a: numb
 }
 
 export function twoBoneResult(): TwoBoneResult {
-  return {upper: new THREE.Quaternion(), lower: new THREE.Quaternion(), lowerWorld: new THREE.Quaternion(), mid: new THREE.Vector3()}
+  return {
+    upper: new THREE.Quaternion(),
+    lower: new THREE.Quaternion(),
+    lowerWorld: new THREE.Quaternion(),
+    mid: new THREE.Vector3(),
+  }
 }

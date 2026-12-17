@@ -6,13 +6,24 @@
 // shared by every instance (ref-counted, released by `dispose`).
 import * as THREE from 'three'
 import * as body from './mech/body.ts'
-import {solveTwoBone, twoBoneResult} from './mech/ik.ts'
-import {Kit, SLOTS, type Part, type Slot} from './mech/kit.ts'
-import {coxa, femur, pistonBody, pistonRod, spiderHub, tibia, trackBase, trackLink, trackPelvisAdapter, wheel} from './mech/legs.ts'
-import {acquireMaterials, releaseMaterials, type MechMaterials} from './mech/materials.ts'
-import {RIG, clothColor, config, type Armor, type Config, type Legs} from './mech/rig.ts'
-import {Scarf} from './mech/scarf.ts'
-import {WEAPONS, WEAPON_BUILDERS, flashColor, flashGeometry} from './mech/weapons.ts'
+import { solveTwoBone, twoBoneResult } from './mech/ik.ts'
+import { Kit, SLOTS, type Part, type Slot } from './mech/kit.ts'
+import {
+  coxa,
+  femur,
+  pistonBody,
+  pistonRod,
+  spiderHub,
+  tibia,
+  trackBase,
+  trackLink,
+  trackPelvisAdapter,
+  wheel,
+} from './mech/legs.ts'
+import { acquireMaterials, releaseMaterials, type MechMaterials } from './mech/materials.ts'
+import { RIG, clothColor, config, type Armor, type Config, type Legs } from './mech/rig.ts'
+import { Scarf } from './mech/scarf.ts'
+import { WEAPONS, WEAPON_BUILDERS, flashColor, flashGeometry } from './mech/weapons.ts'
 
 export type MechLegs = Legs
 export type MechArmor = Armor
@@ -44,7 +55,7 @@ interface Blueprint {
   readonly flashes: readonly THREE.BufferGeometry[]
 }
 
-const blueprints = new Map<string, {bp: Blueprint; refs: number}>()
+const blueprints = new Map<string, { bp: Blueprint; refs: number }>()
 
 function part(seed: number, fn: (kit: Kit) => void): Part {
   const kit = new Kit(seed)
@@ -66,10 +77,13 @@ function buildBlueprint(cfg: Config): Blueprint {
   add('chest', (k) => {
     body.chest(k, cfg)
     // The abdomen rides with the chest: one group fewer to draw.
-    k.at({p: [-RIG.chest[0], -RIG.chest[1], -RIG.chest[2]]}, () => body.waist(k, cfg))
+    k.at({ p: [-RIG.chest[0], -RIG.chest[1], -RIG.chest[2]] }, () => body.waist(k, cfg))
   })
   add('head', (k) => body.head(k, cfg))
-  for (const [s, side] of [['L', 1], ['R', -1]] as const) {
+  for (const [s, side] of [
+    ['L', 1],
+    ['R', -1],
+  ] as const) {
     add(`pauldron${s}`, (k) => body.pauldron(k, cfg, side))
     add(`upperArm${s}`, (k) => body.upperArm(k, cfg, side))
     add(`forearm${s}`, (k) => body.forearm(k, cfg, side))
@@ -94,14 +108,14 @@ function buildBlueprint(cfg: Config): Blueprint {
   add('pistonRod', (k) => pistonRod(k))
   WEAPON_BUILDERS.forEach((build, i) => add(`weapon${i}`, (k) => build(k, cfg)))
   const flashes = WEAPONS.map((spec) => flashGeometry(flashColor(cfg, spec), spec.flashSize))
-  return {parts, flashes}
+  return { parts, flashes }
 }
 
 function acquireBlueprint(cfg: Config): Blueprint {
   const key = `${cfg.legs}|${cfg.armor}|${cfg.accent}`
   let entry = blueprints.get(key)
   if (!entry) {
-    entry = {bp: buildBlueprint(cfg), refs: 0}
+    entry = { bp: buildBlueprint(cfg), refs: 0 }
     blueprints.set(key, entry)
   }
   entry.refs++
@@ -140,7 +154,11 @@ function attach(group: THREE.Object3D, p: Part, mats: MechMaterials): void {
   }
 }
 
-function node(name: string, parent: THREE.Object3D, pos: readonly [number, number, number] = [0, 0, 0]): THREE.Group {
+function node(
+  name: string,
+  parent: THREE.Object3D,
+  pos: readonly [number, number, number] = [0, 0, 0],
+): THREE.Group {
   const g = new THREE.Group()
   g.name = name
   g.position.set(pos[0], pos[1], pos[2])
@@ -148,7 +166,13 @@ function node(name: string, parent: THREE.Object3D, pos: readonly [number, numbe
   return g
 }
 
-function instanced(p: Part, slot: Slot, mats: MechMaterials, count: number, name: string): THREE.InstancedMesh {
+function instanced(
+  p: Part,
+  slot: Slot,
+  mats: MechMaterials,
+  count: number,
+  name: string,
+): THREE.InstancedMesh {
   const geo = p.get(slot)
   if (!geo) throw new Error(`mech: ${name} has no ${slot}`)
   const m = new THREE.InstancedMesh(geo, mats.slots[slot], count)
@@ -165,11 +189,17 @@ const smooth = (x: number): number => {
   return t * t * (3 - 2 * t)
 }
 const fract = (x: number): number => x - Math.floor(x)
-const damp = (from: number, to: number, rate: number, dt: number): number => from + (to - from) * (1 - Math.exp(-rate * dt))
+const damp = (from: number, to: number, rate: number, dt: number): number =>
+  from + (to - from) * (1 - Math.exp(-rate * dt))
 
 /** Cheap smooth 1D noise in [-1, 1]. */
 function wobble(t: number, seed: number): number {
-  return (Math.sin(t * 1.0 + seed) * 0.5 + Math.sin(t * 2.3 + seed * 1.7) * 0.3 + Math.sin(t * 4.1 + seed * 2.9) * 0.2) / 1.0
+  return (
+    (Math.sin(t * 1.0 + seed) * 0.5 +
+      Math.sin(t * 2.3 + seed * 1.7) * 0.3 +
+      Math.sin(t * 4.1 + seed * 2.9) * 0.2) /
+    1.0
+  )
 }
 
 interface Piston {
@@ -234,7 +264,10 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
     readonly shoulder: THREE.Vector3
   }
   const arms: Arm[] = []
-  for (const [s, side] of [['L', 1], ['R', -1]] as const) {
+  for (const [s, side] of [
+    ['L', 1],
+    ['R', -1],
+  ] as const) {
     const sh: [number, number, number] = [RIG.shoulder[0] * side, RIG.shoulder[1], RIG.shoulder[2]]
     const pad = node(`pauldron${s}`, chest, sh)
     const upper = node(`upperArm${s}`, chest, sh)
@@ -244,7 +277,7 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
     attach(upper, getPart(bp, `upperArm${s}`), mats)
     attach(fore, getPart(bp, `forearm${s}`), mats)
     attach(hand, getPart(bp, `hand${s}`), mats)
-    arms.push({side, pad, upper, fore, hand, shoulder: new THREE.Vector3(...sh)})
+    arms.push({ side, pad, upper, fore, hand, shoulder: new THREE.Vector3(...sh) })
   }
 
   // Weapon rig: carrier (stance + swap) → kick (recoil) → weapons.
@@ -282,14 +315,23 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
   }
   const legGroups: Leg[] = []
   const pistons: Piston[] = []
-  const P = (a: THREE.Object3D, pa: readonly [number, number, number], b: THREE.Object3D, pb: readonly [number, number, number], r = 1): void => {
+  const P = (
+    a: THREE.Object3D,
+    pa: readonly [number, number, number],
+    b: THREE.Object3D,
+    pb: readonly [number, number, number],
+    r = 1,
+  ): void => {
     const va = new THREE.Vector3(...pa)
     const vb = new THREE.Vector3(...pb)
-    pistons.push({a, pa: va, b, pb: vb, lb: 0, lr: 0, r})
+    pistons.push({ a, pa: va, b, pb: vb, lb: 0, lr: 0, r })
   }
 
   if (legs === 'biped') {
-    for (const [s, side] of [['L', 1], ['R', -1]] as const) {
+    for (const [s, side] of [
+      ['L', 1],
+      ['R', -1],
+    ] as const) {
       const hip = new THREE.Vector3(RIG.hip[0] * side, RIG.hip[1], RIG.hip[2])
       const thighG = node(`thigh${s}`, pelvis, [hip.x, hip.y, hip.z])
       const shinG = node(`shin${s}`, thighG, [0, -RIG.thigh, 0])
@@ -297,7 +339,15 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
       attach(thighG, getPart(bp, `thigh${s}`), mats)
       attach(shinG, getPart(bp, `shin${s}`), mats)
       attach(footG, getPart(bp, `foot${s}`), mats)
-      legGroups.push({side, upper: thighG, lower: shinG, foot: footG, hip, neutral: new THREE.Vector3(0.2 * side, RIG.ankle, side === 1 ? 0.07 : -0.05), phase: side === 1 ? 0 : 0.5})
+      legGroups.push({
+        side,
+        upper: thighG,
+        lower: shinG,
+        foot: footG,
+        hip,
+        neutral: new THREE.Vector3(0.2 * side, RIG.ankle, side === 1 ? 0.07 : -0.05),
+        phase: side === 1 ? 0 : 0.5,
+      })
       P(pelvis, [0.25 * side, -0.07, 0.03], shinG, [0.085 * side, -0.09, 0.0])
       P(shinG, [0, -0.1, -0.11], footG, [0, -0.02, -0.12], 0.8)
     }
@@ -316,7 +366,15 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
       attach(c, getPart(bp, 'coxa'), mats)
       attach(f, getPart(bp, 'femur'), mats)
       attach(t, getPart(bp, 'tibia'), mats)
-      legGroups.push({side, upper: f, lower: t, coxa: c, hip: new THREE.Vector3(0, 0, 0.1), neutral: new THREE.Vector3(0.64 * sx, 0, 0.58 * sz), phase})
+      legGroups.push({
+        side,
+        upper: f,
+        lower: t,
+        coxa: c,
+        hip: new THREE.Vector3(0, 0, 0.1),
+        neutral: new THREE.Vector3(0.64 * sx, 0, 0.58 * sz),
+        phase,
+      })
       P(c, [0, 0.07, 0.03], f, [0, -0.22, 0.07])
       P(f, [0, -0.12, -0.08], t, [0, -0.14, -0.05], 0.9)
     }
@@ -343,16 +401,16 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
   // Tracks: wheels + links
   let wheels: THREE.InstancedMesh | undefined
   let links: THREE.InstancedMesh | undefined
-  const wheelSpec: Array<{x: number; y: number; z: number; r: number}> = []
+  const wheelSpec: Array<{ x: number; y: number; z: number; r: number }> = []
   const perimeter = 2 * RIG.trackLen + TAU * RIG.trackR
   const linkCount = Math.round(perimeter / 0.075)
   if (legs === 'tracks') {
     const cy = RIG.trackR + 0.02
     for (const sx of [1, -1]) {
       const x = RIG.trackX * sx
-      wheelSpec.push({x, y: cy, z: -RIG.trackLen / 2, r: RIG.trackR - 0.03})
-      wheelSpec.push({x, y: cy, z: RIG.trackLen / 2, r: RIG.trackR - 0.035})
-      for (let i = 0; i < 4; i++) wheelSpec.push({x, y: 0.105, z: -0.2 + i * 0.133, r: 0.075})
+      wheelSpec.push({ x, y: cy, z: -RIG.trackLen / 2, r: RIG.trackR - 0.03 })
+      wheelSpec.push({ x, y: cy, z: RIG.trackLen / 2, r: RIG.trackR - 0.035 })
+      for (let i = 0; i < 4; i++) wheelSpec.push({ x, y: 0.105, z: -0.2 + i * 0.133, r: 0.075 })
     }
     wheels = instanced(getPart(bp, 'wheel'), 'metal', mats, wheelSpec.length, 'mech/wheels')
     links = instanced(getPart(bp, 'link'), 'metal', mats, linkCount * 2, 'mech/links')
@@ -361,9 +419,9 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
 
   // Scarf
   const scarf = new Scarf(mats.scarf, clothColor(cfg), [
-    {center: new THREE.Vector3(0, 0.25, -0.3), radius: 0.27},
-    {center: new THREE.Vector3(0, 0.2, 0), radius: 0.3},
-    {center: new THREE.Vector3(0, -0.25, -0.05), radius: 0.24},
+    { center: new THREE.Vector3(0, 0.25, -0.3), radius: 0.27 },
+    { center: new THREE.Vector3(0, 0.2, 0), radius: 0.3 },
+    { center: new THREE.Vector3(0, -0.25, -0.05), radius: 0.24 },
   ])
   root.add(scarf.mesh)
 
@@ -490,12 +548,20 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
 
     // Head: stabilised, looking around while idle, tracking the aim when moving.
     const chestYaw = stanceYaw - hipYaw * 1.1 + hipYaw + lookYaw * 0.25
-    head.rotation.set(-0.1 * w - 0.02 * breath + lookPitch, -chestYaw * 0.8 + lookYaw, -hipRoll * 0.4 + 0.04 * wobble(time * 0.13, 7))
+    head.rotation.set(
+      -0.1 * w - 0.02 * breath + lookPitch,
+      -chestYaw * 0.8 + lookYaw,
+      -hipRoll * 0.4 + 0.04 * wobble(time * 0.13, 7),
+    )
 
     // Weapon carrier: counter the torso so the weapon tracks forward.
     const aimSway = 0.012 * idle * wobble(time * 0.5, 2.2)
     const runDip = w * 0.05
-    carrier.position.set(-0.1 - 0.03 * w, 0.06 - runDip - 0.22 * swap + 0.012 * breath, 0.36 - 0.1 * swap - 0.03 * w)
+    carrier.position.set(
+      -0.1 - 0.03 * w,
+      0.06 - runDip - 0.22 * swap + 0.012 * breath,
+      0.36 - 0.1 * swap - 0.03 * w,
+    )
     const torsoPitch = 0.15 * w + 0.03 * breath
     carrier.rotation.set(
       -0.07 * idle - 0.06 * w - torsoPitch * 0.85 + 0.75 * swap + aimSway,
@@ -533,7 +599,8 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
         const s = (ph - stance) / (1 - stance)
         dz = stride * (-0.5 + smooth(s))
         lift = (legs === 'spider' ? 0.14 : 0.13) * Math.min(1, w * 3) * Math.pow(Math.sin(PI * s), 0.8)
-        pitch = w * (0.4 * (1 - smooth(s * 1.6)) - 0.3 * Math.sin(PI * Math.min(1, s * 1.15)) * smooth(s * 2 - 0.6))
+        pitch =
+          w * (0.4 * (1 - smooth(s * 1.6)) - 0.3 * Math.sin(PI * Math.min(1, s * 1.15)) * smooth(s * 2 - 0.6))
       }
       footTarget.set(leg.neutral.x, leg.neutral.y + lift, leg.neutral.z + dz)
       if (legs === 'biped') {
@@ -606,7 +673,7 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
       for (let side = 0; side < 2; side++) {
         const x = side === 0 ? RIG.trackX : -RIG.trackX
         for (let i = 0; i < linkCount; i++) {
-          const s = fract((i / linkCount) + travel / perimeter) * perimeter
+          const s = fract(i / linkCount + travel / perimeter) * perimeter
           let y: number
           let z: number
           let ang: number
@@ -665,7 +732,7 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
   last = Number.NaN
   shown = -1
 
-  return {root, muzzle, update, dispose}
+  return { root, muzzle, update, dispose }
 }
 
-export type {Armor, Legs}
+export type { Armor, Legs }

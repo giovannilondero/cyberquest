@@ -1,7 +1,7 @@
 // Procedural PBR detail textures, generated on the CPU into DataTextures so that
 // no external assets (and no DOM canvas) are needed. All are tileable.
 import * as THREE from 'three'
-import {rng} from './kit.ts'
+import { rng } from './kit.ts'
 
 function hash(x: number, y: number, seed: number): number {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 2246822519)
@@ -338,7 +338,8 @@ class Atlas {
           const pi = pts[i]
           const pj = pts[j]
           if (!pi || !pj) continue
-          if (pi[1] > v !== pj[1] > v && u < ((pj[0] - pi[0]) * (v - pi[1])) / (pj[1] - pi[1]) + pi[0]) inside = !inside
+          if (pi[1] > v !== pj[1] > v && u < ((pj[0] - pi[0]) * (v - pi[1])) / (pj[1] - pi[1]) + pi[0])
+            inside = !inside
         }
         if (inside) this.dot(x, y)
       }
@@ -360,7 +361,13 @@ class Atlas {
       const g = FONT[ch] ?? FONT[' '] ?? ''
       for (let row = 0; row < 7; row++) {
         for (let col = 0; col < 5; col++) {
-          if (g[row * 5 + col] === '1') this.rect(cx + col * px, v - (row + 1) * px, cx + (col + 1) * px - px * 0.08, v - row * px - px * 0.08)
+          if (g[row * 5 + col] === '1')
+            this.rect(
+              cx + col * px,
+              v - (row + 1) * px,
+              cx + (col + 1) * px - px * 0.08,
+              v - row * px - px * 0.08,
+            )
         }
       }
       cx += px * 6
@@ -375,11 +382,26 @@ function stencilDigit(a: Atlas, d: '0' | '7', u: number, v: number, w: number, h
   if (d === '0') {
     a.rect(u, v + gap, u + t, v + h - gap) // left
     a.rect(u + w - t, v + gap, u + w, v + h - gap) // right
-    a.poly([[u + gap * 0.8, v + h], [u + w - gap * 0.8, v + h], [u + w - t - gap * 0.2, v + h - t], [u + t + gap * 0.2, v + h - t]])
-    a.poly([[u + gap * 0.8, v], [u + w - gap * 0.8, v], [u + w - t - gap * 0.2, v + t], [u + t + gap * 0.2, v + t]])
+    a.poly([
+      [u + gap * 0.8, v + h],
+      [u + w - gap * 0.8, v + h],
+      [u + w - t - gap * 0.2, v + h - t],
+      [u + t + gap * 0.2, v + h - t],
+    ])
+    a.poly([
+      [u + gap * 0.8, v],
+      [u + w - gap * 0.8, v],
+      [u + w - t - gap * 0.2, v + t],
+      [u + t + gap * 0.2, v + t],
+    ])
   } else {
     a.rect(u, v + h - t, u + w - gap, v + h)
-    a.poly([[u + w, v + h - gap * 0.4], [u + w - t * 1.1, v + h - gap * 0.4], [u + w * 0.3, v], [u + w * 0.3 + t * 1.15, v]])
+    a.poly([
+      [u + w, v + h - gap * 0.4],
+      [u + w - t * 1.1, v + h - gap * 0.4],
+      [u + w * 0.3, v],
+      [u + w * 0.3 + t * 1.15, v],
+    ])
   }
 }
 
@@ -402,9 +424,21 @@ export function decalAtlas(size = 1024): THREE.DataTexture {
     x += w + 0.003 + r() * 0.006
   }
   // arrow in [0,.25]x[.25,.5]
-  a.poly([[0.125, 0.48], [0.225, 0.38], [0.165, 0.38], [0.165, 0.27], [0.085, 0.27], [0.085, 0.38], [0.025, 0.38]])
+  a.poly([
+    [0.125, 0.48],
+    [0.225, 0.38],
+    [0.165, 0.38],
+    [0.165, 0.27],
+    [0.085, 0.27],
+    [0.085, 0.38],
+    [0.025, 0.38],
+  ])
   // warning triangle in [.25,.5]x[.25,.5]
-  a.poly([[0.375, 0.485], [0.49, 0.27], [0.26, 0.27]])
+  a.poly([
+    [0.375, 0.485],
+    [0.49, 0.27],
+    [0.26, 0.27],
+  ])
   {
     // knock out the inside with a smaller triangle, then add "!"
     const s = a.size
@@ -423,13 +457,30 @@ export function decalAtlas(size = 1024): THREE.DataTexture {
   // targeting ring in [.5,.75]x[.25,.5]
   a.ring(0.625, 0.375, 0.08, 0.1)
   a.ring(0.625, 0.375, 0.03, 0.04)
-  for (const [du, dv] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-    a.rect(0.625 + du * 0.1 - 0.006 + (du === 0 ? 0 : du * -0.02), 0.375 + dv * 0.1 - 0.006 + (dv === 0 ? 0 : dv * -0.02), 0.625 + du * 0.1 + 0.006, 0.375 + dv * 0.1 + 0.006)
+  for (const [du, dv] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ] as const) {
+    a.rect(
+      0.625 + du * 0.1 - 0.006 + (du === 0 ? 0 : du * -0.02),
+      0.375 + dv * 0.1 - 0.006 + (dv === 0 ? 0 : dv * -0.02),
+      0.625 + du * 0.1 + 0.006,
+      0.375 + dv * 0.1 + 0.006,
+    )
   }
   // hazard stripes in [.75,1]x[.25,.5]
   for (let i = -2; i < 6; i++) {
     const u0 = 0.75 + i * 0.05
-    a.poly([[Math.max(0.75, u0), 0.26], [Math.min(1, u0 + 0.025), 0.26], [Math.min(1, u0 + 0.025 + 0.2), 0.49], [Math.max(0.75, u0 + 0.2), 0.49]].map(([u, v]) => [Math.min(0.995, Math.max(0.755, u ?? 0)), v ?? 0] as const))
+    a.poly(
+      [
+        [Math.max(0.75, u0), 0.26],
+        [Math.min(1, u0 + 0.025), 0.26],
+        [Math.min(1, u0 + 0.025 + 0.2), 0.49],
+        [Math.max(0.75, u0 + 0.2), 0.49],
+      ].map(([u, v]) => [Math.min(0.995, Math.max(0.755, u ?? 0)), v ?? 0] as const),
+    )
   }
   // dots / indicator row in [0,.5]x[0,.25]
   for (let i = 0; i < 6; i++) a.rect(0.03 + i * 0.075, 0.08, 0.075 + i * 0.075, 0.17)
