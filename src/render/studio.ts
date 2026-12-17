@@ -63,6 +63,30 @@ export function studio(canvas: HTMLCanvasElement) {
     marks.setMatrixAt(i, matrix)
   }
   scene.add(base, ring, marks)
+  // A local flare keeps the visor legible without a full-screen bloom pass.
+  const visor = new T.Mesh(
+    new T.PlaneGeometry(0.39, 0.145),
+    new T.ShaderMaterial({
+      depthWrite: false,
+      transparent: true,
+      blending: T.AdditiveBlending,
+      vertexShader: `
+        varying vec2 coord;
+        void main(){
+          coord = uv * 2.0 - 1.0;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);
+        }`,
+      fragmentShader: `
+        varying vec2 coord;
+        void main(){
+          vec2 pos = abs(coord);
+          float halo = exp(-5.0 * dot(pos,pos));
+          float beam = exp(-90.0 * pos.y * pos.y) * (1.0 - smoothstep(.3,1.0,pos.x));
+          gl_FragColor = vec4(mix(vec3(1.0,.24,.035), vec3(1.0,.44,.12), beam), min(.9,.58 * halo + .75 * beam));
+        }`,
+    }),
+  )
+  visor.position.set(0, 0.165, 0.153)
   let mech: ReturnType<typeof createMech> | undefined
   let angle = -0.5,
     drag = false,
@@ -112,6 +136,7 @@ export function studio(canvas: HTMLCanvasElement) {
         scene.remove(mech.root)
         mech.dispose()
       }
+      next.root.getObjectByName('head')?.add(visor)
       mech = next
       scene.add(mech.root)
       if (!frame) frame = requestAnimationFrame(draw)
@@ -122,7 +147,7 @@ export function studio(canvas: HTMLCanvasElement) {
       mech?.dispose()
       key.shadow.dispose()
       marks.dispose()
-      for (const obj of [ring, base, marks]) {
+      for (const obj of [ring, base, marks, visor]) {
         obj.geometry.dispose()
         obj.material.dispose()
       }

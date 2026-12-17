@@ -451,7 +451,7 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
     if (!spec) return
 
     // ── Gait clock ──
-    const stance = legs === 'spider' ? 0.62 : 0.62
+    const stance = 0.62
     const freq = legs === 'spider' ? 1.1 + 1.0 * w : 0.9 + 1.0 * w
     gait = fract(gait + dt * freq)
     const stride = (v * stance) / freq

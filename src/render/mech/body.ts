@@ -194,10 +194,10 @@ export function head(kit: Kit, cfg: Config): void {
     stripe(kit, 0.016, 0.18, {p: [0, 0.112, 0.0], r: [-PI / 2 + 0.08, 0, 0]}, acc)
     // Visor glass and glowing slit
     kit.add(cbox(0.17, 0.04, 0.05, {c: 0.008, front: [0.82, 0.7]}), 'metal', C.lens, {p: [0, 0.0, 0.095]})
-    kit.add(cbox(0.11, 0.009, 0.006, {c: 0.002}), 'glow', glow, {p: [0, 0.0, 0.121]}, {jitter: 0})
-    kit.add(cbox(0.04, 0.013, 0.006, {c: 0.003}), 'glow', glow.clone().multiplyScalar(1.4), {p: [0, 0.0, 0.123]}, {jitter: 0})
+    kit.add(cbox(0.119, 0.017, 0.012, {c: 0.003}), 'glow', glow, {p: [0, 0.0, 0.125]}, {jitter: 0})
+    kit.add(cbox(0.055, 0.012, 0.008, {c: 0.002}), 'glow', glow.clone().multiplyScalar(2.5), {p: [0, 0.0, 0.13]}, {jitter: 0})
     kit.mirrorX(() => {
-      kit.add(cbox(0.045, 0.007, 0.006, {c: 0.002}), 'glow', glow, {p: [0.07, 0.003, 0.111], r: [0, 0.55, -0.08]}, {jitter: 0})
+      kit.add(cbox(0.046, 0.015, 0.009, {c: 0.002}), 'glow', glow, {p: [0.068, 0.003, 0.116], r: [0, 0.55, -0.08]}, {jitter: 0})
       // Side plates
       kit.add(cbox(0.03, 0.13, 0.21, {c: 0.01, front: [1, 0.62], top: [1, 0.85]}), 'paint', C.white2, {p: [0.105, 0.01, -0.01], r: [0, -0.1, 0.05]})
       // Cheek guards
@@ -233,7 +233,7 @@ export function pauldron(kit: Kit, cfg: Config, side: 1 | -1): void {
     kit.at({p: [0.075, 0.03, 0], r: [0, 0, -0.38]}, () => {
       kit.add(dome(0.175 * A, 0.15 * A, 0.2 * A, {floor: -0.62, seg: 7, crease: 0.25}), 'paint', C.white)
       // Raised spine ridge and rolled lips
-      kit.add(cbox(0.06, 0.03, 0.34 * A, {c: 0.01, top: [0.7, 0.9]}), 'paint', C.white2, {p: [0.02, 0.15 * A, 0]})
+      kit.add(cbox(0.05, 0.03, 0.26 * A, {c: 0.01, top: [0.7, 0.8]}), 'paint', C.white2, {p: [0.0, 0.138 * A, 0]})
       kit.add(cbox(0.17 * A, 0.04, 0.03, {c: 0.008}), 'paint', C.white2, {p: [0.02, -0.03, 0.2 * A], r: [0.25, 0, 0]})
       kit.add(cbox(0.17 * A, 0.04, 0.03, {c: 0.008}), 'paint', C.white2, {p: [0.02, -0.03, -0.2 * A], r: [-0.25, 0, 0]})
       bolts(kit, [[-0.05, 0.02], [0.05, 0.02], [0.1, -0.02]], 0.21 * A, 0.007)
