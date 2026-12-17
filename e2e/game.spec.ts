@@ -1,0 +1,108 @@
+import { expect, test, type Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+
+const action = (page: Page, name: string | RegExp) => page.getByRole('button', { name })
+async function audit(page: Page) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze()
+  expect(violations.map((v) => [v.id, v.nodes.map((n) => [n.target, n.failureSummary])])).toEqual([])
+}
+test('keyboard menu, profile persistence, sector selection and accessibility', async ({ page }) => {
+  await page.goto('/')
+  await expect(action(page, /Gioca in solo/i)).toBeVisible()
+  await audit(page)
+  await action(page, /modifica nome/i).click()
+  await page.getByLabel('Nome in partita').fill('Reboot')
+  await page.keyboard.press('Enter')
+  await page.reload()
+  await expect(page.locator('#alias')).toHaveText('Reboot')
+  await action(page, /Gioca in solo/i).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await action(page, /caldera/i).click()
+  await expect(action(page, /caldera/i)).toHaveAttribute('aria-pressed', 'true')
+  await audit(page)
+  await page.keyboard.press('Escape')
+  await action(page, /impostazioni/i).click()
+  await page.getByRole('combobox').selectOption('low')
+  await page.keyboard.press('Escape')
+  await action(page, /Comandi/i).click()
+  await expect(page.locator('.bindings').getByText(/scatto/i)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeHidden()
+})
+test('on a phone the title and every sector remain reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 720 })
+  await page.goto('/')
+  await expect(action(page, /Gioca in solo/i)).toBeInViewport()
+  await action(page, /Gioca in solo/i).click()
+  for (const card of await page.locator('.sector').all()) await card.click()
+  await expect(page.locator('.sector').last()).toHaveAttribute('aria-pressed', 'true')
+  expect(await page.getByRole('dialog').evaluate((node) => node.scrollWidth <= node.clientWidth)).toBeTruthy()
+})
+function errors(page: Page) {
+  const messages: string[] = []
+  page.on('pageerror', (e) => messages.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') messages.push(m.text())
+  })
+  return messages
+}
+async function prepare(page: Page) {
+  await page.goto('/')
+  await action(page, /impostazioni/i).click()
+  await page.getByRole('combobox').selectOption('low')
+  await action(page, /Fatto/i).click()
+}
+test('configure a cyborg, play, hack, switch weapon and pause', async ({ page }) => {
+  const messages = errors(page)
+  await prepare(page)
+  await action(page, /hangar/i).click()
+  await action(page, /cingoli/i).click()
+  await action(page, /pesante/i).click()
+  await expect(page.locator('.showcase canvas')).toBeVisible()
+  await action(page, /conferma/i).click()
+  await action(page, /gioca in solo/i).click()
+  await expect(action(page, /cingoli/i)).toBeVisible()
+  await action(page, /avvia missione/i).click()
+  await expect(page.locator('#world')).toBeVisible()
+  await page.mouse.move(650, 270)
+  await page.mouse.down()
+  await page.keyboard.press('3')
+  await page.keyboard.press('e')
+  await expect(page.locator('.slot.active')).toContainText('Railgun')
+  await expect(page.locator('.ability').last()).not.toHaveClass(/ready/)
+  await page.mouse.up()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('heading', { name: /in pausa/i })).toBeVisible()
+  await action(page, /riprendi/i).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await action(page, /menu di gioco/i).click()
+  await action(page, /abbandona partita/i).click()
+  await expect(action(page, /gioca in solo/i)).toBeVisible()
+  expect(messages).toEqual([])
+})
+test('two browsers enter one room and both see combat', async ({ page, browser }) => {
+  const guest = await browser.newPage({ viewport: { width: 840, height: 550 } })
+  const messages = [errors(page), errors(guest)]
+  try {
+    await Promise.all([prepare(page), prepare(guest)])
+    await action(page, /co-op/i).click()
+    await action(page, /crea stanza/i).click()
+    await action(page, /crea stanza/i).click()
+    const code = await page.locator('.copy').textContent()
+    expect(code).toHaveLength(6)
+    await action(guest, /co-op/i).click()
+    await guest.getByLabel('Codice stanza').fill(code!)
+    await action(guest, /entra nella stanza/i).click()
+    await action(page, /avvia missione/i).click()
+    for (const client of [page, guest]) await expect(client.locator('.status')).toContainText(/ondata 01/i)
+    await Promise.all([page,guest].map(client=>expect(client.locator('.zone')).not.toContainText('00:00')))
+    await page.close()
+    await expect(guest.getByText(/ha lasciato la partita/i)).toBeVisible()
+    expect(messages).toEqual([[], []])
+  } finally {
+    await guest.close()
+  }
+})
