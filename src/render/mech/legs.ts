@@ -114,7 +114,6 @@ export function femur(kit: Kit, cfg: Config): void {
   kit.mirrorX(() => {
     kit.at({p: [0.066 * A, -L * 0.48, 0.01], r: [0, PI / 2, 0]}, () => {
       stripe(kit, 0.025, L * 0.55, {p: [0, 0, 0]}, acc)
-      decal(kit, 'barcode', 0.06, 0.03, {p: [0.05, 0.08, 0]}, C.black)
     })
   })
   kit.add(tube([[0, -0.02, -0.07], [0, -0.25, -0.1], [0, -0.46, -0.06]], 0.012), 'metal', C.rubber)
@@ -123,12 +122,10 @@ export function femur(kit: Kit, cfg: Config): void {
 
 export function tibia(kit: Kit, cfg: Config): void {
   const A = cfg.A
-  const glow = glowColor(cfg)
   const L = RIG.tibia
   kit.add(cbox(0.12 * A, 0.14, 0.12 * A, {c: 0.025}), 'paint', C.white2, {p: [0, -0.03, 0]})
   kit.add(ccyl(0.04, L * 0.7), 'metal', C.frame, {p: [0, -L * 0.42, 0]})
   kit.add(cbox(0.1 * A, L * 0.6, 0.1 * A, {c: 0.02, top: [1.4, 1.4]}), 'paint', C.white, {p: [0, -L * 0.4, 0.0]})
-  kit.add(cbox(0.012, 0.06, 0.006), 'glow', glow, {p: [0, -0.12, 0.072 * A]}, {jitter: 0})
   vent(kit, 0.05, 0.12, 4, {p: [0, -L * 0.35, -0.07 * A], r: [0, PI, 0]}, C.frame, C.dsteel)
   // Shock absorber and claw foot
   kit.add(ccyl(0.032, 0.14), 'metal', C.chrome, {p: [0, -L + 0.17, 0]})

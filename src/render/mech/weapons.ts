@@ -52,7 +52,7 @@ function rail(kit: Kit, z0: number, z1: number, y: number): void {
 
 function rifle(kit: Kit, cfg: Config): void {
   const acc = accentColor(cfg)
-  const glow = glowColor(cfg, 2.4)
+  const glow = glowColor(cfg, 1.8)
   pistolGrip(kit, cfg)
   // Receiver
   kit.add(cbox(0.085, 0.12, 0.46, {c: 0.014}), 'metal', C.gun, {p: [0, 0.1, 0.1]})
@@ -111,7 +111,7 @@ function rifle(kit: Kit, cfg: Config): void {
 
 function shotgun(kit: Kit, cfg: Config): void {
   const acc = accentColor(cfg)
-  const glow = glowColor(cfg, 2.2)
+  const glow = glowColor(cfg, 1.7)
   pistolGrip(kit, cfg)
   kit.add(cbox(0.1, 0.14, 0.36, {c: 0.016}), 'metal', C.gun, {p: [0, 0.105, 0.08]})
   kit.mirrorX(() => {
@@ -155,7 +155,7 @@ function shotgun(kit: Kit, cfg: Config): void {
 
 function railgun(kit: Kit, cfg: Config): void {
   const acc = accentColor(cfg)
-  const glow = glowColor(cfg, 3)
+  const glow = glowColor(cfg, 2)
   pistolGrip(kit, cfg)
   // Body
   kit.add(cbox(0.12, 0.17, 0.38, {c: 0.02, top: [0.9, 1]}), 'paint', C.white, {p: [0, 0.1, 0.05]})
@@ -200,7 +200,7 @@ function railgun(kit: Kit, cfg: Config): void {
 
 function plasma(kit: Kit, cfg: Config): void {
   const acc = accentColor(cfg)
-  const glow = glowColor(cfg, 3.2)
+  const glow = glowColor(cfg, 1.7)
   pistolGrip(kit, cfg)
   // Chunky body
   kit.add(cbox(0.13, 0.18, 0.34, {c: 0.04, front: [0.85, 0.9]}), 'paint', C.white, {p: [0, 0.11, 0.06]})

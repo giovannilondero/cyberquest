@@ -34,7 +34,7 @@ export const RIG = {
   // Spider
   coxa: [0.2, -0.16, 0.19] as const,
   femur: 0.5,
-  tibia: 0.8,
+  tibia: 0.95,
   // Tracks
   trackX: 0.36,
   trackR: 0.16,
@@ -64,11 +64,11 @@ export function accentColor(cfg: Config): THREE.Color {
 }
 
 /** Glow colour for emissive parts (HDR, pushed towards a hot core). */
-export function glowColor(cfg: Config, intensity = 2.6): THREE.Color {
-  return new THREE.Color(cfg.accent).lerp(new THREE.Color(0xffd8a0), 0.3).multiplyScalar(intensity)
+export function glowColor(cfg: Config, intensity = 1.8): THREE.Color {
+  return new THREE.Color(cfg.accent).lerp(new THREE.Color(0xffc890), 0.08).multiplyScalar(intensity)
 }
 
 /** Scarf cloth: deeper, redder, less saturated than the accent. */
 export function clothColor(cfg: Config): THREE.Color {
-  return new THREE.Color(cfg.accent).lerp(new THREE.Color(0x5c1206), 0.5)
+  return new THREE.Color(cfg.accent).lerp(new THREE.Color(0x4a0c05), 0.62)
 }

@@ -63,8 +63,11 @@ function buildBlueprint(cfg: Config): Blueprint {
     if (cfg.legs === 'tracks') trackPelvisAdapter(k)
     if (cfg.legs === 'spider') spiderHub(k, cfg)
   })
-  add('waist', (k) => body.waist(k, cfg))
-  add('chest', (k) => body.chest(k, cfg))
+  add('chest', (k) => {
+    body.chest(k, cfg)
+    // The abdomen rides with the chest: one group fewer to draw.
+    k.at({p: [-RIG.chest[0], -RIG.chest[1], -RIG.chest[2]]}, () => body.waist(k, cfg))
+  })
   add('head', (k) => body.head(k, cfg))
   for (const [s, side] of [['L', 1], ['R', -1]] as const) {
     add(`pauldron${s}`, (k) => body.pauldron(k, cfg, side))
@@ -219,7 +222,6 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
   const chest = node('chest', waist, RIG.chest)
   const head = node('head', chest, RIG.neck)
   attach(pelvis, getPart(bp, 'pelvis'), mats)
-  attach(waist, getPart(bp, 'waist'), mats)
   attach(chest, getPart(bp, 'chest'), mats)
   attach(head, getPart(bp, 'head'), mats)
 
@@ -450,7 +452,7 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
 
     // ── Gait clock ──
     const stance = legs === 'spider' ? 0.62 : 0.62
-    const freq = legs === 'spider' ? 1.1 + 1.0 * w : 0.85 + 0.85 * w
+    const freq = legs === 'spider' ? 1.1 + 1.0 * w : 0.9 + 1.0 * w
     gait = fract(gait + dt * freq)
     const stride = (v * stance) / freq
 
@@ -535,7 +537,7 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
       }
       footTarget.set(leg.neutral.x, leg.neutral.y + lift, leg.neutral.z + dz)
       if (legs === 'biped') {
-        footTarget.y += Math.max(0, pitch) * 0.11
+        footTarget.y += pitch > 0 ? pitch * 0.2 : -pitch * 0.13
         footTarget.applyMatrix4(pelvisInv)
         pole.set(0.12 * leg.side, 0, 1)
         solveTwoBone(leg.hip, footTarget, RIG.thigh, RIG.shin, pole, -1, ik)

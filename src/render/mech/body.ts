@@ -1,7 +1,7 @@
 // Upper body + biped legs. Each builder writes into a Kit in the local space of
 // the group that animates it. Limb builders take `side` (+1 = mech's left, +X).
 import * as THREE from 'three'
-import {bellows, bolts, cbox, ccyl, cyl, decal, dome, hazard, link, prism, sphere, stripe, torus, tube, vent, type Kit, type V3} from './kit.ts'
+import {bellows, bolts, cbox, ccyl, cyl, decal, dome, hazard, link, sphere, stripe, torus, tube, vent, type Kit, type V3} from './kit.ts'
 import {C, RIG, accentColor, clothColor, glowColor, type Config} from './rig.ts'
 
 const PI = Math.PI
@@ -177,7 +177,7 @@ export function chest(kit: Kit, cfg: Config): void {
 
 export function head(kit: Kit, cfg: Config): void {
   const acc = accentColor(cfg)
-  const glow = glowColor(cfg, 3.4)
+  const glow = glowColor(cfg, 2.4)
   // Neck
   kit.add(bellows(0.052, 0.1, 4, 0.18), 'metal', C.rubber, {p: [0, -0.03, 0]})
   kit.add(ccyl(0.04, 0.09), 'metal', C.dsteel, {p: [0, 0.06, 0]})
@@ -215,7 +215,6 @@ export function head(kit: Kit, cfg: Config): void {
     kit.add(cbox(0.12, 0.04, 0.12, {c: 0.01}), 'metal', C.frame, {p: [0, -0.1, -0.005]})
     // Rear plate
     kit.add(cbox(0.18, 0.12, 0.05, {c: 0.012, top: [0.9, 1]}), 'paint', C.grey, {p: [0, 0.0, -0.125], r: [0.22, 0, 0]})
-    decal(kit, 'barcode', 0.07, 0.03, {p: [0, 0.0, -0.151], r: [0.22, PI, 0]}, C.black)
     // Side antennas (right side, as in the key art)
     kit.add(cbox(0.03, 0.05, 0.04, {c: 0.008}), 'metal', C.frame, {p: [-0.14, 0.06, -0.06]})
     kit.add(cyl(0.005, 0.24, 'y', 6, 0.0025), 'metal', C.steel, {p: [-0.145, 0.2, -0.065], r: [-0.1, 0, 0.06]})
@@ -263,7 +262,7 @@ export function upperArm(kit: Kit, cfg: Config, side: 1 | -1): void {
     kit.add(cbox(0.15 * A, 0.22, 0.16 * A, {c: 0.02, top: [1.08, 1.06]}), 'paint', C.white, {p: [0.012, -0.19, -0.005]})
     kit.at({p: [0.012 + 0.075 * A, -0.19, -0.005], r: [0, PI / 2, 0]}, () => {
       stripe(kit, 0.025, 0.18, {p: [0.03, 0, 0]}, acc)
-      decal(kit, 'dots', 0.06, 0.015, {p: [-0.03, 0.07, 0]}, acc)
+      stripe(kit, 0.012, 0.18, {p: [-0.005, 0, 0]}, acc)
     })
     kit.add(tube([[-0.03, -0.05, -0.07], [-0.04, -0.2, -0.09], [-0.02, -0.36, -0.07]], 0.01), 'metal', C.rubber)
     // Elbow
@@ -284,10 +283,8 @@ export function forearm(kit: Kit, cfg: Config, side: 1 | -1): void {
       kit.add(cbox(0.12 * A, 0.2, 0.03, {c: 0.008}), 'paint', C.dgrey, {p: [0, -0.01, 0.09 * A + 0.008]})
       kit.at({p: [0.088 * A + 0.003, 0, 0], r: [0, PI / 2, -0.03]}, () => {
         stripe(kit, 0.03, 0.2, {p: [-0.03, 0, 0]}, acc)
-        decal(kit, 'code', 0.08, 0.04, {p: [0.03, 0.06, 0]}, C.black)
         bolts(kit, [[0.05, -0.1], [-0.06, -0.1], [0.05, 0.11], [-0.06, 0.11]], 0, 0.006)
       })
-      kit.add(cbox(0.012, 0.012, 0.006), 'glow', glowColor(cfg), {p: [-0.04, 0.09, -0.09 * A - 0.006]}, {jitter: 0})
     })
     kit.add(ccyl(0.056, 0.05), 'metal', C.dsteel, {p: [0, -L + 0.02, 0]})
   })
@@ -378,13 +375,13 @@ export function shin(kit: Kit, cfg: Config, side: 1 | -1): void {
     // Knee cap with status light
     kit.at({p: [0, 0.0, 0.085], r: [0.25, 0, 0]}, () => {
       kit.add(cbox(0.13, 0.15, 0.07, {c: 0.016, front: [0.75, 0.85]}), 'paint', C.white)
-      kit.add(cbox(0.05, 0.01, 0.006), 'glow', glowColor(cfg), {p: [0, -0.02, 0.036]}, {jitter: 0})
+      kit.add(cbox(0.05, 0.012, 0.006), 'metal', C.black, {p: [0, -0.02, 0.036]}, {jitter: 0})
     })
     // Shin guard
     kit.at({p: [0, -0.24, 0.07]}, () => {
       kit.add(cbox(0.17 * A, 0.32, 0.085 * A, {c: 0.02, top: [1.2, 1.15], front: [0.84, 1]}), 'paint', C.white)
       stripe(kit, 0.024, 0.2, {p: [0, -0.02, 0.0375 * A]}, acc)
-      decal(kit, 'warning', 0.04, 0.04, {p: [0.045, 0.1, 0.0375 * A]}, C.black)
+      hazard(kit, 0.1, 0.02, 3, {p: [0, 0.12, 0.0425 * A]}, C.dgrey)
     })
     // Calf
     kit.add(cbox(0.155 * A, 0.28, 0.12 * A, {c: 0.02, top: [1.1, 1.3]}), 'paint', C.dgrey, {p: [0, -0.17, -0.055]})
