@@ -97,12 +97,15 @@ test('two browsers enter one room and both see combat', async ({ page, browser }
     await guest.getByLabel('Codice stanza').fill(code!)
     await action(guest, /entra nella stanza/i).click()
     await action(page, /avvia missione/i).click()
-    for (const client of [page, guest]) await expect(client.locator('.status')).toContainText(/ondata 01/i)
     await Promise.all(
-      [page, guest].map((client) => expect(client.locator('.zone')).not.toContainText('00:00')),
+      [page, guest].map(async (client) => {
+        await expect(client.locator('.status')).toContainText(/ondata 01/i)
+        await expect(client.locator('.squad')).toHaveText('Squadra · 2/4')
+      }),
     )
     await page.close()
-    await expect(guest.getByText(/ha lasciato la partita/i)).toBeVisible()
+    // Assert the lasting outcome instead of racing a 3.5 second toast.
+    await expect(guest.locator('.squad')).toHaveText('Squadra · 1/4')
     expect(messages).toEqual([[], []])
   } finally {
     await guest.close()

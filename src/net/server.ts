@@ -136,7 +136,7 @@ if (import.meta.main) {
   const { createSimulation } = await import('../sim/index.ts')
   const port = Number(process.env['PORT'] ?? 8080)
   const host = process.env['HOST']
-  const game = createServer({ root, createSimulation, warmupMs: 3000 })
+  const game = createServer({ root, createSimulation, loadTimeoutMs: 30_000 })
   game.server.listen(port, host, () => console.log(`CyberQuest su http://${host ?? 'localhost'}:${port}`))
   const shutdown = () => {
     game.close().then(

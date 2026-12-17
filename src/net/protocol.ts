@@ -15,7 +15,7 @@ import { armors, classes, legs, maps } from '../game.ts'
 import type { Controls } from '../game.ts'
 
 /** Bumped whenever the wire format or the lockstep contract changes. */
-export const version = 2
+export const version = 3
 export const path = '/coop'
 export const tickRate = 60
 export const tickMs = 1000 / tickRate
@@ -94,6 +94,7 @@ const ClientMessage = Schema.Union([
   }),
   Schema.TaggedStruct('start', {}),
   Schema.TaggedStruct('rematch', {}),
+  Schema.TaggedStruct('loaded', {}),
   Schema.TaggedStruct('input', { controls: Schema.Struct(ControlsFields) }),
 ])
 

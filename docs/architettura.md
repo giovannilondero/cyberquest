@@ -12,6 +12,8 @@ Le collisioni sono cerchi sul piano XZ. I proiettili condividono il piano di gio
 
 Il server Node simula la partita, assegna i posti e determina i comandi accettati a ogni tick. Il ruolo di host riguarda la stanza. Ogni client inizializza la stessa simulazione, applica le uscite e poi i comandi nell’ordine ricevuto. Un frame trasporta gli input di al massimo quattro piloti anche quando ci sono centinaia di proiettili.
 
+Prima del primo tick, ogni client segnala quando ha disegnato l’arena. Il server aspetta fino a 30 secondi e ignora i posti lasciati liberi nel frattempo. Il tempo di caricamento non viene recuperato come tempo di combattimento.
+
 Ogni 30 tick il server aggiunge un checksum a 32 bit della vista. [Il client](../src/net/client.ts) controlla continuità dei tick e checksum, segnalando al giocatore eventuali divergenze. Il controllo riguarda lo stato osservabile e può rilevare un errore interno solo quando questo modifica la vista. Quando cambia il contratto di simulazione aggiornare la versione in [protocol.ts](../src/net/protocol.ts).
 
 In co-op il client attende i comandi confermati. L’assenza di predizione rende percepibile il tempo di andata e ritorno su reti lente. Un ping ogni cinque secondi rileva connessioni interrotte. La stanza elimina il posto disconnesso e prosegue con i superstiti. Per supportare la riconnessione serviranno un’identità di sessione separata dal socket e un replay verificabile o uno snapshot completo.

@@ -65,6 +65,7 @@ export class Room {
   #simulation: Simulation | undefined
   #tick = 0
   #epoch = 0
+  #loading: Set<Seat> | undefined
   #removed: number[] = []
 
   constructor(options: RoomOptions) {
@@ -109,6 +110,7 @@ export class Room {
     const index = this.#seats.indexOf(seat)
     if (this.#phase === 'closed' || index < 0) return
     this.#seats.splice(index, 1)
+    this.#loading?.delete(seat)
     const [next] = this.#seats
     if (next === undefined) return this.#close()
     // After a game, prefer a pilot who asked for the rematch over one still looking at the results.
@@ -126,7 +128,7 @@ export class Room {
   }
 
   /** Starts the run if `seat` is the host and enough pilots are in, all ready; returns whether it did. */
-  start(seat: Seat, now: number): boolean {
+  start(seat: Seat, now: number, loadTimeoutMs = 0): boolean {
     if (this.#phase !== 'lobby' || seat.pilot.id !== this.#host || this.#seats.length < minPilots)
       return false
     if (this.#seats.some((each) => !each.ready)) return false
@@ -139,7 +141,8 @@ export class Room {
       return false
     }
     this.#phase = 'playing'
-    this.#epoch = now
+    this.#loading = loadTimeoutMs > 0 ? new Set(this.#seats) : undefined
+    this.#epoch = now + loadTimeoutMs
     this.#tick = 0
     this.#removed = []
     for (const each of this.#seats) {
@@ -147,6 +150,11 @@ export class Room {
       each.peer.send(encode({ _tag: 'start', run, id: each.pilot.id }))
     }
     return true
+  }
+
+  /** A duplicate acknowledgement or one from a departed pilot has no effect. */
+  loaded(seat: Seat) {
+    this.#loading?.delete(seat)
   }
 
   /** Records an input; one-tick actions accumulate until the next tick consumes them. */
@@ -158,6 +166,12 @@ export class Room {
   /** Simulates every tick due by `now` (milliseconds, same clock as `start`). */
   advance(now: number): void {
     if (this.#phase !== 'playing') return
+    if (this.#loading) {
+      if (this.#loading.size && now < this.#epoch) return
+      // Count combat time from here. Never replay a backlog of loading ticks.
+      this.#loading = undefined
+      this.#epoch = now
+    }
     const maxCatchUp = this.#options.maxCatchUp ?? 8
     let due = Math.floor((now - this.#epoch) / tickMs) - this.#tick
     if (due > maxCatchUp) {
@@ -233,6 +247,7 @@ export class Room {
   #close(): void {
     if (this.#phase === 'closed') return
     this.#phase = 'closed'
+    this.#loading = undefined
     this.#seats = []
     this.#removed = []
     this.#simulation = undefined

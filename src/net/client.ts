@@ -58,6 +58,8 @@ export interface Callbacks {
 export interface Connection {
   /** Asks the server to start the run: only the host can, with at least two pilots in the lobby. */
   start(): void
+  /** The first WebGL frame of this mission has been rendered. */
+  loaded(): void
   /** Sends the local input; call it freely (e.g. every animation frame): it is coalesced and one-tick actions are kept. */
   send(controls: Controls): void
   /**
@@ -193,6 +195,9 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
     start() {
       if (state === 'lobby' && seat.host === seat.id && seat.pilots >= minPilots && seat.ready >= seat.pilots)
         post({ _tag: 'start' })
+    },
+    loaded() {
+      if (state === 'playing' && tick === 0) post({ _tag: 'loaded' })
     },
     rematch() {
       if (state === 'ended') {

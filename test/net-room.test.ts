@@ -353,3 +353,37 @@ test('expiring a lobby fails everyone without further lobby updates', () => {
   for (const peer of peers) assert.equal(peer.failure, messages.expired)
   assert.equal(room.phase, 'closed')
 })
+
+test('first frame waits for every renderer and does not catch up time spent loading', () => {
+  const { room, seats } = setup()
+  room.start(seats[0]!, 100, 30_000)
+  room.loaded(seats[0]!)
+  room.loaded(seats[0]!)
+  room.advance(25100)
+  assert.equal(room.tick, 0)
+  room.loaded(seats[1]!)
+  room.advance(25150)
+  assert.equal(room.tick, 0)
+  room.advance(25150 + tickMs + 1)
+  assert.equal(room.tick, 1)
+})
+
+test('leaving during loading releases the remaining pilots and removes the seat at tick one', () => {
+  const { room, seats, peers } = setup()
+  room.start(seats[0]!, 100, 30_000)
+  room.loaded(seats[1]!)
+  room.leave(seats[0]!)
+  room.advance(200)
+  room.advance(200 + tickMs + 1)
+  assert.deepEqual(peers[1]!.of('frame')[0]?.removed, [seats[0]!.pilot.id])
+})
+
+test('a stalled renderer cannot block combat indefinitely', () => {
+  const { room, seats } = setup()
+  room.start(seats[0]!, 0, 30_000)
+  room.advance(29999)
+  assert.equal(room.tick, 0)
+  room.advance(30000)
+  room.advance(30000 + tickMs + 1)
+  assert.equal(room.tick, 1)
+})

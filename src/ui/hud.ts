@@ -21,11 +21,20 @@ export function timeLabel(ticks: number) {
   const seconds = Math.floor(ticks / 60)
   return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0')
 }
-export function hud(root: HTMLElement, world: World, controls: Input, map: Biome, pause: () => void) {
+export function hud(
+  root: HTMLElement,
+  world: World,
+  controls: Input,
+  map: Biome,
+  pause: () => void,
+  online: boolean,
+) {
   const top = el('div', 'status')
   const level = el('strong'),
     wave = el('span', 'meta')
   top.append(level, wave)
+  const squad = el('span', 'meta squad')
+  if (online) top.append(squad)
   const zone = el('div', 'zone')
   const timer = el('span', 'meta')
   zone.append(timer, button('', pause, 'tool', 'pause'))
@@ -117,6 +126,7 @@ export function hud(root: HTMLElement, world: World, controls: Input, map: Biome
   }
   return (view: View, p: Player) => {
     text(level, sectors[map].name)
+    if (online) text(squad, 'Squadra · ' + view.players.length + '/4')
     text(
       wave,
       view.tick === 0

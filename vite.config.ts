@@ -16,5 +16,5 @@ export default defineConfig({
       },
     },
   },
-  plugins: [coop({ createSimulation, warmupMs: 3000 })],
+  plugins: [coop({ createSimulation, loadTimeoutMs: 30_000 })],
 })

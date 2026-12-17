@@ -29,7 +29,8 @@ export function startSession({ run, id, profile, audio, online, changed, retry, 
   const world = createWorld(canvas, run, id, profile)
   const controls = input(canvas, overlay, world)
   controls.weapon(profile.weapon)
-  const display = hud(overlay, world, controls, run.map, pause)
+  const display = hud(overlay, world, controls, run.map, pause, !!online)
+  let firstDraw = true
   let view = simulation.view()
   let paused = false,
     finished = false,
@@ -142,6 +143,13 @@ export function startSession({ run, id, profile, audio, online, changed, retry, 
       const p = local()
       world.draw(view, p, dt)
       display(view, p)
+      if (firstDraw && online) {
+        firstDraw = false
+        // Give the browser a chance to present the arena before allowing tick 1.
+        requestAnimationFrame(() => {
+          if (!disposed) online.loaded()
+        })
+      }
     }
     if (!finished) frame = requestAnimationFrame(render)
   }
