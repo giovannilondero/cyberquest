@@ -1,0 +1,6 @@
+{
+  // Type checks the offline renderer: `pnpm exec tsc -p audio-source`.
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "types": ["node"], "lib": ["ES2023"] },
+  "include": ["*.ts"]
+}
