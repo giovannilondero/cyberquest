@@ -1,0 +1,179 @@
+import { Gamepad, Keyboard } from '@typeonce/ritmo-browser'
+import type { Controls, Player } from './game.ts'
+import type { World } from './render/world.ts'
+import { el } from './ui/elements.ts'
+
+function stick(parent: HTMLElement, side: 'left' | 'right') {
+  const base = el('div', 'stick ' + side)
+  const knob = el('span')
+  base.append(knob)
+  parent.append(base)
+  let pointer = -1,
+    x = 0,
+    y = 0
+  function release() {
+    pointer = -1
+    x = y = 0
+    knob.style.transform = ''
+  }
+  function update(e: PointerEvent) {
+    if (pointer !== e.pointerId) return
+    const rect = base.getBoundingClientRect()
+    const dx = e.clientX - rect.x - rect.width * 0.5
+    const dy = e.clientY - rect.y - rect.height * 0.5
+    const max = rect.width * 0.38
+    const r = Math.max(max, Math.hypot(dx, dy))
+    x = dx / r
+    y = dy / r
+    knob.style.transform = 'translate(' + x * max + 'px,' + y * max + 'px)'
+  }
+  base.onpointerdown = (e) => {
+    pointer = e.pointerId
+    base.setPointerCapture(pointer)
+    update(e)
+  }
+  base.onpointermove = update
+  base.onlostpointercapture = release
+  return { release, read: () => ({ x, y }) }
+}
+
+export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World) {
+  const keyboard = Keyboard.actions(window, {
+    move: Keyboard.vector({ up: ['w'], down: ['s'], left: ['a'], right: ['d'] }),
+    aim: Keyboard.vector({
+      up: ['ArrowUp'],
+      down: ['ArrowDown'],
+      left: ['ArrowLeft'],
+      right: ['ArrowRight'],
+    }),
+    dash: [' ', 'Shift'],
+    hack: ['e'],
+    pause: ['Escape', 'p'],
+    one: ['1'],
+    two: ['2'],
+    three: ['3'],
+    four: ['4'],
+  })
+  const pad = Gamepad.actions(window, {
+    move: Gamepad.vector({ stick: 'left' }),
+    aim: Gamepad.vector({ stick: 'right' }),
+    dash: ['leftTrigger', 'south'],
+    hack: ['rightTrigger', 'west'],
+    next: ['rightBumper'],
+    previous: ['leftBumper'],
+    pause: ['start'],
+  })
+  const left = stick(hud, 'left'),
+    right = stick(hud, 'right')
+  let weapon = 0,
+    held = false,
+    tapped = false,
+    hack = false,
+    dash = false,
+    choice = -1
+  let px = innerWidth * 0.5,
+    py = innerHeight * 0.25,
+    yaw = Math.PI,
+    mouse = true
+  const stop = new AbortController()
+  const opts = { signal: stop.signal }
+  function point(e: PointerEvent) {
+    mouse = true
+    px = e.clientX
+    py = e.clientY
+  }
+  canvas.addEventListener('pointermove', point, opts)
+  canvas.addEventListener(
+    'pointerdown',
+    (e) => {
+      point(e)
+      canvas.setPointerCapture(e.pointerId)
+      if (e.button === 0) held = tapped = true
+      if (e.button === 2) hack = true
+    },
+    opts,
+  )
+  canvas.addEventListener(
+    'pointerup',
+    () => {
+      held = false
+    },
+    opts,
+  )
+  canvas.addEventListener(
+    'lostpointercapture',
+    () => {
+      held = false
+    },
+    opts,
+  )
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault(), opts)
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      weapon = (weapon + Math.sign(e.deltaY) + 4) % 4
+    },
+    opts,
+  )
+  function clear() {
+    held = tapped = hack = dash = false
+    choice = -1
+    left.release()
+    right.release()
+    keyboard.snapshot()
+    pad.snapshot()
+  }
+  return {
+    clear,
+    weapon: (index: number) => {
+      weapon = index
+    },
+    hack: () => {
+      hack = true
+    },
+    dash: () => {
+      dash = true
+    },
+    choose: (i: number) => {
+      choice = i
+    },
+    sample(p: Player, active: boolean): { controls: Controls; pause: boolean } {
+      const { actions, vectors } = keyboard.snapshot()
+      const gamepad = pad.snapshot()
+      const buttons = gamepad.actions
+      if (active && buttons.next.pressed) weapon = (weapon + 1) % 4
+      if (active && buttons.previous.pressed) weapon = (weapon + 3) % 4
+      const { one, two, three, four } = actions
+      const change = [one, two, three, four].findIndex((a) => a.pressed)
+      if (change !== -1 && active) weapon = change
+      const touch = right.read()
+      const analog = gamepad.vectors.aim
+      const aim = Math.hypot(touch.x, touch.y) > 0.2 ? touch : analog.x || analog.y ? analog : vectors.aim
+      const shooting = aim.x !== 0 || aim.y !== 0
+      if (shooting) {
+        mouse = false
+        yaw = Math.atan2(aim.x, aim.y)
+      } else if (mouse) yaw = world.aim(px, py, p)
+      const move = left.read()
+      const controls: Controls = {
+        x: active ? move.x || vectors.move.x || gamepad.vectors.move.x : 0,
+        z: active ? move.y || vectors.move.y || gamepad.vectors.move.y : 0,
+        yaw,
+        weapon,
+        choice,
+        fire: active && (held || tapped || shooting),
+        dash: active && (dash || actions.dash.pressed || buttons.dash.pressed),
+        hack: active && (hack || actions.hack.pressed || buttons.hack.pressed),
+      }
+      choice = -1
+      tapped = dash = hack = false
+      return { controls, pause: active && (actions.pause.pressed || buttons.pause.pressed) }
+    },
+    dispose() {
+      stop.abort()
+      keyboard.dispose()
+      pad.dispose()
+    },
+  }
+}
+export type Input = ReturnType<typeof input>

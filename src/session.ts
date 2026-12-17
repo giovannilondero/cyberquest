@@ -1,0 +1,167 @@
+import { neutral, type Run, type Command } from './game.ts'
+import { createSimulation } from './sim/index.ts'
+import { HZ } from './sim/catalog.ts'
+import { createWorld } from './render/world.ts'
+import { input } from './input.ts'
+import { button, el, get, notify } from './ui/elements.ts'
+import { hud } from './ui/hud.ts'
+import { draft, outcome } from './ui/progress.ts'
+import { closePanel, openPanel, help, settings } from './ui/panel.ts'
+import type { Connection } from './net/client.ts'
+import type { Profile } from './profile.ts'
+import type { createAudio } from './audio/index.ts'
+
+interface SessionOptions {
+  run: Run
+  id: number
+  profile: Profile
+  audio: ReturnType<typeof createAudio>
+  online: Connection | undefined
+  changed: () => void
+  retry: () => void
+  exit: () => void
+}
+
+export function startSession({ run, id, profile, audio, online, changed, retry, exit }: SessionOptions) {
+  const canvas = get<HTMLCanvasElement>('world')
+  const overlay = get('hud')
+  const simulation = createSimulation(run)
+  const world = createWorld(canvas, run, id, profile)
+  const controls = input(canvas, overlay, world)
+  controls.weapon(profile.weapon)
+  const display = hud(overlay, world, controls, run.map, pause)
+  let view = simulation.view()
+  let paused = false,
+    finished = false,
+    disposed = false
+  let frame = 0,
+    last = 0,
+    elapsed = 0
+  let progress: ReturnType<typeof draft> | undefined
+  const local = () => view.players.find((p) => p.id === id)!
+  function resume() {
+    closePanel()
+    canvas.focus()
+    last = elapsed = 0
+    controls.clear()
+    paused = false
+  }
+  function pause() {
+    if (view.phase !== 'fight' || finished) return
+    paused = true
+    controls.clear()
+    online?.send({ ...neutral, weapon: local().weapon })
+    const panel = openPanel(
+      online ? 'Menu squadra' : 'In pausa',
+      online ? 'Co-op   /   Partita in corso' : 'In solo',
+      resume,
+    )
+    if (online) panel.append(el('p', 'hint', 'La partita continua per tutti mentre il menu è aperto.'))
+    panel.append(
+      button('Riprendi', resume, 'row primary', 'play'),
+      button('Comandi', () => help(pause), 'row', 'keyboard'),
+      button('Impostazioni', () => settings(profile, changed, pause), 'row', 'settings'),
+      button('Abbandona partita', exit, 'flat', 'back'),
+    )
+  }
+  function blur() {
+    // Preserve a draft selection until the next sample, even when focus moves away.
+    if(view.phase!=='fight'||finished)return
+    controls.clear()
+    if (!paused && !finished && !online && view.phase === 'fight') pause()
+    online?.send({ ...neutral, weapon: local().weapon })
+  }
+  function transition() {
+    controls.clear()
+    paused = false
+    if (view.phase === 'draft') {
+      audio.ui('draft')
+      progress = draft(local(), view.wave, controls.choose, exit)
+    } else if (view.phase === 'fight') {
+      progress = undefined
+      resume()
+      audio.track(view.wave === 4 ? 'boss' : 'battle')
+    } else {
+      finished = true
+      const player = local()
+      profile.runs++
+      profile.wins += Number(view.phase === 'won')
+      profile.kills += player.kills
+      profile.best = Math.max(profile.best, player.kills)
+      changed()
+      audio.track('off')
+      audio.ui(view.phase)
+      outcome(view, player, run.map, retry, exit, !!online)
+    }
+  }
+  function advance(commands: Command[], removed: number[]) {
+    if (disposed || finished) return
+    for (const removedId of removed) {
+      const player = view.players.find((p) => p.id === removedId)
+      if (player) notify(player.name + ' ha lasciato la partita')
+      simulation.remove(removedId)
+    }
+    const phase = view.phase
+    view = simulation.step(commands)
+    if (view.events.length) {
+      audio.play(view.events, id)
+      world.emit(view.events)
+      if (view.events.some((e) => e.kind === 'chain')) notify('Breccia concatenata  ·  +50% raggio')
+    }
+    if (view.phase !== phase) transition()
+    progress?.(view.draftSeconds)
+    return view
+  }
+  function render(now: number) {
+    if (disposed) return
+    const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
+    last = now
+    if (!paused && !finished) {
+      if (!online) elapsed += dt * HZ
+      // Consume pressed edges only when the simulation can accept them.
+      if (online || elapsed >= 1) {
+        const { controls: state, pause: requested } = controls.sample(local(), view.phase === 'fight')
+        if (requested) pause()
+        else if (online) online.send(state)
+        else {
+          const command = { ...state, id }
+          while (elapsed >= 1 && !finished) {
+            elapsed--
+            advance([command], [])
+            command.hack = command.dash = false
+            command.choice = -1
+            if (view.phase === 'draft') {
+              elapsed = 0
+              break
+            }
+          }
+        }
+      }
+    }
+    if (!paused || online) {
+      const p = local()
+      world.draw(view, p, dt)
+      display(view, p)
+    }
+    if (!finished) frame = requestAnimationFrame(render)
+  }
+  canvas.tabIndex = -1
+  canvas.hidden = overlay.hidden = false
+  window.addEventListener('blur', blur)
+  resume()
+  audio.ui('start')
+  audio.track('battle')
+  frame = requestAnimationFrame(render)
+  return {
+    advance,
+    dispose() {
+      disposed = true
+      cancelAnimationFrame(frame)
+      window.removeEventListener('blur', blur)
+      controls.dispose()
+      world.dispose()
+      canvas.hidden = overlay.hidden = true
+      overlay.replaceChildren()
+    },
+  }
+}

@@ -1,0 +1,356 @@
+@layer components {
+  #world {
+    cursor: crosshair;
+    touch-action: none;
+  }
+  #hud {
+    pointer-events: none;
+    --gap: clamp(16px, 2.1vw, 38px);
+    text-transform: uppercase;
+    touch-action: none;
+  }
+  #hud button,
+  .stick {
+    pointer-events: auto;
+  }
+  .markers,
+  .alert {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .alert {
+    background: radial-gradient(ellipse at center, transparent 45%, #ff263370);
+    opacity: 0;
+  }
+  .status,
+  .zone,
+  .health,
+  .guns,
+  .skills,
+  .boss,
+  .tips,
+  .stick {
+    position: absolute;
+  }
+  .status,
+  .health,
+  .ability,
+  .slot,
+  .tips,
+  .boss,
+  .zone .meta {
+    background: #071017d9;
+    border: 1px solid var(--line);
+    padding: 11px 16px;
+  }
+  .status,
+  .zone,
+  .boss {
+    top: var(--gap);
+  }
+  .status,
+  .health {
+    left: var(--gap);
+  }
+  .zone,
+  .skills {
+    right: var(--gap);
+  }
+  .status {
+    display: grid;
+    gap: 7px;
+    border-left: 3px solid var(--accent);
+  }
+  .status strong,
+  .health strong,
+  .ability,
+  .slot {
+    font: 700 clamp(18px, 1.52vw, 27px)/1 var(--display);
+    letter-spacing: 0.035em;
+  }
+  .zone,
+  .guns,
+  .skills,
+  .ability,
+  .slot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .zone .meta {
+    font-size: 14px;
+  }
+  .zone .tool {
+    width: 42px;
+    height: 42px;
+  }
+  .health,
+  .guns,
+  .skills {
+    bottom: var(--gap);
+  }
+  .health {
+    width: clamp(214px, 21vw, 370px);
+  }
+  .health .actions {
+    gap: 9px;
+  }
+  .health .meta {
+    margin-left: auto;
+  }
+  .bar {
+    background: #ffffff30;
+    height: 6px;
+    margin-top: 8px;
+    overflow: hidden;
+  }
+  .bar div {
+    background: var(--accent);
+    height: 100%;
+    transform-origin: 0 50%;
+  }
+  .skills {
+    gap: 8px;
+  }
+  .ability {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 7px;
+    font-size: 17px;
+  }
+  .ability .bar {
+    grid-column: span 2;
+    margin: 2px 0 0;
+    height: 4px;
+  }
+  .ability.ready .bar div {
+    background: var(--ready);
+  }
+  .ability.ready {
+    color: var(--ready);
+  }
+  .slot {
+    flex-direction: column;
+    min-width: clamp(66px, 5.6vw, 104px);
+    font-size: 16px;
+    padding: 8px 10px;
+    gap: 4px;
+  }
+  .slot.active {
+    background: var(--accent);
+    color: var(--ink);
+    border-color: transparent;
+  }
+  #hud kbd {
+    font: bold 11px/1.35 var(--mono);
+    letter-spacing: 0.02em;
+    border: 0;
+    background: none;
+    padding: 0;
+  }
+  .guns,
+  .boss,
+  .tips {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .boss {
+    width: min(36vw, 500px);
+    text-align: center;
+  }
+  .boss .bar div {
+    background: #ff325f;
+  }
+  .tips {
+    bottom: calc(var(--gap) + 77px);
+    text-align: center;
+    white-space: pre-wrap;
+    max-width: 90vw;
+  }
+  .stick {
+    display: none;
+    width: 108px;
+    aspect-ratio: 1;
+    border: 1px solid #fff9;
+    border-radius: 50%;
+    background: #0005;
+    touch-action: none;
+    bottom: 18px;
+  }
+  .stick span {
+    background: #fffa;
+    width: 38%;
+    height: 38%;
+    border-radius: 50%;
+  }
+  .stick.left {
+    left: 22px;
+  }
+  .stick.right {
+    right: 22px;
+  }
+  @media (max-width: 980px) {
+    .slot span,
+    .ability kbd {
+      display: none;
+    }
+    .slot {
+      min-width: 36px;
+      padding: 12px 8px;
+    }
+    .ability {
+      display: block;
+      font-size: 14px;
+      padding: 11px;
+    }
+    .ability .bar {
+      margin-top: 5px;
+    }
+    .health {
+      width: 190px;
+    }
+    .health strong {
+      font-size: 16px;
+    }
+    .health .meta {
+      font-size: 10px;
+    }
+  }
+  @media (pointer: coarse) {
+    .stick {
+      display: grid;
+      place-items: center;
+    }
+    .health {
+      bottom: 150px;
+      scale: 0.85;
+      transform-origin: left;
+    }
+    .skills {
+      bottom: 146px;
+    }
+    .ability kbd {
+      display: none;
+    }
+    .ability {
+      display: block;
+    }
+    .ability .bar {
+      margin-top: 5px;
+    }
+  }
+  @media (max-width: 640px), (max-height: 510px) {
+    #hud {
+      --gap: 8px;
+    }
+    .status,
+    .zone .meta,
+    .health,
+    .boss {
+      padding: 7px 9px;
+    }
+    .status strong {
+      font-size: 15px;
+    }
+    .status .meta,
+    .zone .meta {
+      font-size: 9px;
+    }
+    .guns {
+      gap: 3px;
+    }
+    .tips {
+      max-width: 44vw;
+      padding: 6px;
+      font-size: 9px;
+      bottom: 58px;
+    }
+    .boss {
+      top: 69px;
+      width: 42vw;
+      padding: 3px;
+    }
+    .bar {
+      height: 4px;
+    }
+    .health {
+      width: 140px;
+    }
+    .health .meta {
+      display: none;
+    }
+  }
+  @media (max-width: 580px) {
+    .guns {
+      bottom: 10px;
+    }
+    .stick {
+      width: min(96px, 24vw);
+      bottom: 58px;
+    }
+    .tips {
+      top: 22%;
+      bottom: auto;
+      max-width: 90vw;
+    }
+    .skills,
+    .health {
+      bottom: 160px;
+    }
+    .ability {
+      padding: 7px;
+    }
+  }
+}
+@layer components {
+  .weapon {
+    width: 48px;
+    height: 20px;
+  }
+  .slot {
+    position: relative;
+    padding-inline: 12px;
+  }
+  #hud .slot kbd {
+    position: absolute;
+    top: 3px;
+    left: 5px;
+    font-size: 10px;
+  }
+  .slot .weapon {
+    margin-left: 7px;
+  }
+  .slot:hover {
+    border-color: var(--text);
+  }
+  .preview-guns {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+  .preview-guns .chip {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+  }
+  @media (max-width: 980px) {
+    .slot {
+      padding: 10px 6px;
+    }
+    .slot .weapon {
+      width: 34px;
+    }
+  }
+  @media (max-width: 720px) {
+    .slot .weapon {
+      width: 27px;
+    }
+    .slot {
+      padding: 8px 1px;
+    }
+  }
+}

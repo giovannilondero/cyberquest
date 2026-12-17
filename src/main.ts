@@ -1,0 +1,222 @@
+import '@fontsource/barlow-condensed/latin-700.css'
+import '@fontsource/barlow-condensed/latin-800.css'
+import '@fontsource/barlow/latin-500.css'
+import '@fontsource/ibm-plex-mono/latin-500.css'
+import './ui/base.css'
+import { embers } from './ui/atmosphere.ts'
+import './ui/panel.css'
+import './ui/hud.css'
+import { get, mountIcons, button, icon, notify, el } from './ui/elements.ts'
+import { readProfile, save } from './profile.ts'
+import { help, settings, promptName, closePanel, openPanel } from './ui/panel.ts'
+import { garage, mapSelect, networkMenu, room } from './ui/setup.ts'
+import { connect, type Connection } from './net/client.ts'
+import { createAudio } from './audio/index.ts'
+import type { Run } from './game.ts'
+import type { startSession } from './session.ts'
+
+mountIcons()
+const sparks = embers(get('embers'))
+sparks(true)
+const profile = readProfile()
+const audio = createAudio()
+const sound = get('sound'),
+  fullscreen = get('fullscreen')
+let session: ReturnType<typeof startSession> | undefined
+let connection: Connection | undefined
+let loading = 0
+
+function sync() {
+  get('alias').textContent = profile.name
+  audio.volume(profile.muted ? 0 : profile.music, profile.muted ? 0 : profile.sfx)
+  sound.replaceChildren(icon(profile.muted ? 'mute' : 'volume'))
+  sound.ariaLabel = profile.muted ? 'Attiva audio' : 'Disattiva audio'
+}
+function changed() {
+  sync()
+  if (!save(profile)) notify('Salvataggio locale non disponibile.')
+}
+function dispose() {
+  loading++
+  connection?.close()
+  session?.dispose()
+  connection = undefined
+  session = undefined
+}
+function title(active: boolean) {
+  get('home').hidden = get('cover').hidden = !active
+  sparks(active)
+}
+function home() {
+  dispose()
+  title(true)
+  closePanel()
+  changed()
+  audio.track('menu')
+}
+function fail(error: unknown) {
+  console.error(error)
+  home()
+  const s = openPanel('Avvio non riuscito', 'Grafica 3D', home)
+  s.append(
+    el('p', '', 'Verifica che WebGL 2 e l’accelerazione grafica siano abilitati nel browser.'),
+    button('Riprova', home, 'row', 'back'),
+  )
+}
+async function hangar(done: () => void) {
+  const request = ++loading
+  openPanel('Caricamento…', 'Hangar', done)
+  try {
+    const { studio } = await import('./render/studio.ts')
+    if (request !== loading) return
+    const canvas = el('canvas')
+    const preview = studio(canvas)
+    garage(
+      profile,
+      canvas,
+      (weapon) => preview.change(profile.loadout, weapon),
+      () => {
+        preview.dispose()
+        changed()
+        done()
+      },
+    )
+  } catch (e) {
+    if (request === loading) fail(e)
+  }
+}
+function start(create: typeof startSession, run: Run, id: number) {
+  title(false)
+  try {
+    session = create({
+      run,
+      id,
+      profile,
+      audio,
+      online: connection,
+      changed,
+      exit: home,
+      retry: () => {
+        if (connection) {
+          session?.dispose()
+          session = undefined
+          title(true)
+          audio.track('menu')
+          updateLobby = room(coop, () => connection?.start())
+          connection.rematch()
+        } else {
+          home()
+          void solo()
+        }
+      },
+    })
+  } catch (e) {
+    fail(e)
+  }
+}
+async function solo() {
+  const request = ++loading
+  changed()
+  openPanel('Connessione…', 'In solo', home)
+  try {
+    const { startSession } = await import('./session.ts')
+    if (request !== loading) return
+    start(
+      startSession,
+      {
+        map: profile.map,
+        seed: crypto.getRandomValues(new Uint32Array(1))[0]!,
+        pilots: [{ id: 1, name: profile.name, loadout: profile.loadout }],
+      },
+      1,
+    )
+  } catch (e) {
+    if (request === loading) fail(e)
+  }
+}
+let updateLobby: ReturnType<typeof room>
+async function lobby(code: string) {
+  const request = ++loading
+  changed()
+  updateLobby = room(coop, () => connection?.start())
+  try {
+    const { startSession } = await import('./session.ts')
+    if (request !== loading) return
+    connection = connect(
+      { code, map: profile.map, name: profile.name, loadout: profile.loadout },
+      {
+        lobby: (data) => updateLobby(data),
+        start: (run, id) => start(startSession, run, id),
+        frame: (commands, removed) => session?.advance(commands, removed),
+        error: (message) => {
+          home()
+          coop()
+          notify(message)
+        },
+      },
+    )
+  } catch (e) {
+    if (request === loading) fail(e)
+  }
+}
+function choose(team: boolean) {
+  loading++
+  mapSelect(
+    profile,
+    team,
+    team ? coop : home,
+    () => hangar(() => choose(team)),
+    team ? () => lobby('') : solo,
+  )
+}
+function coop() {
+  dispose()
+  networkMenu(
+    home,
+    () => choose(true),
+    lobby,
+    () => hangar(coop),
+  )
+}
+get('solo').onclick = () => choose(false)
+get('coop').onclick = coop
+get('hangar').onclick = () => hangar(home)
+get('settings').onclick = () => settings(profile, changed, home)
+get('profile').onclick = () => promptName(profile, home)
+get('help').onclick = () => help(home)
+sound.onclick = () => {
+  profile.muted = !profile.muted
+  changed()
+}
+fullscreen.hidden = !document.fullscreenEnabled
+fullscreen.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch {
+    notify('Schermo intero non disponibile.')
+  }
+}
+document.onfullscreenchange = () => {
+  fullscreen.replaceChildren(icon(document.fullscreenElement ? 'collapse' : 'expand'))
+  fullscreen.ariaLabel = document.fullscreenElement ? 'Esci da schermo intero' : 'Schermo intero'
+}
+function unlock() {
+  audio.unlock()
+  audio.track('menu')
+  document.removeEventListener('keydown', unlock)
+  document.removeEventListener('pointerdown', unlock)
+}
+document.addEventListener('keydown', unlock)
+document.addEventListener('pointerdown', unlock)
+document.addEventListener(
+  'click',
+  (e) => {
+    if (e.target instanceof Element && e.target.closest('button')) audio.ui('click')
+  },
+  true,
+)
+document.addEventListener('pointerover', (e) => {
+  if (e.target instanceof Element && e.target.matches('button')) audio.ui('hover')
+})
+sync()

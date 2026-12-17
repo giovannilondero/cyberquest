@@ -1,0 +1,170 @@
+import * as T from 'three'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { createArena } from './arena.ts'
+import { createEffects } from './fx.ts'
+import { createMonsters } from './monsters.ts'
+import { createMech } from './mech.ts'
+import { environment } from './studio.ts'
+import type { Run, View, Player, GameEvent } from '../game.ts'
+import type { Profile } from '../profile.ts'
+
+const accents = [0xff561c, 0x33dfff, 0x91fd42, 0xc17aff]
+const pitch = T.MathUtils.degToRad(62)
+function postprocess(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera) {
+  const composer = new EffectComposer(renderer)
+  composer.addPass(new RenderPass(scene, camera))
+  composer.addPass(new UnrealBloomPass(new T.Vector2(1, 1), 0.20, 0.22, 1.15))
+  composer.addPass(new OutputPass())
+  return composer
+}
+
+export function createWorld(canvas: HTMLCanvasElement, run: Run, id: number, profile: Profile) {
+  const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance', antialias: true })
+  const high =
+    profile.quality === 'high' ||
+    (profile.quality === 'auto' &&
+      navigator.hardwareConcurrency >= 6 &&
+      !matchMedia('(pointer:coarse)').matches)
+  renderer.toneMapping = T.ACESFilmicToneMapping
+  renderer.toneMappingExposure = run.map==='forest'?.78:run.map==='abyss'?.95:1.13
+  renderer.shadowMap.enabled = high
+  renderer.shadowMap.type = T.PCFShadowMap
+  const scene = new T.Scene()
+  const camera = new T.PerspectiveCamera(32, 1, 0.4, 145)
+  const disposeEnv = environment(renderer, scene)
+  const arena = createArena(scene, run.map, high)
+  if (run.map === 'rain') {
+    scene.add(new T.HemisphereLight(0xc9e5ff, 0x899bd1, 0.64))
+    scene.environmentIntensity = 0.48
+  }
+  if(run.map==='forest'){
+   scene.environmentIntensity=.15
+   if(scene.fog instanceof T.FogExp2)scene.fog.color.setRGB(.10,.18,.15)
+  }
+  const monsters = createMonsters(scene, run.map)
+  const fx = createEffects(scene, high)
+  const mechs = new Map<number, ReturnType<typeof createMech>>()
+  for (const [i, p] of run.pilots.entries()) {
+    const m = createMech(p.loadout.legs, p.loadout.armor, accents[i] ?? 0xff561c)
+    scene.add(m.root)
+    mechs.set(p.id, m)
+  }
+  let motionTick = -1
+  const moving = new Set<number>()
+  const composer = high ? postprocess(renderer, scene, camera) : null
+  let quality = high ? 1 : 0.9,
+    slow = 0,
+    frames = 0
+  let distance = 34, framing = 1
+  function resize() {
+    const w = Math.max(1, innerWidth),
+      h = Math.max(1, innerHeight)
+    const dpr = Math.min(devicePixelRatio, Math.sqrt((high ? 2_600_000 : 1_300_000) / (w * h)), 1.6) * quality
+    renderer.setPixelRatio(dpr)
+    renderer.setSize(w, h, false)
+    composer?.setPixelRatio(dpr)
+    composer?.setSize(w, h)
+    camera.aspect = w / h
+    distance = Math.max(22.7, Math.min(35, 29 / camera.aspect)) / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    camera.updateProjectionMatrix()
+  }
+  resize()
+  window.addEventListener('resize', resize)
+  const ray = new T.Raycaster()
+  const plane = new T.Plane(new T.Vector3(0, 1, 0), -0.85)
+  const target = new T.Vector3()
+  const pointer = new T.Vector2()
+  let cx = 0,
+    cz = 0,
+    shake = 0,
+    time = 0
+  function position() {
+    const a = shake * Math.sin(time * 157),
+      b = shake * Math.cos(time * 109)
+    camera.position.set(cx + a, distance * framing * Math.sin(pitch), cz + b + distance * framing * Math.cos(pitch))
+    camera.lookAt(cx + a, 0, cz + b)
+    camera.updateMatrixWorld()
+  }
+  position()
+  return {
+    aim(x: number, y: number, p: Player) {
+      pointer.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2)
+      ray.setFromCamera(pointer, camera)
+      ray.ray.intersectPlane(plane, target)
+      return Math.atan2(target.x - p.x, target.z - p.z)
+    },
+    project(x: number, y: number, z: number) {
+      target.set(x, y, z).project(camera)
+      return { x: ((1 + target.x) * innerWidth) / 2, y: ((1 - target.y) * innerHeight) / 2 }
+    },
+    emit(events: readonly GameEvent[]) {
+      fx.emit(events, id)
+      if (profile.shake)
+        for (const e of events)
+          if (e.playerId === id) {
+            if (e.kind === 'hurt' || e.kind === 'hack') shake = 0.23
+            if (e.kind === 'shot' && e.value !== 0) shake = Math.max(shake, 0.065)
+          }
+    },
+    draw(view: View, p: Player, dt: number) {
+      time += dt
+      shake *= Math.exp(-dt * 12)
+      const ease = frames ? 1 - Math.exp(-9 * dt) : 1
+      // During a boss fight leave room to read the origin of each volley.
+      // Limit the offset so the pilot stays in view, even on a narrow phone.
+      const boss=view.enemies.find(enemy=>enemy.kind==='boss')
+      const limitX=Math.min(7, camera.aspect*6)
+      const focusX=boss?p.x+T.MathUtils.clamp((boss.x-p.x)*.45,-limitX,limitX):p.x
+      const focusZ=boss?p.z+T.MathUtils.clamp((boss.z-p.z)*.46,-5.5,5.5):p.z
+      framing += ((boss?1.19:1)-framing)*(frames ? 1-Math.exp(-3*dt):1)
+      cx += (T.MathUtils.clamp(focusX, -16, 16) - cx) * ease
+      cz += (T.MathUtils.clamp(focusZ, -12, 12) - cz) * ease
+      position()
+      arena.update(time, p.x, p.z)
+      for (const [key, mech] of mechs) {
+        const player = view.players.find((v) => v.id === key)
+        mech.root.visible = !!player
+        if (!player) continue
+        // On high-refresh displays several frames may show the same simulation tick.
+        if (view.tick !== motionTick) {
+          const {x,z} = mech.root.position
+          if(motionTick >= 0 && player.hp>0 && Math.hypot(x-player.x,z-player.z)>.001) moving.add(key)
+          else moving.delete(key)
+        }
+        mech.root.position.set(player.x, player.hp > 0 ? 0 : -0.15, player.z)
+        mech.root.rotation.set(0, player.yaw, player.hp <= 0 ? 1.27 : 0, 'YXZ')
+        mech.update(time, moving.has(key) ? 1 : 0, player.recoil, player.weapon)
+      }
+      motionTick = view.tick
+      monsters.update(view.enemies, time)
+      fx.update(view, dt, id)
+      if (composer) composer.render(dt)
+      else renderer.render(scene, camera)
+      // Step down only after sustained pressure. Ignore loading, tab changes and spikes.
+      frames++
+      if (profile.quality === 'auto' && frames > 30 && quality > 0.56) {
+        slow = Math.max(0, slow + (dt > 0.026 ? 1 : -2))
+        if (slow >= 40) {
+          quality *= 0.8
+          slow = 0
+          resize()
+        }
+      }
+    },
+    dispose() {
+      window.removeEventListener('resize', resize)
+      for (const mech of mechs.values()) mech.dispose()
+      fx.dispose()
+      monsters.dispose()
+      arena.dispose()
+      disposeEnv()
+      for (const pass of composer?.passes ?? []) pass.dispose()
+      composer?.dispose()
+      renderer.dispose()
+    },
+  }
+}
+export type World = ReturnType<typeof createWorld>

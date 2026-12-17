@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 907 120">
+<title>Cyberquest</title>
+<defs>
+<path id="e" d="M0 0H75L71 21H25V39H68V59H25V79H75V100H0Z"/>
+<mask id="cut"><path fill="white" d="M0 0H920V120H0Z"/><path d="M0 75H100L76 77H0ZM309 9H427L352 11H309ZM625 85H824L750 87H625ZM501 46H595L573 47H501Z"/></mask>
+</defs>
+<g mask="url(#cut)" fill="#f3f5f4">
+<g transform="translate(22 4) skewX(-11)" fill-rule="evenodd">
+<path d="M18 0H82L78 22H30L26 26V74L30 78H82L78 100H16L0 84V18Z"/>
+<path transform="translate(86)" d="M0 0H28L46 37 63 0H90L58 59V100H32V59Z"/>
+<path transform="translate(180)" d="M0 0H67L82 15V41L73 50 83 60V85L68 100H0ZM25 20V40H54L57 37V23L54 20ZM25 59V80H54L58 76V63L54 59Z"/>
+<use href="#e" x="271"/>
+<path transform="translate(353)" d="M0 0H69L84 15V51L68 67 88 100H59L40 68H26V100H0ZM26 21V47H54L58 43V25L54 21Z"/>
+<g fill="#ff5825">
+<path transform="translate(447)" d="M16 0H69L85 16V84L77 92 94 111H65L55 100H16L0 84V16ZM30 21 25 26V74L30 79H55L60 74V26L55 21Z"/>
+<path transform="translate(540)" d="M0 0H26V74L31 79H53L58 74V0H84V84L68 100H16L0 84Z"/>
+<use href="#e" x="632"/>
+<path transform="translate(712)" d="M15 0H81L77 21H29L25 25V35L29 39H66L81 54V84L65 100H0L4 79H52L56 75V64L52 60H15L0 45V15Z"/>
+<path transform="translate(800)" d="M0 0H83L79 22H53V100H27V22H0Z"/>
+</g></g></g></svg>

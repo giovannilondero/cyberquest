@@ -1,0 +1,9 @@
+#!/bin/sh
+# pnpm installed with its standalone installer may live outside a login shell's PATH.
+set -eu
+cd "$(dirname "$0")"
+if ! command -v pnpm >/dev/null || ! command -v node >/dev/null; then
+  export PATH="${PNPM_HOME:-$HOME/.local/share/pnpm}/bin:$PATH"
+fi
+if [ ! -x node_modules/.bin/vite ]; then pnpm install --frozen-lockfile; fi
+exec pnpm dev "$@"

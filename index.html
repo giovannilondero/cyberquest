@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Cyberquest</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="preload" href="/cover.webp" as="image" />
+    <meta name="theme-color" content="#0b1014" />
+  </head>
+  <body>
+    <main>
+      <div id="cover" aria-hidden="true"><canvas id="embers"></canvas></div>
+      <section id="home">
+        <header>
+          <button id="profile" aria-label="Modifica nome hacker">
+            <span class="avatar"><i data-icon="pilot"></i></span>
+            <span
+              ><strong id="alias">Hacker_01</strong><small><b></b>Connesso</small></span
+            >
+          </button>
+          <div class="tools">
+            <button class="tool" id="sound" aria-label="Disattiva audio"><i data-icon="volume"></i></button>
+            <button class="tool" id="fullscreen" aria-label="Schermo intero">
+              <i data-icon="expand"></i>
+            </button>
+          </div>
+        </header>
+        <div class="landing">
+          <h1><img src="/title.svg" alt="Cyberquest" /></h1>
+          <nav aria-label="Menu principale">
+            <button class="row primary" id="solo">
+              <i data-icon="play"></i>Gioca in solo<i data-icon="next"></i>
+            </button>
+            <button class="row" id="coop"><i data-icon="group"></i>Co-op<span class="meta">2–4</span></button>
+            <button class="row" id="hangar"><i data-icon="box"></i>Hangar</button>
+            <button class="row" id="settings"><i data-icon="settings"></i>Impostazioni</button>
+          </nav>
+        </div>
+        <footer>
+          <button id="help"><i data-icon="keyboard"></i>Comandi</button>
+          <span class="version">V.0.1.0 <span></span></span>
+        </footer>
+      </section>
+      <canvas id="world" hidden aria-label="Campo di gioco 3D"></canvas>
+      <div id="hud" hidden></div>
+      <dialog id="panel" aria-labelledby="heading"></dialog>
+      <output id="message" hidden></output>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

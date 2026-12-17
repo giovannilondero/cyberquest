@@ -1,0 +1,118 @@
+// Materials and textures shared by every mech instance (ref-counted). Colours
+// live in vertex colours, so one material set serves every accent and armour.
+import * as THREE from 'three'
+import type {Slot} from './kit.ts'
+import {clothMaps, decalAtlas, flashTexture, metalMaps, paintMaps} from './textures.ts'
+
+export interface MechMaterials {
+  readonly slots: Readonly<Record<Slot, THREE.Material>>
+  /** Trailing scarf: torn alpha, double sided. */
+  readonly scarf: THREE.MeshStandardMaterial
+  /** Additive muzzle flash. */
+  readonly flash: THREE.MeshBasicMaterial
+  /** Emissive glow material (visor, lights); its colour scales intensity. */
+  readonly glow: THREE.MeshBasicMaterial
+}
+
+let shared: {materials: MechMaterials; dispose: () => void; refs: number} | undefined
+
+function create(): {materials: MechMaterials; dispose: () => void} {
+  const paintTex = paintMaps()
+  const metalTex = metalMaps()
+  const clothTex = clothMaps()
+  const atlas = decalAtlas()
+  const flashTex = flashTexture()
+
+  const paint = new THREE.MeshPhysicalMaterial({
+    name: 'mech/paint',
+    vertexColors: true,
+    map: paintTex.map,
+    roughnessMap: paintTex.roughness,
+    normalMap: paintTex.normal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 1,
+    metalness: 0.08,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.55,
+    envMapIntensity: 1,
+  })
+  const metal = new THREE.MeshStandardMaterial({
+    name: 'mech/metal',
+    vertexColors: true,
+    map: metalTex.map,
+    roughnessMap: metalTex.roughness,
+    normalMap: metalTex.normal,
+    normalScale: new THREE.Vector2(0.4, 0.4),
+    roughness: 1,
+    metalness: 0.82,
+  })
+  const glow = new THREE.MeshBasicMaterial({name: 'mech/glow', vertexColors: true})
+  const cloth = new THREE.MeshStandardMaterial({
+    name: 'mech/cloth',
+    vertexColors: true,
+    map: clothTex.map,
+    roughnessMap: clothTex.roughness,
+    normalMap: clothTex.normal,
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    roughness: 1,
+    metalness: 0,
+  })
+  const decal = new THREE.MeshStandardMaterial({
+    name: 'mech/decal',
+    vertexColors: true,
+    map: atlas,
+    alphaTest: 0.5,
+    roughness: 0.62,
+    metalness: 0.05,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  })
+  const scarf = new THREE.MeshStandardMaterial({
+    name: 'mech/scarf',
+    vertexColors: true,
+    map: clothTex.map,
+    roughnessMap: clothTex.roughness,
+    normalMap: clothTex.normal,
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    alphaMap: clothTex.alpha,
+    alphaTest: 0.5,
+    side: THREE.DoubleSide,
+    roughness: 1,
+    metalness: 0,
+  })
+  // The scarf's UVs run 0..1 along the tail: the weave must tile more densely.
+  const flash = new THREE.MeshBasicMaterial({
+    name: 'mech/flash',
+    vertexColors: true,
+    map: flashTex,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  })
+  const materials: MechMaterials = {slots: {paint, metal, glow, cloth, decal}, scarf, flash, glow}
+  return {
+    materials,
+    dispose: () => {
+      for (const m of [paint, metal, glow, cloth, decal, scarf, flash]) m.dispose()
+      for (const t of [paintTex.map, paintTex.roughness, paintTex.normal, metalTex.map, metalTex.roughness, metalTex.normal, clothTex.map, clothTex.roughness, clothTex.normal, clothTex.alpha, atlas, flashTex]) t.dispose()
+    },
+  }
+}
+
+export function acquireMaterials(): MechMaterials {
+  if (!shared) shared = {...create(), refs: 0}
+  shared.refs++
+  return shared.materials
+}
+
+export function releaseMaterials(): void {
+  if (!shared) return
+  shared.refs--
+  if (shared.refs <= 0) {
+    shared.dispose()
+    shared = undefined
+  }
+}

@@ -1,0 +1,127 @@
+import * as T from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { createMech } from './mech.ts'
+import type { Loadout } from '../game.ts'
+
+export function environment(renderer: T.WebGLRenderer, scene: T.Scene) {
+  const pmrem = new T.PMREMGenerator(renderer)
+  const room = new RoomEnvironment()
+  const env = pmrem.fromScene(room, 0.04)
+  scene.environment = env.texture
+  scene.environmentIntensity = 0.35
+  room.dispose()
+  pmrem.dispose()
+  return () => env.dispose()
+}
+
+export function studio(canvas: HTMLCanvasElement) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio))
+  renderer.toneMapping = T.ACESFilmicToneMapping
+  renderer.toneMappingExposure = .92
+  renderer.shadowMap.enabled=true
+  renderer.shadowMap.type=T.PCFShadowMap
+  const scene = new T.Scene()
+  const disposeEnv = environment(renderer, scene)
+  scene.environmentIntensity = .37
+  const camera = new T.PerspectiveCamera(29, 1, 0.1, 80)
+  function light(color: number, power: number, x: number, y: number, z: number) {
+    const key = new T.DirectionalLight(color, power)
+    key.position.set(x, y, z)
+    scene.add(key)
+    return key
+  }
+  const key=light(0xfff6e8, 2, -4, 6, 3)
+  key.castShadow=true
+  key.shadow.mapSize.set(1024,1024)
+  Object.assign(key.shadow.camera,{left:-2,right:2,top:2.6,bottom:-2,near:3,far:14})
+  key.shadow.camera.updateProjectionMatrix()
+  key.shadow.normalBias=.007
+  key.shadow.bias=-.0002
+  light(0x77c8ff, 3.2, 1, 2, -4)
+  light(0xff6420, 3, 3, 1, -.4)
+  const base = new T.Mesh(
+    new T.CylinderGeometry(1.7, 1.8, 0.18, 64),
+    new T.MeshStandardMaterial({ color: 0x15212d, metalness: 0.32, roughness: 0.77,envMapIntensity:.12 }),
+  )
+  base.receiveShadow=true
+  base.position.y = -0.095
+  const ring = new T.Mesh(new T.RingGeometry(1.52, 1.54, 96), new T.MeshBasicMaterial({ color: 0xff6833 }))
+  ring.rotation.x = -Math.PI / 2
+  const marks=new T.InstancedMesh(new T.BoxGeometry(.012,.006,.09),new T.MeshBasicMaterial({color:0xafbdca}),120)
+  const matrix=new T.Matrix4()
+  for(let i=0;i<120;i++){
+    const a=i/60*Math.PI
+    matrix.makeRotationY(a).scale(new T.Vector3(1,1,i%10===0?2:.6)).setPosition(Math.sin(a)*1.32,.002,Math.cos(a)*1.32)
+    marks.setMatrixAt(i,matrix)
+  }
+  scene.add(base, ring,marks)
+  let mech: ReturnType<typeof createMech> | undefined
+  let angle = -0.5,
+    drag = false,
+    prev = 0,
+    frame = 0
+  canvas.onpointerdown = (e) => {
+    drag = true
+    prev = e.clientX
+    canvas.setPointerCapture(e.pointerId)
+  }
+  canvas.onlostpointercapture = () => {
+    drag = false
+  }
+  canvas.onpointermove = (e) => {
+    if (drag) {
+      angle += (e.clientX - prev) * 0.015
+      prev = e.clientX
+    }
+  }
+  const observer = new ResizeObserver(() => {
+    const { clientWidth: w, clientHeight: h } = canvas
+    if (!w || !h) return
+    camera.aspect = w / h
+    camera.position.set(0, 1.86, Math.max(5.85, 4.65 / camera.aspect))
+    camera.lookAt(0, 1.19, 0)
+    camera.updateProjectionMatrix()
+    renderer.setSize(w, h, false)
+  })
+  observer.observe(canvas)
+  let active = 0,
+    model = ''
+  function draw(ms: number) {
+    if (!mech) return
+    const t = ms / 1000
+    mech.root.rotation.y = angle + 0.13 * Math.sin(0.63 * t)
+    mech.update(t, 0, 0, active)
+    renderer.render(scene, camera)
+    frame = requestAnimationFrame(draw)
+  }
+  return {
+    change({ armor, legs }: Loadout, weapon: number) {
+      active = weapon
+      if (model === armor + legs) return
+      model = armor + legs
+      const next=createMech(legs,armor,0xff561c)
+      if (mech) {
+        scene.remove(mech.root)
+        mech.dispose()
+      }
+      mech = next
+      scene.add(mech.root)
+      if (!frame) frame = requestAnimationFrame(draw)
+    },
+    dispose() {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+      mech?.dispose()
+      key.shadow.dispose()
+      marks.dispose()
+      for (const obj of [ring, base,marks]) {
+        obj.geometry.dispose()
+        obj.material.dispose()
+      }
+      disposeEnv()
+      renderer.dispose()
+      renderer.forceContextLoss()
+    },
+  }
+}
