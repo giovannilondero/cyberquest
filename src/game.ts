@@ -1,9 +1,11 @@
+import type { Expedition, Gear } from './mission.ts'
 export const maps = ['rain', 'lava', 'forest', 'abyss'] as const
 export const classes = ['assault', 'ghost', 'engineer'] as const
 export const armors = ['light', 'medium', 'heavy'] as const
 export const legs = ['biped', 'tracks', 'spider'] as const
 export type Biome = (typeof maps)[number]
 export interface Loadout {
+  guns?: number[]
   role: (typeof classes)[number]
   armor: (typeof armors)[number]
   legs: (typeof legs)[number]
@@ -15,6 +17,7 @@ export interface Pilot {
   loadout: Loadout
 }
 export interface Run {
+  mission?: number
   seed: number
   map: Biome
   pilots: Pilot[]
@@ -28,6 +31,7 @@ export interface Controls {
   weapon: number
   // one tick actions
   dash: boolean
+  gear?: boolean
   hack: boolean
   choice: number // -1 or draft index 0..2
 }
@@ -55,6 +59,10 @@ export interface Body {
   flash: number
 }
 export interface Player extends Body, Pilot {
+  poison?: number
+  credits?: number
+  gear?: Gear
+  prices?: number[]
   speed: number
   recoil: number // normalized 0..1
   weapon: number
@@ -67,7 +75,7 @@ export interface Player extends Body, Pilot {
   options: string[]
 }
 export interface Enemy extends Body {
-  kind: 'crawler' | 'spitter' | 'brute' | 'wisp' | 'boss'
+  kind: 'crawler' | 'spitter' | 'brute' | 'wisp' | 'boss' | 'reaper' | 'sniper' | 'mortar' | 'swarm'
   charge: number
 }
 export interface Bullet {
@@ -77,16 +85,44 @@ export interface Bullet {
   vx: number
   vz: number
   radius: number
-  kind: 'hostile' | 'rifle' | 'shotgun' | 'rail' | 'plasma' | 'hacked'
+  kind:
+    | 'hostile'
+    | 'rifle'
+    | 'shotgun'
+    | 'rail'
+    | 'plasma'
+    | 'hacked'
+    | 'minigun'
+    | 'cryo'
+    | 'arc'
+    | 'missile'
 }
 export interface GameEvent {
-  kind: 'shot' | 'hit' | 'hurt' | 'kill' | 'dash' | 'hack' | 'revive' | 'wave' | 'blast' | 'graze' | 'chain'
+  tx?: number
+  tz?: number
+  kind:
+    | 'pickup'
+    | 'gear'
+    | 'arc'
+    | 'shot'
+    | 'hit'
+    | 'hurt'
+    | 'kill'
+    | 'dash'
+    | 'hack'
+    | 'revive'
+    | 'wave'
+    | 'lightning'
+    | 'blast'
+    | 'graze'
+    | 'chain'
   x: number
   z: number
   value: number
   playerId: number
-} // shot value=weapon, hit value=damage, hack/blast value=radius
+} // shot value=gun id, hit value=damage, hack/blast value=radius
 export interface View {
+  expedition?: Expedition
   tick: number // 60 Hz
   wave: number // 1..4 boss on 4
   remaining: number // enemies
@@ -102,3 +138,6 @@ export interface Simulation {
   step(commands: readonly Command[]): View
   remove(id: number): void
 }
+
+export const defaultGuns = [0, 1, 2, 3] as const
+export const gunAt = (loadout: Loadout, slot: number) => loadout.guns?.[slot] ?? slot

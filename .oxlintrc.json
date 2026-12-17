@@ -12,7 +12,7 @@
   },
   "overrides": [
     {
-      "files": ["src/sim/**", "src/game.ts"],
+      "files": ["src/sim/**", "src/game.ts", "src/mission.ts", "src/campaign.ts"],
       "rules": {
         "ritmo/use-clock-for-time": "error",
         "ritmo/use-random-for-randomness": "error",

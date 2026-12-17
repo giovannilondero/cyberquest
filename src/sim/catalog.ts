@@ -11,7 +11,17 @@ export const PLAYER_RADIUS = 0.75
 export const DRAFT_SECONDS = 15
 
 export type Kind = Enemy['kind']
-export const kinds = ['crawler', 'spitter', 'brute', 'wisp', 'boss'] as const satisfies readonly Kind[]
+export const kinds = [
+  'crawler',
+  'spitter',
+  'brute',
+  'wisp',
+  'boss',
+  'reaper',
+  'swarm',
+  'sniper',
+  'mortar',
+] as const satisfies readonly Kind[]
 
 export interface EnemyStats {
   hp: number
@@ -30,6 +40,10 @@ export const enemyStats = {
   spitter: { hp: 46, speed: 3.4, radius: 0.85, contact: 8, breach: 0.07, period: 132, windup: 30 },
   brute: { hp: 260, speed: 2.6, radius: 1.15, contact: 26, breach: 0.16, period: 210, windup: 60 },
   wisp: { hp: 22, speed: 6, radius: 0.55, contact: 8, breach: 0.05, period: 108, windup: 18 },
+  reaper: { hp: 96, speed: 4.7, radius: 0.95, contact: 18, breach: 0.1, period: 124, windup: 34 },
+  sniper: { hp: 58, speed: 3.3, radius: 0.8, contact: 8, breach: 0.08, period: 135, windup: 54 },
+  mortar: { hp: 142, speed: 2.7, radius: 1.05, contact: 15, breach: 0.13, period: 184, windup: 48 },
+  swarm: { hp: 14, speed: 6.4, radius: 0.45, contact: 6, breach: 0.03, period: 96, windup: 18 },
   boss: { hp: 5200, speed: 2.2, radius: 2.45, contact: 30, breach: 0.3, period: 240, windup: 30 },
 } as const satisfies Record<Kind, EnemyStats>
 
@@ -71,8 +85,21 @@ export const weapons = [
   { cooldown: 36, damage: 8, speed: 28, radius: 0.2, life: 22, pellets: 7, spread: 0.55, kick: 1 },
   { cooldown: 58, damage: 60, speed: 70, radius: 0.3, life: 40, pellets: 1, spread: 0, kick: 1 },
   { cooldown: 30, damage: 20, speed: 17, radius: 0.42, life: 80, pellets: 1, spread: 0.02, kick: 0.7 },
+  { cooldown: 3, damage: 5, speed: 43, radius: 0.14, life: 33, pellets: 1, spread: 0.12, kick: 0.35 },
+  { cooldown: 22, damage: 13, speed: 26, radius: 0.28, life: 32, pellets: 3, spread: 0.28, kick: 0.6 },
+  { cooldown: 18, damage: 25, speed: 51, radius: 0.27, life: 18, pellets: 1, spread: 0, kick: 0.55 },
+  { cooldown: 49, damage: 44, speed: 15, radius: 0.38, life: 100, pellets: 1, spread: 0.02, kick: 1 },
 ] as const satisfies readonly WeaponSpec[]
-export const bulletKinds = ['rifle', 'shotgun', 'rail', 'plasma'] as const
+export const bulletKinds = [
+  'rifle',
+  'shotgun',
+  'rail',
+  'plasma',
+  'minigun',
+  'cryo',
+  'arc',
+  'missile',
+] as const
 export const PLASMA_BLAST = { radius: 2.8, damage: 26 } as const
 
 interface RoleSpec {
@@ -174,9 +201,12 @@ export const upgrades = {
   rasoio: { name: 'Rasoio', description: 'Sfiorare i proiettili carica la Breccia il 50% in più.' },
   sifone: { name: 'Sifone', description: 'Ogni nemico abbattuto ripara 3 integrità.' },
   frammenti: { name: 'Frammentazione', description: 'I nemici abbattuti esplodono in 5 schegge amiche.' },
-  gemella: { name: 'Canna gemella', description: '+1 proiettile al fucile, +3 pallini a pompa.' },
+  gemella: { name: 'Canna gemella', description: '+1 colpo a fucile e criocannone, +3 pallini a pompa.' },
   condensatore: { name: 'Condensatore', description: 'La Breccia si ricarica da sola del 3% al secondo.' },
-  traccianti: { name: 'Traccianti', description: 'Fucile e plasma curvano verso il nemico più vicino.' },
+  traccianti: {
+    name: 'Traccianti',
+    description: 'Fucile, minigun e plasma curvano verso il nemico più vicino.',
+  },
 } as const satisfies Record<string, { name: string; description: string }>
 
 export type UpgradeId = keyof typeof upgrades
