@@ -94,7 +94,7 @@ vec3 mFlesh = uFlesh * (0.5 + 0.8 * mN1) * (0.8 + 0.4 * mN3);
 mFlesh = mix(mFlesh, uFlesh * 0.25, mVein * 0.7);
 diffuseColor.rgb = mix(mFlesh, mShell, vPart.y);
 diffuseColor.rgb *= 1.0 - 0.85 * vPart.x; // emissive tissue reads as glow, not paint
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), vFx.x * 0.55);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), vFx.x * vFx.x * 0.075);
 `
 
 const FRAG_ROUGH = /* glsl */ `
@@ -125,7 +125,7 @@ const FRAG_EMISSIVE = /* glsl */ `
   float rim = pow(1.0 - clamp(abs(dot(normal, vd)), 0.0, 1.0), 3.0);
   totalEmissiveRadiance += uGlow * g * uGlowGain;
   totalEmissiveRadiance += mix(uShell * 2.0, uGlow, 0.55 + 0.45 * charge) * rim * (0.35 + charge * 0.7);
-  totalEmissiveRadiance += vec3(1.0, 0.93, 0.86) * flash * 2.4;
+  totalEmissiveRadiance += vec3(1.0, 0.80, 0.67) * flash * flash * (0.035 + 0.8 * rim);
   float dis = vFx.w;
   if (dis > 0.0) {
     float dn = vnoise(vLocal * uDetail * 6.0 + seed * 9.0) * 0.8 + mN3 * 0.2;
