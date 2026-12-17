@@ -12,6 +12,7 @@ export class Fields {
   private zones: Zone[] = []
   private graves: Grave[] = []
   private deaths = 0
+  private lastBurn = new Map<number, number>()
   private tick = 0
   private readonly element: Element
 
@@ -62,7 +63,13 @@ export class Fields {
       zone.progress = ++zone.age / duration
       if (storm ? zone.age === duration : zone.age % HZ === 0) {
         if (storm) b.emit('lightning', zone.x, zone.z, zone.radius, -1)
-        for (const p of b.players) if (near(p, zone, zone.radius)) b.hurt(p, storm ? 25 : 8)
+        for (const p of b.players) {
+          if (!near(p, zone, zone.radius)) continue
+          // Stacked patches share a damage interval, even when a group dies together.
+          const id = p.pilot.id
+          if (!storm && this.tick - (this.lastBurn.get(id) ?? -HZ) < HZ) continue
+          if (b.hurt(p, storm ? 25 : 8, 'ambient') && !storm) this.lastBurn.set(id, this.tick)
+        }
       }
       return zone.age < duration
     })

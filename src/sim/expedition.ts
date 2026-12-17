@@ -127,6 +127,10 @@ export class ExpeditionDirector {
     this.fields.kill(enemy)
     if (enemy.kind === 'boss') return
     const weight = enemy.kind === 'brute' ? 3 : enemy.kind === 'mortar' || enemy.kind === 'reaper' ? 2 : 1
+    if (weight >= 2 && ++this.heavyKills % 4 === 0) {
+      const supplies: Gear[] = ['medkit', 'welder', 'extinguisher', 'turret']
+      this.drop(enemy, supplies[(this.heavyKills / 4 - 1) % 4]!, 1)
+    }
     if (this.stage === 'boss' || this.level >= 10) return
     // Carry fractional rewards so a larger co-op pack pays the same on average.
     this.earned += (weight * 10) / this.rewardScale
@@ -135,10 +139,6 @@ export class ExpeditionDirector {
     this.scavenged += (weight * (this.mission.element === 'metal' ? 4.5 : 3)) / this.rewardScale
     this.drop(enemy, 'credits', Math.floor(this.scavenged))
     this.scavenged -= Math.floor(this.scavenged)
-    if (weight >= 2 && ++this.heavyKills % 4 === 0) {
-      const supplies: Gear[] = ['medkit', 'welder', 'extinguisher', 'turret']
-      this.drop(enemy, supplies[(this.heavyKills / 4 - 1) % 4]!, 1)
-    }
   }
   readyToDraft(b: Battle) {
     if (this.xp < this.nextXp || this.level >= 10) return false
@@ -203,7 +203,9 @@ export class ExpeditionDirector {
         p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.6)
         break
       case 'welder': {
-        const gate = this.terrain.gates.find((g) => g.hp > 0 && distance2(g, p) < 36)
+        const gate = this.terrain.gates.find(
+          (g) => g.hp > 0 && distance2(g, p) < 36 && this.terrain.clear(p, g, 0, g),
+        )
         if (gate) this.breakGate(b, gate, id)
         else {
           const ally = b.players
@@ -222,7 +224,7 @@ export class ExpeditionDirector {
         this.fields.purge(p)
         b.bullets = b.bullets.filter((shot) => shot.kind !== 'hostile' || distance2(p, shot) > 100)
         for (const e of b.enemies) if (distance2(p, e) < 100 && e.kind !== 'boss') e.stun = HZ * 3
-        p.mercy = Math.max(p.mercy, HZ)
+        p.protection = p.mercy = Math.max(p.mercy, HZ)
         break
     }
     b.emit('gear', p.x, p.z, gearIndex[gear], id)
@@ -233,7 +235,12 @@ export class ExpeditionDirector {
       gun.life = Math.max(0, 1 - ++gun.ticks / (HZ * 24))
       if (gun.ticks % 6 !== 0) continue
       const target = b.nearestEnemy(gun.x, gun.z)
-      if (!target || distance2(target, gun) > 324 || !this.terrain.clear(gun, target, 0.15)) continue
+      if (
+        !target ||
+        distance2(target, gun) > (this.mission.element === 'gravity' ? 13.6 ** 2 : 324) ||
+        !this.terrain.clear(gun, target, 0.15)
+      )
+        continue
       const a = Ops.atan2(target.x - gun.x, target.z - gun.z)
       gun.yaw = a
       if (gun.ticks % 12 === 0) {

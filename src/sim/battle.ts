@@ -103,6 +103,7 @@ export interface PlayerState {
   dashVz: number
   iframes: number
   mercy: number
+  protection: number
   downed: boolean
   mods: Mods
 }
@@ -295,6 +296,7 @@ export class Battle {
         dashVz: 0,
         iframes: 0,
         mercy: 0,
+        protection: 0,
         downed: false,
         mods,
       })
@@ -441,6 +443,7 @@ export class Battle {
       }
       if (p.iframes > 0) p.iframes--
       if (p.mercy > 0) p.mercy--
+      if (p.protection > 0) p.protection--
       if (p.dashCd > 0) p.dashCd--
       if (p.cooldown > 0) p.cooldown--
       p.hp = Math.min(p.maxHp, p.hp + p.mods.regen * DT)
@@ -453,7 +456,7 @@ export class Battle {
           p.quiet = p.fire ? 0 : p.quiet + 1
           if (p.quiet > 2 * HZ && p.quiet % (HZ / 2) === 0) p.hp = Math.min(p.maxHp, p.hp + 1)
         }
-        if (p.poison > 0 && --p.poison % HZ === 0 && this.hurt(p, 3) && p.downed) continue
+        if (p.poison > 0 && --p.poison % HZ === 0 && this.hurt(p, 3, 'ambient') && p.downed) continue
         if (element === 'water') {
           vx *= 0.85
           vz *= 0.85
@@ -489,7 +492,7 @@ export class Battle {
     p.downed = false
     p.revive = 0
     p.hp = p.maxHp * 0.4
-    p.mercy = ticks(2)
+    p.protection = p.mercy = ticks(2)
     this.emit('revive', p.x, p.z, p.hp, p.pilot.id)
   }
 
@@ -759,7 +762,7 @@ export class Battle {
     this.phase = 'fight'
     this.draftLeft = 0
     for (const p of this.players) {
-      if (this.expedition && !p.downed) p.mercy = Math.max(p.mercy, HZ)
+      if (this.expedition && !p.downed) p.protection = p.mercy = Math.max(p.mercy, HZ)
       p.chose = false
       p.options = []
     }
@@ -1253,12 +1256,14 @@ export class Battle {
 
   // ── Damage ────────────────────────────────────────────────────────────
 
-  /** True when the hit landed (not dodged, not inside mercy frames). */
-  hurt(p: PlayerState, damage: number): boolean {
-    if (p.downed || p.iframes > 0 || p.mercy > 0 || this.phase !== 'fight') return false
+  /** Environmental damage neither consumes nor grants post-hit immunity.
+   * Dashes and protected transitions still cover all damage sources. */
+  hurt(p: PlayerState, damage: number, source: 'impact' | 'ambient' = 'impact'): boolean {
+    if (p.downed || p.iframes > 0 || p.protection > 0 || this.phase !== 'fight') return false
+    if (source === 'impact' && p.mercy > 0) return false
     p.hp -= damage
     p.flash = FLASH
-    p.mercy = ticks(0.6)
+    if (source === 'impact') p.mercy = ticks(0.6)
     this.emit('hurt', p.x, p.z, damage, p.pilot.id)
     if (p.hp <= 0) {
       p.hp = 0

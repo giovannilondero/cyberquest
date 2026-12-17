@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { getMission } from '../src/campaign.ts'
+import { missions } from '../src/campaign.ts'
 import { TILE } from '../src/mission.ts'
 import { distanceField, route } from '../src/route.ts'
 import { playMission } from './expedition-bot.ts'
@@ -33,8 +33,8 @@ test('route walks downhill to the goal one tile at a time', () => {
 })
 
 // Full solo playthroughs with the real simulation and only player commands.
-for (const id of [1, 7, 30])
-  test(`autopilot clears campaign mission ${id}`, () => {
-    const result = playMission(getMission(id))
+for (const mission of missions)
+  test(`autopilot clears campaign mission ${mission.id}`, () => {
+    const result = playMission(mission)
     assert.equal(result.phase, 'won', JSON.stringify(result))
   })

@@ -217,7 +217,7 @@ export class Terrain {
   }
 
   /** True when a circle of `radius` can travel in a straight line from `from` to `to`. */
-  clear(from: Point, to: Point, radius: number): boolean {
+  clear(from: Point, to: Point, radius: number, targetGate?: Gate): boolean {
     const r = radius > 0 ? radius : 0
     const dx = to.x - from.x
     const dz = to.z - from.z
@@ -243,7 +243,7 @@ export class Terrain {
             continue
           }
           const g = this.liveGate(c, row)
-          if (g) {
+          if (g && g !== targetGate) {
             const hx = g.alongX ? HALF : GATE_HALF
             const hz = g.alongX ? GATE_HALF : HALF
             if (sweepHits(ax, az, bx, bz, r, g.x - hx, g.z - hz, g.x + hx, g.z + hz)) return false

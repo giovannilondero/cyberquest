@@ -222,7 +222,12 @@ export function expeditionBot(mission: Mission): Bot {
 
     // Abilities.
     const close = foes.filter((e) => dist(e, me) - e.radius < 6).length
-    const imminent = shots.some((b) => dist(b, me) < 1.8)
+    // A warning circle reaching its centre is as dangerous as a close bullet.
+    // Dodge on the final pulse when pinned by a wall or holding an objective.
+    const strike = view.expedition?.hazards.some(
+      (zone) => zone.kind === 'storm' && zone.progress >= 0.93 && dist(zone, me) < zone.radius,
+    )
+    const imminent = strike || shots.some((b) => dist(b, me) < 1.8)
     command.hack = me.breach >= 1 && (close >= 3 || shots.length >= 6 || (!!boss && dist(boss, me) < 9))
     command.dash =
       !command.hack && me.dash >= 1 && (imminent || foes.some((e) => dist(e, me) - e.radius < 1.4))

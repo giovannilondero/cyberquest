@@ -165,3 +165,24 @@ test('crystal shots reflect once from walls but always damage closed gates', () 
   assert.equal(gate.hp, gate.maxHp - 10)
   assert.equal(b.bullets.length, 0)
 })
+
+test('overlapping embers share one tick and cannot block bullets or cancel a dash', () => {
+  const { b, run, p, advance } = scenario('fire')
+  for (let i = 0; i < 5; i++) run.kill({ kind: 'crawler', x: p.x, z: p.z })
+  advance(HZ)
+  assert.equal(p.hp, p.maxHp - 8)
+  assert.equal(b.hurt(p, 10), true)
+  assert.ok(b.hurt(p, 3, 'ambient'))
+  b.command({ ...neutral, id: 1, dash: true })
+  assert.equal(b.hurt(p, 25, 'ambient'), false)
+})
+test('heavy enemies still drop supplies when there is no more XP to earn', () => {
+  const { run, p } = scenario('holy')
+  run.level = 10
+  const before = run.view().drops.length
+  for (let i = 0; i < 4; i++) run.kill({ kind: 'brute', x: p.x, z: p.z })
+  assert.equal(run.xp, 0)
+  const drops = run.view().drops
+  assert.equal(drops.length, before + 1)
+  assert.equal(drops.at(-1)?.kind, 'medkit')
+})
