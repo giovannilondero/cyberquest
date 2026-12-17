@@ -21,6 +21,12 @@ const OUTPUT = /* glsl */ `
 #endif
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  // Direct-to-canvas blending adds encoded colours. Compensate for bright
+  // overlapping halos there, leaving the linear bloom target unchanged.
+#if defined(TONE_MAPPING) && !defined(FX_NORMAL)
+  float intensity = max(col.r, max(col.g, col.b));
+  gl_FragColor.rgb *= mix(0.36, 0.90, smoothstep(0.02, 0.62, intensity));
+#endif
 `
 
 const spriteVertex = /* glsl */ `

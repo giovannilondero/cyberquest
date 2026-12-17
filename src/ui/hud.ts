@@ -136,7 +136,7 @@ export function hud(root: HTMLElement, world: World, controls: Input, map: Biome
         ? 'In attesa di rianimazione  ' + Math.round(p.revive * 100) + '%'
         : view.tick < 355
           ? coarse
-            ? 'Sinistra · Muovi     Destra · Spara'
+            ? 'Leva sx · Muovi   /   Leva dx · Spara'
             : 'WASD  Muovi   /   Mouse  Spara   /   Spazio  Scatto'
           : (coarse ? 'Breccia' : '[E] Breccia') + '   /   Converti i colpi nemici vicini',
     )
