@@ -152,3 +152,33 @@ test('touch controls stay separate after rotating a phone', async ({ browser }) 
     await page.close()
   }
 })
+
+test('standard gamepad switches weapon, triggers both abilities and pauses', async ({ page }) => {
+  await prepare(page)
+  const controller = await page.evaluateHandle(() => {
+    const pad = {
+      id: 'Test',
+      index: 0,
+      connected: true,
+      mapping: 'standard',
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
+    }
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] })
+    return pad
+  })
+  await action(page, /gioca in solo/i).click()
+  await action(page, /avvia missione/i).click()
+  await expect(page.locator('.ability.ready')).toHaveCount(2)
+  await controller.evaluate((pad) => {
+    pad.axes = [0.68, -0.68, 1, 0]
+    for (const i of [5, 6, 7]) pad.buttons[i] = { pressed: true, touched: true, value: 1 }
+  })
+  await expect(page.locator('.slot.active')).toContainText('Pompa')
+  await expect(page.locator('.ability.ready')).toHaveCount(0)
+  await controller.evaluate((pad) => {
+    pad.buttons[9] = { pressed: true, touched: true, value: 1 }
+  })
+  await expect(page.getByRole('heading', { name: /in pausa/i })).toBeVisible()
+  await controller.dispose()
+})
