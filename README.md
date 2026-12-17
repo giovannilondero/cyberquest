@@ -6,7 +6,7 @@ Un hacker pilota un cyborg da remoto. Tre ondate, tre scelte di potenziamento e 
 
 ## Avvio rapido
 
-Servono un browser con WebGL 2, Node.js 24 o superiore e pnpm 12. Il progetto usa Node.js 26 in CI. Su Linux e macOS puoi eseguire `./play` dalla radice. Lo script installa le dipendenze se mancano e avvia Vite. In alternativa usa i comandi seguenti.
+Servono un browser con WebGL 2, Node.js 24 o superiore e pnpm 12. La versione usata per lo sviluppo è Node.js 26. Su Linux e macOS puoi eseguire `./play` dalla radice. Lo script installa le dipendenze se mancano e avvia Vite. In alternativa usa i comandi seguenti.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -62,14 +62,12 @@ Il menu in co-op lascia proseguire lo scontro. La partita continua se l’host s
 
 ![Il Leviatano e lo scatto del cyborg nella Fossa Nera](docs/fossa-nera.jpg)
 
-## Sviluppo e verifica
+## Verifiche locali
+
+Durante lo sviluppo usa `pnpm test` per i test Node e `pnpm check` per includere anche i controlli statici. Prima di un commit, `pnpm verify` controlla la formattazione, esegue `pnpm check`, produce la build e la verifica nel browser locale. Se manca un browser compatibile, installa Chromium una volta con `pnpm exec playwright install --only-shell chromium`.
 
 ```sh
-pnpm format:check
-pnpm check
-pnpm build
-pnpm exec playwright install chromium
-pnpm e2e
+pnpm verify
 ```
 
 - `pnpm check` esegue TypeScript, Oxlint, i controlli di Ritmo e i test Node. I test coprono anche le partite complete con un pilota automatico e la sincronizzazione di quattro client via WebSocket.

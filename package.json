@@ -10,6 +10,7 @@
     "test": "node --test test/*.test.ts",
     "lint": "oxlint src test e2e audio-source && ritmo-devtools lint src/sim/lint.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "verify": "pnpm format:check && pnpm check && vite build && pnpm e2e",
     "e2e": "playwright test",
     "start": "node src/net/server.ts",
     "preview": "vite preview",
