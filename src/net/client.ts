@@ -7,10 +7,13 @@ import type { Biome, Command, Controls, Loadout, Pilot, Run, View } from '../gam
 import { checksum } from './checksum.ts'
 import {
   encode,
+  gunCount,
+  gunSlots,
   hasActions,
   mergeControls,
   messages,
   minPilots,
+  missionCount,
   normalizeControls,
   parseServerMessage,
   path,
@@ -26,6 +29,8 @@ export interface Lobby {
   host: number
   pilots: Pilot[]
   map: Biome
+  /** The room's campaign mission (decided by its host, like the map); absent in classic mode. */
+  mission?: number
   /** How many of `pilots` are ready: the host can start only when all are (after a game, once everyone asked for a rematch). */
   ready: number
 }
@@ -33,8 +38,10 @@ export interface Lobby {
 export interface Request {
   /** Empty to create a new room, otherwise the code of the room to join. */
   code: string
-  /** The room's map: only used when creating it. */
+  /** The room's map: only used when creating it, and replaced by the mission's own map in a campaign. */
   map: Biome
+  /** Campaign mission 1..30 for a new room (omit for classic mode); ignored when joining by code. */
+  mission?: number
   name: string
   loadout: Loadout
 }
@@ -125,9 +132,17 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
       case 'lobby': {
         if (state !== 'connecting' && state !== 'lobby' && state !== 'rematch') return fail(messages.response)
         state = 'lobby'
-        const { code, id, host, pilots, map, ready } = message
+        const { code, id, host, pilots, map, ready, mission } = message
         seat = { id, host, pilots: pilots.length, ready }
-        return callbacks.lobby({ code, id, host, pilots, map, ready })
+        return callbacks.lobby({
+          code,
+          id,
+          host,
+          pilots,
+          map,
+          ready,
+          ...(mission === undefined ? {} : { mission }),
+        })
       }
       case 'start':
         if (state !== 'lobby') return fail(messages.response)
@@ -183,9 +198,20 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
   }
   if (socket) {
     const { code, map, name, loadout } = request
+    // Invalid input is dropped here rather than having the server refuse the whole request.
+    const mission = validMission(request.mission) ? { mission: request.mission } : {}
+    const join: ClientMessage = {
+      _tag: 'join',
+      version,
+      code,
+      map,
+      name,
+      loadout: sanitizeLoadout(loadout),
+      ...mission,
+    }
     socket.onopen = () => {
       opened = true
-      post({ _tag: 'join', version, code, map, name, loadout })
+      post(join)
     }
     socket.onmessage = (event) => receive(event.data)
     socket.onclose = () => fail(opened ? messages.lost : messages.unreachable)
@@ -240,8 +266,9 @@ function sanitize(controls: Controls): Controls {
     z: clamp(finite(controls.z), -1, 1),
     yaw: Math.abs(yaw) > 1e6 ? yaw % (2 * Math.PI) : yaw,
     fire: Boolean(controls.fire),
-    weapon: clamp(Math.trunc(finite(controls.weapon)), 0, 15),
+    weapon: clamp(Math.trunc(finite(controls.weapon)), 0, gunSlots - 1),
     dash: Boolean(controls.dash),
+    gear: Boolean(controls.gear),
     hack: Boolean(controls.hack),
     choice: choice >= 0 && choice <= 2 ? choice : -1,
   })
@@ -255,7 +282,22 @@ function same(a: Controls, b: Controls): boolean {
     a.fire === b.fire &&
     a.weapon === b.weapon &&
     a.dash === b.dash &&
+    Boolean(a.gear) === Boolean(b.gear) &&
     a.hack === b.hack &&
     a.choice === b.choice
   )
+}
+
+const validMission = (mission: number | undefined): mission is number =>
+  Number.isInteger(mission) && mission! >= 1 && mission! <= missionCount
+
+/** Keeps the guns only when they form a valid set: otherwise the server would refuse the join. */
+function sanitizeLoadout(loadout: Loadout): Loadout {
+  const { role, armor, legs, guns } = loadout
+  const valid =
+    Array.isArray(guns) &&
+    guns.length === gunSlots &&
+    new Set(guns).size === gunSlots &&
+    guns.every((gun) => Number.isInteger(gun) && gun >= 0 && gun < gunCount)
+  return valid ? { role, armor, legs, guns: [...guns] } : { role, armor, legs }
 }

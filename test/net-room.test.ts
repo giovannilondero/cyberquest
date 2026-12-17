@@ -6,7 +6,11 @@ import { checksum } from '../src/net/checksum.ts'
 import { checksumInterval, messages, parseServerMessage, tickMs } from '../src/net/protocol.ts'
 import type { ServerMessage } from '../src/net/protocol.ts'
 import { Room } from '../src/net/room.ts'
+import { getMission } from '../src/campaign.ts'
 import type { Peer, Seat } from '../src/net/room.ts'
+
+/** Neutral controls as the server relays them: `gear` is always a boolean. */
+const idle = { ...neutral, gear: false }
 
 /** Records what the room sends, like a connection would deliver it. */
 class FakePeer implements Peer {
@@ -185,14 +189,14 @@ test('one-tick actions are delivered exactly once even if newer input arrives in
   room.advance(tickMs * 2)
   const [first, second] = peers[0]?.of('frame') ?? []
   assert.deepEqual(first?.commands, [
-    { ...neutral, x: 0.5, dash: true, id: 1 },
-    { ...neutral, hack: true, choice: 1, id: 2 },
+    { ...idle, x: 0.5, dash: true, id: 1 },
+    { ...idle, hack: true, choice: 1, id: 2 },
   ])
   assert.deepEqual(
     second?.commands,
     [
-      { ...neutral, x: 0.5, id: 1 },
-      { ...neutral, id: 2 },
+      { ...idle, x: 0.5, id: 1 },
+      { ...idle, id: 2 },
     ],
     'continuous input persists, actions do not',
   )
@@ -386,4 +390,88 @@ test('a stalled renderer cannot block combat indefinitely', () => {
   room.advance(30000)
   room.advance(30000 + tickMs + 1)
   assert.equal(room.tick, 1)
+})
+
+function campaignRoom(mission: number | undefined, map: Run['map'] = 'rain', simulation = fakeSimulation()) {
+  return new Room({
+    code: 'ABCDEF',
+    map,
+    mission,
+    createSimulation: simulation.create,
+    seed: () => 9,
+    onClose: () => {},
+  })
+}
+
+test('a campaign room plays the canonical map of its mission, whatever the request said', () => {
+  for (const mission of [1, 7, 30]) {
+    const { map } = getMission(mission)
+    for (const requested of ['rain', 'lava', 'forest', 'abyss'] as const) {
+      const room = campaignRoom(mission, requested)
+      assert.equal(room.mission, mission)
+      assert.equal(room.map, map)
+    }
+  }
+  const classic = campaignRoom(undefined, 'lava')
+  assert.equal(classic.mission, undefined)
+  assert.equal(classic.map, 'lava')
+  for (const invalid of [0, 31, -1, 1.5, Number.NaN])
+    assert.throws(() => campaignRoom(invalid), RangeError, String(invalid))
+})
+
+test('four pilots share the mission in the lobby, the run and every frame, gear included', () => {
+  const simulation = fakeSimulation()
+  const room = campaignRoom(12, 'rain', simulation)
+  const { map } = getMission(12)
+  const peers = Array.from({ length: 4 }, () => new FakePeer())
+  const guns = [[4, 5, 6, 7], undefined, [0, 7, 1, 6], [3, 2, 1, 0]]
+  const seats = peers.map(
+    (peer, index) =>
+      room.join(`P${index}`, guns[index] ? { ...standard, guns: guns[index] } : standard, peer) as Seat,
+  )
+  for (const [index, peer] of peers.entries()) {
+    const lobby = peer.of('lobby').at(-1)
+    assert.equal(lobby?.mission, 12)
+    assert.equal(lobby?.map, map)
+    assert.equal(lobby?.pilots.length, 4)
+    assert.equal(lobby?.id, index + 1)
+  }
+  guns[0]![0] = 0
+  assert.deepEqual(room.pilots[0]?.loadout.guns, [4, 5, 6, 7], 'the room keeps its own copy of the guns')
+  assert.equal('guns' in (room.pilots[1]?.loadout ?? {}), false, 'an omitted set stays omitted')
+
+  assert.ok(room.start(seats[0]!, 0))
+  const run = { seed: 9, map, pilots: room.pilots, mission: 12 }
+  assert.deepEqual(simulation.runs, [run])
+  for (const [index, peer] of peers.entries())
+    assert.deepEqual(peer.of('start'), [{ _tag: 'start', run, id: index + 1 }])
+
+  room.input(seats[1]!, { ...neutral, gear: true })
+  room.input(seats[1]!, { ...neutral, x: 1 })
+  room.input(seats[3]!, { ...neutral, gear: true, hack: true })
+  room.advance(tickMs * 3)
+  const frames = peers.map((peer) => peer.of('frame'))
+  for (const each of frames) assert.deepEqual(each, frames[0])
+  const [first, second] = frames[0]!
+  assert.deepEqual(first?.commands, [
+    { ...idle, id: 1 },
+    { ...idle, x: 1, gear: true, id: 2 },
+    { ...idle, id: 3 },
+    { ...idle, gear: true, hack: true, id: 4 },
+  ])
+  assert.deepEqual(
+    second?.commands.map((command) => command.gear),
+    [false, false, false, false],
+    'gear fires exactly once',
+  )
+})
+
+test('a classic room sends neither a mission in the lobby nor in the run', () => {
+  const simulation = fakeSimulation()
+  const room = campaignRoom(undefined, 'forest', simulation)
+  const peers = [new FakePeer(), new FakePeer()]
+  const seats = peers.map((peer) => room.join('P', standard, peer) as Seat)
+  assert.equal('mission' in (peers[0]?.of('lobby').at(-1) ?? {}), false)
+  room.start(seats[0]!, 0)
+  assert.equal('mission' in (simulation.runs[0] ?? {}), false)
 })

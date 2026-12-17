@@ -239,7 +239,7 @@ export function createCoop(options: CoopOptions): Coop {
     if (code === undefined) return fail(client, messages.code)
     let room: Room | undefined
     if (code === '') {
-      room = open(message.map)
+      room = open(message.map, message.mission)
       if (!room) return fail(client, messages.busy)
     } else {
       if (tooManyFailures(client.address)) return fail(client, messages.attempts)
@@ -271,13 +271,14 @@ export function createCoop(options: CoopOptions): Coop {
 
   // ------------------------------------------------------------ rooms
 
-  function open(map: JoinMessage['map']): Room | undefined {
+  function open(map: JoinMessage['map'], mission: number | undefined): Room | undefined {
     if (rooms.size >= limits.maxRooms) return undefined
     const code = uniqueCode()
     if (code === undefined) return undefined
     const room = new Room({
       code,
       map,
+      mission,
       createSimulation: options.createSimulation,
       seed: () => random(0x1_0000_0000),
       onClose: (closed) => {

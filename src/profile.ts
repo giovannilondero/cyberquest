@@ -1,17 +1,26 @@
 import { Effect, Schema } from 'effect'
-import { classes, armors, legs, standard, maps } from './game.ts'
+import { classes, armors, legs, standard, maps, defaultGuns } from './game.ts'
+import { GunsSchema, MissionSchema, missionCount } from './net/protocol.ts'
 
 const key = 'cyberquest.pilot.v1'
 const volume = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 }))
 const record = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
-const Profile = Schema.Struct({
+// Fields added after the first release are optional in storage, so older
+// profiles keep their records and get the defaults; present but invalid
+// values still discard the whole profile.
+const Stored = Schema.Struct({
   name: Schema.String.check(Schema.isBetweenLength(1, 16)),
   loadout: Schema.Struct({
+    guns: Schema.optionalKey(GunsSchema),
     role: Schema.Literals(classes),
     armor: Schema.Literals(armors),
     legs: Schema.Literals(legs),
   }),
   map: Schema.Literals(maps),
+  /** Selected campaign mission, 0 for the classic mode. */
+  mission: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: missionCount }))),
+  /** Missions won at least once. */
+  completed: Schema.optionalKey(Schema.mutable(Schema.Array(MissionSchema)).check(Schema.isUnique())),
   weapon: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 })),
   music: volume,
   sfx: volume,
@@ -23,12 +32,20 @@ const Profile = Schema.Struct({
   runs: record,
   best: record,
 })
-type Mutable<T> = { -readonly [K in keyof T]: T[K] extends object ? Mutable<T[K]> : T[K] }
-export type Profile = Mutable<typeof Profile.Type>
+type Mutable<T> = {
+  -readonly [K in keyof T]-?: Exclude<T[K], undefined> extends readonly (infer I)[]
+    ? I[]
+    : Exclude<T[K], undefined> extends object
+      ? Mutable<Exclude<T[K], undefined>>
+      : Exclude<T[K], undefined>
+}
+export type Profile = Mutable<typeof Stored.Type>
 const fresh = (): Profile => ({
   name: 'Hacker_01',
-  loadout: { ...standard },
+  loadout: { ...standard, guns: [...defaultGuns] },
   map: 'rain',
+  mission: 1,
+  completed: [],
   weapon: 0,
   music: 0.35,
   sfx: 0.55,
@@ -40,10 +57,20 @@ const fresh = (): Profile => ({
   runs: 0,
   best: 0,
 })
-const decode = Schema.decodeUnknownSync(Profile)
+const decode = Schema.decodeUnknownSync(Stored)
+/** Fills in the fields that older profiles lack. */
+function migrate(stored: typeof Stored.Type): Profile {
+  const { loadout, mission, completed, ...rest } = stored
+  return {
+    ...rest,
+    loadout: { ...loadout, guns: [...(loadout.guns ?? defaultGuns)] },
+    mission: mission ?? 1,
+    completed: [...(completed ?? [])],
+  }
+}
 export function readProfile(): Profile {
   return Effect.runSync(
-    Effect.try(() => decode(JSON.parse(localStorage.getItem(key) ?? 'null'))).pipe(
+    Effect.try(() => migrate(decode(JSON.parse(localStorage.getItem(key) ?? 'null')))).pipe(
       Effect.orElseSucceed(fresh),
     ),
   )

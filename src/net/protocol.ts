@@ -15,7 +15,7 @@ import { armors, classes, legs, maps } from '../game.ts'
 import type { Controls } from '../game.ts'
 
 /** Bumped whenever the wire format or the lockstep contract changes. */
-export const version = 3
+export const version = 4
 export const path = '/coop'
 export const tickRate = 60
 export const tickMs = 1000 / tickRate
@@ -27,6 +27,11 @@ export const codeAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const codeLength = 6
 /** Ticks between two frames that carry a view checksum (twice per second). */
 export const checksumInterval = 30
+/** Campaign missions are numbered 1..`missionCount`; a run without one is the classic mode. */
+export const missionCount = 30
+/** Weapons a loadout can equip: ids 0..`gunCount - 1`, exactly `gunSlots` distinct ones. */
+export const gunCount = 8
+export const gunSlots = 4
 
 export const messages = {
   invalid: 'Richiesta non valida',
@@ -64,12 +69,22 @@ const ControlsFields = {
   z: Axis,
   yaw: Schema.Finite.check(between(-1e6, 1e6)),
   fire: Schema.Boolean,
-  weapon: Schema.Int.check(between(0, 15)),
+  weapon: Schema.Int.check(between(0, gunSlots - 1)),
   dash: Schema.Boolean,
+  /** Optional on the wire (older inputs had none); the server always relays it as a boolean. */
+  gear: Schema.optionalKey(Schema.Boolean),
   hack: Schema.Boolean,
   choice: Schema.Int.check(between(-1, 2)),
 }
+/** A campaign mission id: an integer in 1..`missionCount`. */
+export const MissionSchema = Schema.Int.check(between(1, missionCount))
+/** Exactly `gunSlots` distinct weapon ids in 0..`gunCount - 1`. */
+export const GunsSchema = Schema.mutable(Schema.Array(Schema.Int.check(between(0, gunCount - 1)))).check(
+  Schema.isBetweenLength(gunSlots, gunSlots),
+  Schema.isUnique(),
+)
 const LoadoutSchema = Schema.Struct({
+  guns: Schema.optionalKey(GunsSchema),
   role: Schema.Literals(classes),
   armor: Schema.Literals(armors),
   legs: Schema.Literals(legs),
@@ -78,6 +93,7 @@ const BiomeSchema = Schema.Literals(maps)
 const PilotSchema = Schema.Struct({ id: Id, name: Text(maxName), loadout: LoadoutSchema })
 const CommandSchema = Schema.Struct({ ...ControlsFields, id: Id })
 const RunSchema = Schema.Struct({
+  mission: Schema.optionalKey(MissionSchema),
   seed: Schema.Int.check(between(0, 0xffff_ffff)),
   map: BiomeSchema,
   pilots: List(PilotSchema, maxPilots),
@@ -90,6 +106,8 @@ const ClientMessage = Schema.Union([
     code: Text(32),
     name: Text(64),
     map: BiomeSchema,
+    /** Only used when creating a room: the campaign mission, which also decides the map. */
+    mission: Schema.optionalKey(MissionSchema),
     loadout: LoadoutSchema,
   }),
   Schema.TaggedStruct('start', {}),
@@ -104,6 +122,8 @@ const ServerMessage = Schema.Union([
     id: Id,
     host: Id,
     map: BiomeSchema,
+    /** The room's campaign mission, absent in classic mode. */
+    mission: Schema.optionalKey(MissionSchema),
     pilots: List(PilotSchema, maxPilots),
     /** How many of `pilots` are ready to play: the host can start only when all are. */
     ready: Schema.Int.check(between(0, maxPilots)),
@@ -169,18 +189,20 @@ export const normalizeControls = (controls: Controls): Controls => ({
   fire: controls.fire,
   weapon: controls.weapon,
   dash: controls.dash,
+  gear: controls.gear === true,
   hack: controls.hack,
   choice: controls.choice,
 })
 
 /**
  * Combines two consecutive inputs: the newer one wins for continuous fields,
- * while one-tick actions (dash, hack, draft choice) accumulate so that none is
+ * while one-tick actions (dash, gear, hack, draft choice) accumulate so that none is
  * lost when several inputs fall inside the same tick.
  */
 export const mergeControls = (older: Controls, newer: Controls): Controls => ({
   ...newer,
   dash: older.dash || newer.dash,
+  gear: older.gear === true || newer.gear === true,
   hack: older.hack || newer.hack,
   choice: newer.choice >= 0 ? newer.choice : older.choice,
 })
@@ -189,9 +211,10 @@ export const mergeControls = (older: Controls, newer: Controls): Controls => ({
 export const settle = (controls: Controls): Controls => ({
   ...controls,
   dash: false,
+  gear: false,
   hack: false,
   choice: -1,
 })
 
 export const hasActions = (controls: Controls): boolean =>
-  controls.dash || controls.hack || controls.choice >= 0
+  controls.dash || controls.gear === true || controls.hack || controls.choice >= 0

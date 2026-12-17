@@ -5,6 +5,7 @@
 // A finished game returns the room to its lobby. Every seat is then "not
 // ready" and gets no lobby updates (it is looking at the results) until it asks
 // for a rematch; the host can start again once every remaining seat is ready.
+import { getMission } from '../campaign.ts'
 import { neutral } from '../game.ts'
 import type { Biome, Command, Controls, Loadout, Pilot, Run, Simulation } from '../game.ts'
 import { checksum } from './checksum.ts'
@@ -13,6 +14,7 @@ import {
   encode,
   maxPilots,
   mergeControls,
+  missionCount,
   messages,
   minPilots,
   settle,
@@ -39,7 +41,10 @@ export interface Seat {
 
 export interface RoomOptions {
   code: string
+  /** The map of a classic room: a campaign room always plays its mission's own map. */
   map: Biome
+  /** Campaign mission (an integer in 1..`missionCount`), chosen by whoever opens the room; absent in classic mode. */
+  mission?: number | undefined
   createSimulation: (run: Run) => Simulation
   seed: () => number
   /** Called exactly once, when the room shuts down for any reason. */
@@ -58,6 +63,7 @@ const over = (phase: string) => phase === 'won' || phase === 'lost'
 export class Room {
   readonly code: string
   readonly map: Biome
+  readonly mission: number | undefined
   #phase: Phase = 'lobby'
   #seats: Seat[] = []
   #host = 0
@@ -70,7 +76,12 @@ export class Room {
 
   constructor(options: RoomOptions) {
     this.code = options.code
-    this.map = options.map
+    const { mission } = options
+    if (mission !== undefined && !(Number.isInteger(mission) && mission >= 1 && mission <= missionCount))
+      throw new RangeError(`Invalid mission ${mission}`)
+    this.mission = mission
+    // The server owns the canonical map of a mission: whatever the client asked for is ignored.
+    this.map = mission === undefined ? options.map : getMission(mission).map
     this.#options = options
   }
 
@@ -98,7 +109,9 @@ export class Room {
     const taken = new Set(this.#seats.map((seat) => seat.pilot.id))
     let id = 1
     while (taken.has(id)) id++
-    const seat: Seat = { pilot: { id, name, loadout: { ...loadout } }, peer, controls: neutral, ready: true }
+    const copy: Loadout = { role: loadout.role, armor: loadout.armor, legs: loadout.legs }
+    if (loadout.guns !== undefined) copy.guns = [...loadout.guns]
+    const seat: Seat = { pilot: { id, name, loadout: copy }, peer, controls: neutral, ready: true }
     if (this.#seats.length === 0) this.#host = id
     this.#seats.push(seat)
     this.#broadcastLobby()
@@ -133,6 +146,7 @@ export class Room {
       return false
     if (this.#seats.some((each) => !each.ready)) return false
     const run: Run = { seed: this.#options.seed(), map: this.map, pilots: this.pilots }
+    if (this.mission !== undefined) run.mission = this.mission
     try {
       this.#simulation = this.#options.createSimulation(structuredClone(run))
     } catch (error) {
@@ -194,7 +208,12 @@ export class Room {
     if (simulation === undefined) return
     const removed = this.#removed
     this.#removed = []
-    const commands: Command[] = this.#seats.map((seat) => ({ ...seat.controls, id: seat.pilot.id }))
+    // `gear` is optional in `Controls`: always relay it as a boolean so every frame has one canonical shape.
+    const commands: Command[] = this.#seats.map((seat) => ({
+      ...seat.controls,
+      gear: seat.controls.gear === true,
+      id: seat.pilot.id,
+    }))
     for (const seat of this.#seats) seat.controls = settle(seat.controls)
     const tick = this.#tick + 1
     let phase: string
@@ -234,7 +253,8 @@ export class Room {
     for (const seat of this.#seats.slice()) {
       if (!seat.ready) continue
       const lobby = { code: this.code, id: seat.pilot.id, host: this.#host, map: this.map, pilots, ready }
-      seat.peer.send(encode({ _tag: 'lobby', ...lobby }))
+      const mission = this.mission === undefined ? {} : { mission: this.mission }
+      seat.peer.send(encode({ _tag: 'lobby', ...lobby, ...mission }))
     }
   }
 

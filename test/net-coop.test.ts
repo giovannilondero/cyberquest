@@ -10,13 +10,17 @@ import { after, test } from 'node:test'
 import { neutral, standard } from '../src/game.ts'
 import type { Biome, Command, Run, Simulation, View } from '../src/game.ts'
 import { connect } from '../src/net/client.ts'
-import type { Lobby } from '../src/net/client.ts'
+import type { Lobby, Request } from '../src/net/client.ts'
 import { createCoop } from '../src/net/coop.ts'
 import type { CoopOptions } from '../src/net/coop.ts'
 import { checksumInterval, messages, version } from '../src/net/protocol.ts'
 import { createSimulation as realSimulation } from '../src/sim/index.ts'
+import { getMission } from '../src/campaign.ts'
 import { createServer } from '../src/net/server.ts'
 import { coop as coopPlugin } from '../src/net/vite.ts'
+
+/** Neutral controls as the server relays them: `gear` is always a boolean. */
+const idle = { ...neutral, gear: false }
 
 // ------------------------------------------------------------------ harness
 
@@ -70,13 +74,14 @@ class Player {
     name = 'Neo',
     map: Biome = 'rain',
     step?: (commands: Command[], removed: number[], player: Player) => View | void,
+    extra: Partial<Pick<Request, 'mission' | 'loadout'>> = {},
   ) {
     const record = (event: Event) => {
       this.events.push(event)
       this.#wake()
     }
     this.connection = connect(
-      { code, map, name, loadout: standard },
+      { code, map, name, loadout: standard, ...extra },
       {
         lobby: (lobby) => record({ kind: 'lobby', lobby }),
         start: (run, id) => record({ kind: 'start', run, id }),
@@ -289,8 +294,8 @@ test('every client receives the same frames the server simulated', async () => {
   assert.equal(choices.length, 1)
   const last = simulation.commands[29]
   assert.deepEqual(last, [
-    { ...neutral, x: 1, id: 1 },
-    { ...neutral, yaw: 1.25, id: 2 },
+    { ...idle, x: 1, id: 1 },
+    { ...idle, yaw: 1.25, id: 2 },
   ])
   assert.ok(Object.is(last?.[1]?.z, 0), 'no -0 reaches the simulation')
 })
@@ -449,6 +454,103 @@ test('the last pilot standing keeps playing, an empty game is dropped', async ()
   await host.until((player) => player.of('frame').length > count + 10)
   host.connection.close()
   await waitFor(() => coop.stats().rooms === 0)
+})
+
+test('four pilots play a campaign mission in lockstep on the canonical map', async () => {
+  const simulation = fakeSimulation()
+  const runs: Run[] = []
+  const { url } = await hub({}, { ...simulation, create: (run) => (runs.push(run), simulation.create(run)) })
+  const mission = 17
+  const { map } = getMission(mission)
+  const wrong = map === 'rain' ? 'lava' : 'rain'
+  const host = new Player(url, '', 'Host', wrong, undefined, {
+    mission,
+    loadout: { ...standard, guns: [7, 6, 5, 4] },
+  })
+  const code = (await host.until((player) => player.lobby())).code
+  const guests = [
+    // Guests cannot change the room: their mission and map are ignored.
+    new Player(url, code, 'G1', wrong, undefined, { mission: 3 }),
+    new Player(url, code, 'G2', 'abyss', undefined, { loadout: { ...standard, guns: [0, 2, 4, 6] } }),
+    new Player(url, code, 'G3', 'forest'),
+  ]
+  const players = [host, ...guests]
+  await Promise.all(players.map((player) => player.until((self) => self.lobby()?.pilots.length === 4)))
+  for (const player of players) {
+    assert.equal(player.lobby()?.mission, mission)
+    assert.equal(player.lobby()?.map, map)
+  }
+  host.connection.start()
+  const starts = await Promise.all(players.map((player) => player.until((self) => self.of('start')[0])))
+  for (const [index, start] of starts.entries()) {
+    assert.equal(start.id, index + 1)
+    assert.deepEqual(start.run, starts[0]?.run)
+  }
+  assert.deepEqual(runs, [starts[0]?.run])
+  assert.equal(starts[0]?.run.mission, mission)
+  assert.equal(starts[0]?.run.map, map)
+  assert.deepEqual(
+    starts[0]?.run.pilots.map((pilot) => pilot.loadout.guns),
+    [[7, 6, 5, 4], undefined, [0, 2, 4, 6], undefined],
+  )
+
+  // Gear pressed for a single animation frame must reach the simulation exactly once.
+  host.connection.send({ ...neutral, gear: true })
+  host.connection.send({ ...neutral, x: 1 })
+  guests[2]?.connection.send({ ...neutral, gear: true, yaw: 0.5 })
+  await Promise.all(players.map((player) => player.until((self) => self.of('frame').length >= 30)))
+  for (const player of players) player.connection.close()
+  const frames = (player: Player) => player.of('frame').slice(0, 30)
+  for (const player of guests) assert.deepEqual(frames(player), frames(host))
+  assert.deepEqual(
+    frames(host).map((frame) => frame.commands),
+    simulation.commands.slice(0, 30),
+  )
+  const gears = simulation.commands.flat().filter((command) => command.gear)
+  assert.deepEqual(
+    gears.map((command) => command.id),
+    [1, 4],
+  )
+  assert.ok(simulation.commands.flat().every((command) => typeof command.gear === 'boolean'))
+  assert.deepEqual(simulation.commands[29], [
+    { ...idle, x: 1, id: 1 },
+    { ...idle, id: 2 },
+    { ...idle, id: 3 },
+    { ...idle, yaw: 0.5, id: 4 },
+  ])
+  for (const player of players) assert.deepEqual(player.of('error'), [])
+})
+
+test('invalid missions and weapon sets never reach a room', async () => {
+  const { url } = await hub()
+  // The client drops what the server would refuse and falls back to the defaults.
+  const sloppy = new Player(url, '', 'Sloppy', 'forest', undefined, {
+    mission: 31,
+    loadout: { ...standard, guns: [1, 1, 2, 3] },
+  })
+  const lobby = await sloppy.until((player) => player.lobby())
+  assert.equal(lobby.mission, undefined)
+  assert.equal(lobby.map, 'forest')
+  assert.deepEqual(lobby.pilots[0]?.loadout, standard)
+  sloppy.connection.close()
+
+  const join = { _tag: 'join', version, code: '', map: 'rain', name: 'Raw', loadout: standard }
+  for (const message of [
+    { ...join, mission: 0 },
+    { ...join, mission: 31 },
+    { ...join, mission: 1.5 },
+    { ...join, loadout: { ...standard, guns: [0, 1, 2, 9] } },
+    { ...join, loadout: { ...standard, guns: [0, 1, 2] } },
+  ]) {
+    const client = await raw(url)
+    client.socket.send(JSON.stringify(message))
+    assert.equal(await client.error(), messages.invalid, JSON.stringify(message))
+  }
+  const cheater = await raw(url)
+  cheater.join()
+  await waitFor(() => cheater.received.length > 0)
+  cheater.socket.send(JSON.stringify({ _tag: 'input', controls: { ...neutral, gear: 'yes' } }))
+  assert.equal(await cheater.error(), messages.invalid)
 })
 
 // ------------------------------------------------------------------ hostile clients and limits

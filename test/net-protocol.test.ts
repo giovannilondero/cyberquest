@@ -4,6 +4,7 @@ import { neutral, standard } from '../src/game.ts'
 import { checksum } from '../src/net/checksum.ts'
 import {
   encode,
+  hasActions,
   mergeControls,
   normalizeControls,
   parseClientMessage,
@@ -13,6 +14,9 @@ import {
   settle,
   version,
 } from '../src/net/protocol.ts'
+
+/** Neutral controls as the server relays them: `gear` is always a boolean. */
+const idle = { ...neutral, gear: false }
 
 test('room codes are normalized and checked against the alphabet', () => {
   assert.equal(parseCode(''), '')
@@ -34,8 +38,8 @@ test('pilot names lose control characters and are capped', () => {
 test('one-tick actions survive merging, continuous input takes the newest value', () => {
   const pressed = { ...neutral, x: 1, dash: true, choice: 2 }
   const merged = mergeControls(pressed, { ...neutral, x: -0.5, hack: true })
-  assert.deepEqual(merged, { ...neutral, x: -0.5, dash: true, hack: true, choice: 2 })
-  assert.deepEqual(settle(merged), { ...neutral, x: -0.5 })
+  assert.deepEqual(merged, { ...idle, x: -0.5, dash: true, hack: true, choice: 2 })
+  assert.deepEqual(settle(merged), { ...idle, x: -0.5 })
   assert.equal(mergeControls({ ...neutral, choice: 0 }, { ...neutral, choice: 1 }).choice, 1)
 })
 
@@ -43,7 +47,7 @@ test('negative zero is normalized because it does not survive JSON', () => {
   const controls = normalizeControls({ ...neutral, x: -0, z: -0, yaw: -0 })
   assert.ok(Object.is(controls.x, 0) && Object.is(controls.z, 0) && Object.is(controls.yaw, 0))
   const extra = normalizeControls({ ...neutral, extra: 1 } as typeof neutral)
-  assert.deepEqual(Object.keys(extra).sort(), Object.keys(neutral).sort())
+  assert.deepEqual(Object.keys(extra).sort(), Object.keys(idle).sort())
 })
 
 test('client messages are validated by schema', () => {
@@ -113,4 +117,65 @@ test('server messages are validated by schema', () => {
   assert.deepEqual(parseServerMessage(JSON.stringify(lobby)), lobby)
   assert.equal(parseServerMessage(JSON.stringify({ ...lobby, ready: undefined })), undefined)
   assert.deepEqual(parseClientMessage(encode({ _tag: 'rematch' })), { _tag: 'rematch' })
+})
+
+test('campaign missions, weapon sets and the gear action are part of the contract', () => {
+  const join = { _tag: 'join', version, code: '', map: 'lava', name: 'Neo', loadout: standard }
+  const campaign = { ...join, mission: 30, loadout: { ...standard, guns: [7, 0, 4, 2] } }
+  assert.deepEqual(parseClientMessage(JSON.stringify(campaign)), campaign)
+  assert.deepEqual(parseClientMessage(JSON.stringify({ ...join, mission: 1 })), { ...join, mission: 1 })
+  const geared = { _tag: 'input', controls: { ...neutral, gear: true } }
+  assert.deepEqual(parseClientMessage(JSON.stringify(geared)), geared)
+  const invalid = [
+    { ...join, mission: 0 },
+    { ...join, mission: 31 },
+    { ...join, mission: 2.5 },
+    { ...join, mission: '3' },
+    { ...join, mission: null },
+    { ...join, loadout: { ...standard, guns: [0, 1, 2] } },
+    { ...join, loadout: { ...standard, guns: [0, 1, 2, 3, 4] } },
+    { ...join, loadout: { ...standard, guns: [0, 1, 1, 3] } },
+    { ...join, loadout: { ...standard, guns: [0, 1, 2, 8] } },
+    { ...join, loadout: { ...standard, guns: [-1, 1, 2, 3] } },
+    { ...join, loadout: { ...standard, guns: [0, 1, 2, 3.5] } },
+    { ...join, loadout: { ...standard, guns: 'all' } },
+    { _tag: 'input', controls: { ...neutral, gear: 1 } },
+  ]
+  for (const message of invalid) assert.equal(parseClientMessage(JSON.stringify(message)), undefined)
+
+  const lobby = {
+    _tag: 'lobby',
+    code: 'ABCDEF',
+    id: 1,
+    host: 1,
+    map: 'rain',
+    mission: 12,
+    pilots: [],
+    ready: 0,
+  }
+  assert.deepEqual(parseServerMessage(JSON.stringify(lobby)), lobby)
+  assert.equal(parseServerMessage(JSON.stringify({ ...lobby, mission: 31 })), undefined)
+  const run = { seed: 7, map: 'abyss', mission: 5, pilots: [{ id: 1, name: 'Neo', loadout: standard }] }
+  assert.deepEqual(parseServerMessage(JSON.stringify({ _tag: 'start', run, id: 1 })), {
+    _tag: 'start',
+    run,
+    id: 1,
+  })
+  const classic = { seed: 7, map: 'abyss', pilots: [] }
+  assert.deepEqual(parseServerMessage(JSON.stringify({ _tag: 'start', run: classic, id: 1 }))?._tag, 'start')
+  assert.equal(
+    parseServerMessage(JSON.stringify({ _tag: 'start', run: { ...run, mission: 0 }, id: 1 })),
+    undefined,
+  )
+})
+
+test('gear is a one-tick action like dash and hack', () => {
+  assert.equal(mergeControls({ ...neutral, gear: true }, { ...neutral, x: 1 }).gear, true)
+  assert.equal(mergeControls(neutral, { ...neutral, gear: true }).gear, true)
+  assert.equal(mergeControls(neutral, neutral).gear, false)
+  assert.equal(settle({ ...neutral, gear: true }).gear, false)
+  assert.equal(hasActions({ ...neutral, gear: true }), true)
+  assert.equal(hasActions(neutral), false)
+  assert.equal(normalizeControls(neutral).gear, false, 'absent gear is relayed as false')
+  assert.equal(normalizeControls({ ...neutral, gear: true }).gear, true)
 })

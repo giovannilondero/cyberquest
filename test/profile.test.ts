@@ -55,3 +55,76 @@ test('private storage failures leave the game playable and signal an unsaved cha
   assert.equal(p.runs, 0)
   assert.equal(save(p), false)
 })
+test('fresh profiles start the campaign at mission 1 with the default weapons', () => {
+  storage(null)
+  const profile = readProfile()
+  assert.equal(profile.mission, 1)
+  assert.equal(profile.completed.length, 0)
+  assert.deepEqual(profile.loadout.guns, [0, 1, 2, 3])
+  profile.mission = 0
+  profile.completed.push(1, 4)
+  profile.loadout.guns = [7, 0, 5, 2]
+  assert.equal(save(profile), true)
+  assert.deepEqual(readProfile(), profile)
+})
+test('profiles saved before the campaign migrate without losing anything', () => {
+  const old = {
+    name: 'Veteran',
+    loadout: { role: 'ghost', armor: 'heavy', legs: 'tracks' },
+    map: 'abyss',
+    weapon: 2,
+    music: 0.1,
+    sfx: 0.2,
+    muted: true,
+    quality: 'low',
+    shake: false,
+    kills: 321,
+    wins: 4,
+    runs: 9,
+    best: 3,
+  }
+  storage(JSON.stringify(old))
+  assert.deepEqual(readProfile(), {
+    ...old,
+    loadout: { ...old.loadout, guns: [0, 1, 2, 3] },
+    mission: 1,
+    completed: [],
+  })
+  storage(JSON.stringify({ ...old, mission: 0 }))
+  assert.equal(readProfile().mission, 0, 'classic mode is a valid choice')
+  storage(JSON.stringify({ ...old, completed: [30, 2] }))
+  assert.deepEqual(readProfile().completed, [30, 2])
+})
+test('invalid campaign fields are rejected like any other corrupt value', () => {
+  storage(null)
+  const fresh = readProfile()
+  for (const value of [
+    { ...fresh, mission: 31 },
+    { ...fresh, mission: -1 },
+    { ...fresh, mission: 1.5 },
+    { ...fresh, mission: '2' },
+    { ...fresh, completed: [0] },
+    { ...fresh, completed: [31] },
+    { ...fresh, completed: [3, 3] },
+    { ...fresh, completed: [2.5] },
+    { ...fresh, completed: 'all' },
+    { ...fresh, loadout: { ...fresh.loadout, guns: [0, 1, 2] } },
+    { ...fresh, loadout: { ...fresh.loadout, guns: [0, 1, 2, 2] } },
+    { ...fresh, loadout: { ...fresh.loadout, guns: [0, 1, 2, 8] } },
+    { ...fresh, loadout: { ...fresh.loadout, guns: [0, 1, 2, 3, 4] } },
+    { ...fresh, weapon: 4 },
+  ]) {
+    storage(JSON.stringify(value))
+    assert.deepEqual(readProfile(), fresh, JSON.stringify(value))
+  }
+})
+test('a read profile never shares state with the defaults', () => {
+  storage(null)
+  const first = readProfile()
+  first.loadout.guns.reverse()
+  first.completed.push(5)
+  storage(null)
+  const second = readProfile()
+  assert.deepEqual(second.loadout.guns, [0, 1, 2, 3])
+  assert.deepEqual(second.completed, [])
+})
