@@ -80,7 +80,7 @@ export interface Bullet {
   kind: 'hostile' | 'rifle' | 'shotgun' | 'rail' | 'plasma' | 'hacked'
 }
 export interface GameEvent {
-  kind: 'shot' | 'hit' | 'hurt' | 'kill' | 'dash' | 'hack' | 'revive' | 'wave' | 'blast' | 'graze'
+  kind: 'shot' | 'hit' | 'hurt' | 'kill' | 'dash' | 'hack' | 'revive' | 'wave' | 'blast' | 'graze' | 'chain'
   x: number
   z: number
   value: number

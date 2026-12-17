@@ -319,3 +319,19 @@ test('draft holds pilot movement, cooldowns and regeneration until selection',()
  assert.equal(after.hp,before.hp)
  assert.equal(b.bullets.length,0)
 })
+
+test('two nearby pilots can link pulses, but the bonus expires after one second',()=>{
+ for(const wait of [0,60,61]){
+  const b=new Battle(run(18,2))
+  const rng=Random.make(12)
+  tickBattle(b,rng)
+  quiet(b,rng)
+  b.command({...idle(1),hack:true})
+  for(let i=0;i<wait;i++)tickBattle(b,rng)
+  const p=b.players[1]!
+  b.addBullet({kind:'hostile',x:p.x+8,z:p.z,vx:0,vz:3})
+  b.command({...idle(2),hack:true})
+  assert.equal(b.events.some(e=>e.kind==='chain'),wait<=60)
+  assert.equal(b.bullets.at(-1)?.kind,wait<=60?'hacked':'hostile')
+ }
+})

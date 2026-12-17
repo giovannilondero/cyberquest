@@ -120,6 +120,7 @@ export class Battle {
   queue: Kind[] = []
   spawnTimer = 0
   nextId = 1
+  private pulse: { tick:number; id:number; x:number; z:number; radius:number } | undefined
   private readonly solo: boolean
 
   constructor(run: Run) {
@@ -151,6 +152,7 @@ export class Battle {
   }
 
   leave(id: number): void {
+    if(this.pulse?.id===id)this.pulse=undefined
     this.players = this.players.filter((p) => p.pilot.id !== id)
   }
 
@@ -191,7 +193,15 @@ export class Battle {
   hack(p: PlayerState): void {
     if (p.breach < 1) return
     p.breach = 0
-    const r = p.mods.hackRadius
+    // Two different pilots can link overlapping pulses for one second.
+    // Use the unboosted radius for the next link so a chain cannot grow forever.
+    const last=this.pulse
+    const radius=p.mods.hackRadius
+    const linked=last && this.tick-last.tick<=HZ && last.id!==p.pilot.id &&
+      (last.x-p.x)**2+(last.z-p.z)**2 <= (last.radius+radius)**2
+    const r = linked ? radius*1.5 : radius
+    this.pulse={tick:this.tick,id:p.pilot.id,x:p.x,z:p.z,radius}
+    if(linked)this.emit("chain",p.x,p.z,r,p.pilot.id)
     const role = roles[p.pilot.loadout.role]
     for (const b of this.bullets) {
       if (b.kind !== "hostile" || (b.x - p.x) ** 2 + (b.z - p.z) ** 2 > r * r) continue
@@ -307,6 +317,9 @@ export class Battle {
   }
 
   private hostile(x: number, z: number, a: number, speed: number, extra: Partial<BulletState> = {}): void {
+    // A volley needs one audio and muzzle cue, even for a 32-shot ring.
+    const prior=this.events.at(-1)
+    if(!prior || prior.kind!=="shot" || prior.playerId!==-1 || prior.x!==x || prior.z!==z) this.emit("shot",x,z,-1,-1)
     const s = speed * biomes[this.biome].bulletSpeed
     this.addBullet({ kind: "hostile", x, z, vx: dirX(a) * s, vz: dirZ(a) * s, damage: 12, radius: 0.3, ...extra })
   }
@@ -393,6 +406,7 @@ export class Battle {
 
   private openDraft(random: Random): void {
     this.phase = "draft"
+    this.pulse=undefined
     this.draftLeft = this.solo ? 0 : ticks(DRAFT_SECONDS)
     this.bullets = []
     for (const p of this.players) {
