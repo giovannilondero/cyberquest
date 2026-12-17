@@ -57,8 +57,57 @@ export const maxVoices = 24
 /** Most new voices one call to play may start. */
 export const maxPerTick = 8
 
+/** How a weapon's shot sounds: a take of the bank, pitched, and an optional layer. */
+interface Voicing {
+  sfx: Sfx
+  gain: number
+  rate: number
+  /** Random-free pitch wobble, ± this fraction, picked from the shot position. */
+  vary: number
+  layer?: { sfx: Sfx; gain: number; rate: number }
+}
+
+const voice = (sfx: Sfx, gain = 1, rate = 1, vary = 0, layer?: Voicing['layer']): Voicing => ({
+  sfx,
+  gain,
+  rate,
+  vary,
+  ...(layer ? { layer } : {}),
+})
+
 /** Weapon index (Controls.weapon / shot value) to its sound. */
-const weapons: readonly Sfx[] = ['rifle', 'shotgun', 'rail', 'plasma']
+const weapons: readonly Voicing[] = [
+  voice('rifle'),
+  voice('shotgun'),
+  voice('rail'),
+  voice('plasma'),
+  // Minigun: a fast, light, high rifle crack that never sounds twice the same.
+  voice('rifle', 0.62, 1.32, 0.07),
+  // Cryocannon: a slowed, heavy plasma thump with a glassy high graze on top.
+  voice('plasma', 0.85, 0.68, 0.03, { sfx: 'graze', gain: 0.45, rate: 1.55 }),
+  // Tesla: a sharp pitched-up plasma zap; the arcs carry the crackle.
+  voice('plasma', 0.6, 1.55, 0.06, { sfx: 'graze', gain: 0.35, rate: 0.82 }),
+  // Missiles: a low launch thump and a whoosh.
+  voice('shotgun', 0.7, 0.72, 0.04, { sfx: 'dash', gain: 0.55, rate: 1.25 }),
+]
+
+/** Pickup and gear sounds: a short confirmation, pitched per item. */
+const gears: readonly Voicing[] = [
+  // Medkit: a quick, bright revive shimmer.
+  voice('revive', 0.55, 1.6, 0, { sfx: 'confirm', gain: 0.7, rate: 1.2 }),
+  // Welder: a low hissing graze with a sparky hit.
+  voice('graze', 0.8, 0.72, 0.04, { sfx: 'hit', gain: 0.4, rate: 1.45 }),
+  // Turret: a mechanical double click.
+  voice('click', 0.85, 0.78, 0, { sfx: 'confirm', gain: 0.6, rate: 0.85 }),
+  // Extinguisher: a long low whoosh.
+  voice('dash', 0.8, 0.62, 0.03),
+]
+
+/** A deterministic ±1 wobble from an event position, so plans stay pure. */
+const wobble = (x: number, z: number): number => {
+  const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453
+  return 2 * (s - Math.floor(s)) - 1
+}
 
 export interface Cue {
   sfx: Sfx
@@ -116,6 +165,7 @@ export interface Plan {
  * the loudest settings kept.
  */
 export const plan = (events: readonly GameEvent[], localId: number, l: Listener): Plan => {
+  const heard = events
   const byKey = new Map<string, Cue>()
   let duck = 0
   const add = (sfx: Sfx, gain: number, pan: number, source: string, rate = 1): void => {
@@ -125,15 +175,20 @@ export const plan = (events: readonly GameEvent[], localId: number, l: Listener)
     if (!prev || prev.gain < gain) byKey.set(key, { sfx, gain, pan, rate, source })
   }
   const at = (e: GameEvent): { gain: number; pan: number } => place(l, e.x, e.z)
+  const voiced = (v: Voicing, e: GameEvent, gain: number, pan: number, source: string): void => {
+    const rate = v.rate * (1 + v.vary * wobble(e.x, e.z))
+    add(v.sfx, v.gain * gain, pan, source, rate)
+    if (v.layer) add(v.layer.sfx, v.layer.gain * gain, pan, source, v.layer.rate * (rate / v.rate))
+  }
 
-  for (const e of events) {
+  for (const e of heard) {
     const local = e.playerId === localId
     const who = local ? 'local' : `p${e.playerId}`
     const p = at(e)
     switch (e.kind) {
       case 'shot': {
         const w = Number.isInteger(e.value) && e.playerId >= 0 ? weapons[e.value] : undefined
-        if (w) add(w, local ? 1 : 0.5 * p.gain, local ? 0 : p.pan, who)
+        if (w) voiced(w, e, local ? 1 : 0.5 * p.gain, local ? 0 : p.pan, who)
         else add('hostile', p.gain, p.pan, 'enemy')
         break
       }
@@ -153,6 +208,7 @@ export const plan = (events: readonly GameEvent[], localId: number, l: Listener)
       case 'kill':
         add('kill', (local ? 1 : 0.8) * p.gain, p.pan, `k${Math.round(e.x)}:${Math.round(e.z)}`)
         break
+      case 'lightning':
       case 'blast': {
         const size = clamp(e.value / 6, 0.5, 2)
         const g = clamp(0.65 + 0.25 * size, 0.7, 1.15) * p.gain
@@ -189,6 +245,31 @@ export const plan = (events: readonly GameEvent[], localId: number, l: Listener)
           duck = Math.max(duck, 0.35)
         }
         break
+      case 'arc': {
+        // Crackle: a pitched-up graze, varied per arc, and a soft hit where it lands.
+        const tx = Number.isFinite(e.tx) ? e.tx! : e.x
+        const tz = Number.isFinite(e.tz) ? e.tz! : e.z
+        const q = place(l, (e.x + tx) / 2, (e.z + tz) / 2)
+        const k = local ? 0.8 : 0.55
+        const rate = 1.45 + 0.25 * wobble(tx, tz)
+        add('graze', k * Math.max(q.gain, local ? 0.6 : 0), q.pan, `arc:${who}`, rate)
+        add('hit', 0.45 * k * place(l, tx, tz).gain, q.pan, 'world', 1.3 + 0.1 * wobble(tz, tx))
+        break
+      }
+      case 'pickup': {
+        if (!local && p.gain < 0.2) break
+        const k = local ? 1 : 0.4 * p.gain
+        // More credits, a brighter chime.
+        const lift = clamp(Math.log2(1 + Math.max(e.value, 0)) / 8, 0, 0.5)
+        add('confirm', 0.9 * k, local ? 0 : p.pan, `pick:${who}`, 1.18 + lift)
+        add('hover', 0.7 * k, local ? 0 : p.pan, `pick:${who}`, 1.25 + lift)
+        break
+      }
+      case 'gear': {
+        const g = Number.isInteger(e.value) ? gears[e.value] : undefined
+        if (g) voiced(g, e, local ? 1 : 0.55 * p.gain, local ? 0 : p.pan, `gear:${who}`)
+        break
+      }
     }
   }
   const cues = [...byKey.values()].sort(

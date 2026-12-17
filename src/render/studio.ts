@@ -110,7 +110,7 @@ export function studio(canvas: HTMLCanvasElement, high: boolean) {
     const { clientWidth: w, clientHeight: h } = canvas
     if (!w || !h) return
     camera.aspect = w / h
-    camera.position.set(0, 1.86, Math.max(5.85, 4.65 / camera.aspect))
+    camera.position.set(0, 1.86, Math.max(6.15, 4.95 / camera.aspect))
     camera.lookAt(0, 1.19, 0)
     camera.updateProjectionMatrix()
     renderer.setSize(w, h, false)

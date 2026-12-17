@@ -30,7 +30,7 @@ test('all chassis keep a finite muzzle transform across weapon swaps and gait ch
       for (const drive of legs) {
         const mech = createMech(drive, armor, 0xff561c)
         try {
-          for (let i = 0; i < 196; i++) {
+          for (let i = 0; i < 392; i++) {
             mech.update(i / 60, i % 2, i % 5 === 0 ? 1 : 0, Math.floor(i / 49))
             mech.muzzle.getWorldPosition(position)
             assert.ok(position.length() < 5, drive + ' ' + armor)
@@ -52,8 +52,9 @@ for (const map of maps)
     const monsters = createMonsters(scene, map)
     const fx = createEffects(scene, true)
     const sim = createSimulation({ map, seed: 1, pilots: [{ id: 1, name: 'Test', loadout: standard }] })
+    const mobs = kinds.filter((k) => k !== 'boss')
     const group = Array.from({ length: MAX_ENEMIES }, (_, i) => {
-      const kind = i === 0 ? 'boss' : kinds[i % 4]!
+      const kind: (typeof kinds)[number] = i === 0 ? 'boss' : mobs[i % mobs.length]!
       return {
         id: i,
         kind,

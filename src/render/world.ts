@@ -3,6 +3,10 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { getMission } from '../campaign.ts'
+import { gunAt } from '../game.ts'
+import { createObjects } from './objects.ts'
+import { createTerrain } from './terrain.ts'
 import { createArena } from './arena.ts'
 import { createEffects } from './fx.ts'
 import { createMonsters } from './monsters.ts'
@@ -35,14 +39,16 @@ export function createWorld(canvas: HTMLCanvasElement, run: Run, id: number, pro
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(32, 1, 0.4, 145)
   const disposeEnv = environment(renderer, scene, high)
-  const arena = createArena(scene, run.map, high)
+  const mission = run.mission ? getMission(run.mission) : undefined
+  const arena = mission ? createTerrain(scene, mission, high) : createArena(scene, run.map, high)
+  const objects = mission ? createObjects(scene, high) : undefined
   if (run.map === 'rain') {
-    scene.add(new T.HemisphereLight(0xc9e5ff, 0x899bd1, 0.64))
+    if (!mission) scene.add(new T.HemisphereLight(0xc9e5ff, 0x899bd1, 0.64))
     scene.environmentIntensity = 0.48
   }
   if (run.map === 'forest') {
     scene.environmentIntensity = 0.15
-    if (scene.fog instanceof T.FogExp2) scene.fog.color.setRGB(0.1, 0.18, 0.15)
+    if (!mission && scene.fog instanceof T.FogExp2) scene.fog.color.setRGB(0.1, 0.18, 0.15)
   }
   const monsters = createMonsters(scene, run.map)
   const fx = createEffects(scene, high)
@@ -52,8 +58,6 @@ export function createWorld(canvas: HTMLCanvasElement, run: Run, id: number, pro
     scene.add(m.root)
     mechs.set(p.id, m)
   }
-  let motionTick = -1
-  const moving = new Set<number>()
   const composer = high ? postprocess(renderer, scene, camera) : null
   let quality = high ? 1 : 0.9,
     slow = 0,
@@ -102,7 +106,11 @@ export function createWorld(canvas: HTMLCanvasElement, run: Run, id: number, pro
       return Math.atan2(target.x - p.x, target.z - p.z)
     },
     project(x: number, y: number, z: number) {
-      target.set(x, y, z).project(camera)
+      // Projecting a point behind a perspective camera flips edge arrows.
+      // Keep the true screen direction beyond the near plane.
+      target.set(x, y, z).applyMatrix4(camera.matrixWorldInverse)
+      target.z = Math.min(-camera.near, target.z)
+      target.applyMatrix4(camera.projectionMatrix)
       return { x: ((1 + target.x) * innerWidth) / 2, y: ((1 - target.y) * innerHeight) / 2 }
     },
     emit(view: View) {
@@ -125,26 +133,19 @@ export function createWorld(canvas: HTMLCanvasElement, run: Run, id: number, pro
       const focusX = boss ? p.x + T.MathUtils.clamp((boss.x - p.x) * 0.45, -limitX, limitX) : p.x
       const focusZ = boss ? p.z + T.MathUtils.clamp((boss.z - p.z) * 0.46, -5.5, 5.5) : p.z
       framing += ((boss ? 1.19 : 1) - framing) * (frames ? 1 - Math.exp(-3 * dt) : 1)
-      cx += (T.MathUtils.clamp(focusX, -16, 16) - cx) * ease
-      cz += (T.MathUtils.clamp(focusZ, -12, 12) - cz) * ease
+      cx += ((mission ? focusX : T.MathUtils.clamp(focusX, -16, 16)) - cx) * ease
+      cz += ((mission ? focusZ : T.MathUtils.clamp(focusZ, -12, 12)) - cz) * ease
       position()
       arena.update(time, p.x, p.z)
+      if (view.expedition) objects?.update(view.expedition, time)
       for (const [key, mech] of mechs) {
         const player = view.players.find((v) => v.id === key)
         mech.root.visible = !!player
         if (!player) continue
-        // On high-refresh displays several frames may show the same simulation tick.
-        if (view.tick !== motionTick) {
-          const { x, z } = mech.root.position
-          if (motionTick >= 0 && player.hp > 0 && Math.hypot(x - player.x, z - player.z) > 0.001)
-            moving.add(key)
-          else moving.delete(key)
-        }
         mech.root.position.set(player.x, player.hp > 0 ? 0 : -0.15, player.z)
         mech.root.rotation.set(0, player.yaw, player.hp <= 0 ? 1.27 : 0, 'YXZ')
-        mech.update(time, moving.has(key) ? 1 : 0, player.recoil, player.weapon)
+        mech.update(time, 0, player.recoil, gunAt(player.loadout, player.weapon), player)
       }
-      motionTick = view.tick
       monsters.update(view.enemies, time)
       fx.update(view, dt, id)
       if (composer) composer.render(dt)
@@ -165,6 +166,7 @@ export function createWorld(canvas: HTMLCanvasElement, run: Run, id: number, pro
       for (const mech of mechs.values()) mech.dispose()
       fx.dispose()
       monsters.dispose()
+      objects?.dispose()
       arena.dispose()
       disposeEnv()
       for (const pass of composer?.passes ?? []) pass.dispose()

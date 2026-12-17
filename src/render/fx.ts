@@ -34,8 +34,21 @@ const MUZZLE_SMOKE: Rgb = [0.08, 0.09, 0.1]
 const SCORCH: Rgb = [0.014, 0.012, 0.016]
 const WRAITH: Rgb = [0.72, 0.86, 1.0]
 const WRAITH_DECAY: Rgb = [0.35, 0.08, 0.75]
+const MINIGUN: Rgb = [1.0, 0.5, 0.08]
+const MINIGUN_HOT: Rgb = [1.0, 0.86, 0.5]
+const CRYO: Rgb = [0.32, 0.78, 1.0]
+const CRYO_HOT: Rgb = [0.86, 0.97, 1.0]
+const FROST: Rgb = [0.5, 0.7, 0.95]
+const ARC: Rgb = [0.5, 0.32, 1.0]
+const ARC_HOT: Rgb = [0.86, 0.82, 1.0]
+const MISSILE: Rgb = [1.0, 0.36, 0.08]
+const EXHAUST: Rgb = [1.0, 0.72, 0.34]
+const GOLD: Rgb = [1.0, 0.78, 0.2]
+const GOLD_HOT: Rgb = [1.0, 0.95, 0.7]
+const MEDKIT: Rgb = [0.2, 1.0, 0.45]
+const FOAM: Rgb = [0.75, 0.82, 0.9]
 
-const weapons = ['rifle', 'shotgun', 'rail', 'plasma'] as const
+const weapons = ['rifle', 'shotgun', 'rail', 'plasma', 'minigun', 'cryo', 'arc', 'missile'] as const
 type Weapon = (typeof weapons)[number]
 
 const chestY: Record<Enemy['kind'], number> = {
@@ -44,8 +57,22 @@ const chestY: Record<Enemy['kind'], number> = {
   brute: 1.55,
   wisp: 1.35,
   boss: 2.6,
+  reaper: 1.45,
+  sniper: 1.5,
+  mortar: 1.2,
+  swarm: 0.45,
 }
-const laneLength: Record<Enemy['kind'], number> = { crawler: 4, spitter: 6, brute: 7.5, wisp: 5, boss: 9 }
+const laneLength: Record<Enemy['kind'], number> = {
+  crawler: 4,
+  spitter: 6,
+  brute: 7.5,
+  wisp: 5,
+  boss: 9,
+  reaper: 3.5,
+  sniper: 22,
+  mortar: 9,
+  swarm: 2.5,
+}
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v)
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a)
@@ -54,8 +81,38 @@ const hash = (n: number): number => {
   return s - Math.floor(s)
 }
 
-const bulletColor = (k: Bullet['kind']): Rgb =>
-  k === 'hostile' ? HOSTILE : k === 'hacked' ? GREEN : k === 'rail' ? RAIL : k === 'plasma' ? PLASMA : CYAN
+const bulletColors: Partial<Record<Bullet['kind'], Rgb>> = {
+  hostile: HOSTILE,
+  hacked: GREEN,
+  rail: RAIL,
+  plasma: PLASMA,
+  minigun: MINIGUN,
+  cryo: CRYO,
+  arc: ARC,
+  missile: MISSILE,
+}
+const bulletColor = (k: Bullet['kind']): Rgb => bulletColors[k] ?? CYAN
+
+const muzzleColors: Record<Weapon, Rgb> = {
+  rifle: CYAN,
+  shotgun: CYAN,
+  rail: RAIL,
+  plasma: PLASMA,
+  minigun: MINIGUN,
+  cryo: CRYO,
+  arc: ARC,
+  missile: MISSILE,
+}
+const muzzleSize: Record<Weapon, number> = {
+  rifle: 1,
+  shotgun: 1.4,
+  rail: 1.3,
+  plasma: 1.15,
+  minigun: 0.75,
+  cryo: 1.2,
+  arc: 1.05,
+  missile: 1.25,
+}
 
 interface Track {
   x: number
@@ -73,6 +130,7 @@ interface Track {
   px: number
   pz: number // previous rendered position
   seed: number
+  acc: number // seconds since the last trail puff
 }
 
 interface Dash {
@@ -100,6 +158,10 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
   const tracks = new Map<number, Track>()
   const spare: Track[] = []
   const dashes = new Map<number, Dash>()
+  /** Enemy id to seconds of frost left, from cryo rounds that ended on them. */
+  const frozen = new Map<number, number>()
+  /** Full kill explosions this emit; a mass swarm death falls back to pops. */
+  let blasts = 0
   let last: View | undefined
   let now = 0
   let frame = 0
@@ -128,11 +190,283 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
     sparks.add({ x, y, z, life, size, size1: size * 0.55, c: WHITE, c1: c, a, shape: S.flare, fade: 1 })
   }
 
+  /** A jagged lightning segment chain from one point to another, as fixed-axis sparks. */
+  const bolt = (
+    x0: number,
+    y0: number,
+    z0: number,
+    x1: number,
+    y1: number,
+    z1: number,
+    a: number,
+    life: number,
+  ): void => {
+    const dx = x1 - x0
+    const dy = y1 - y0
+    const dz = z1 - z0
+    const len = Math.hypot(dx, dz)
+    const n = clamp(Math.round(len * 1.6), 2, high ? 10 : 6)
+    const px = len > 1e-3 ? -dz / len : 0
+    const pz = len > 1e-3 ? dx / len : 0
+    const amp = clamp(len * 0.12, 0.08, 0.6)
+    let lx = x0
+    let ly = y0
+    let lz = z0
+    for (let i = 1; i <= n; i++) {
+      const u = i / n
+      const o = i === n ? 0 : rnd(-amp, amp)
+      const nx = x0 + dx * u + px * o
+      const ny = y0 + dy * u + (i === n ? 0 : rnd(-amp, amp) * 0.5)
+      const nz = z0 + dz * u + pz * o
+      sparks.add({
+        x: lx,
+        y: ly,
+        z: lz,
+        ax: nx - lx,
+        ay: ny - ly,
+        az: nz - lz,
+        life,
+        size: 0.05,
+        c: WHITE,
+        c1: ARC,
+        a: 1.8 * a,
+        shape: S.spark,
+        tail: 0,
+        fade: 1.6,
+      })
+      lx = nx
+      ly = ny
+      lz = nz
+    }
+  }
+
+  const arc = (ev: GameEvent, localId: number): void => {
+    const k = ev.playerId === localId || ev.playerId < 0 ? 1 : 0.75
+    const y = BULLET_Y + 0.15
+    const tx = ev.tx
+    const tz = ev.tz
+    if (tx !== undefined && tz !== undefined && Number.isFinite(tx) && Number.isFinite(tz)) {
+      const e = nearestEnemy(tx, tz, 1.5)
+      const ty = e !== undefined ? Math.min(chestY[e.kind], 1.8) : BULLET_Y
+      // A main bolt, a fainter forked twin, and a short afterimage.
+      bolt(ev.x, y, ev.z, tx, ty, tz, k, 0.12)
+      if (high) bolt(ev.x, y, ev.z, tx, ty, tz, 0.45 * k, 0.2)
+      flare(tx, ty, tz, 0.55, ARC, 1.8 * k, 0.1)
+      rings.add({ x: tx, z: tz, r0: 0.15, r1: 0.9, life: 0.2, c: ARC_HOT, a: 0.9 * k, th: 0.035 })
+      rings.add({ x: tx, z: tz, r0: 0.9, life: 0.14, c: ARC, a: 0.4 * k, shape: G.pool })
+      for (let i = 0; i < Math.round(4 * q) + 1; i++) {
+        const a = rnd(0, TAU)
+        const sp = rnd(3, 7)
+        sparks.add({
+          x: tx,
+          y: ty,
+          z: tz,
+          vx: Math.sin(a) * sp,
+          vy: rnd(0, 3),
+          vz: Math.cos(a) * sp,
+          life: rnd(0.1, 0.22),
+          size: 0.022,
+          c: WHITE,
+          c1: ARC,
+          a: 1.5 * k,
+          shape: S.spark,
+          stretch: 0.025,
+          grav: -8,
+          drag: 4,
+        })
+      }
+    } else {
+      // No target: a crackling discharge around the origin.
+      for (let i = 0; i < Math.round(3 * q) + 2; i++) {
+        const a = rnd(0, TAU)
+        const d = rnd(0.6, 1.6)
+        bolt(ev.x, y, ev.z, ev.x + Math.sin(a) * d, rnd(0.1, 1.2), ev.z + Math.cos(a) * d, 0.8 * k, 0.1)
+      }
+      rings.add({ x: ev.x, z: ev.z, r0: 0.2, r1: 1.6, life: 0.22, c: ARC_HOT, a: 0.8 * k, th: 0.04 })
+    }
+    flare(ev.x, y, ev.z, 0.35, ARC, 1.2 * k, 0.06)
+  }
+
+  const pickup = (ev: GameEvent, localId: number): void => {
+    const k = ev.playerId === localId ? 1 : 0.6
+    const credits = ev.value > 0
+    const c = credits ? GOLD : CYAN
+    const hot = credits ? GOLD_HOT : CYAN_HOT
+    const n = credits ? clamp(Math.round(3 + Math.log2(1 + ev.value) * 1.5), 4, 16) : 8
+    flare(ev.x, 0.7, ev.z, 0.6, c, 1.5 * k, 0.12)
+    rings.add({ x: ev.x, z: ev.z, r0: 0.2, r1: 1.3, life: 0.3, c: hot, a: 1.1 * k, th: 0.05, ease: 3 })
+    rings.add({ x: ev.x, z: ev.z, r0: 1, life: 0.2, c, a: 0.45 * k, shape: G.pool })
+    // Glints spiral up and vanish: coins for credits, data motes for gear.
+    for (let i = 0; i < Math.round(n * q) + 2; i++) {
+      const a = (i / n) * TAU + rnd(-0.2, 0.2)
+      const r = rnd(0.25, 0.6)
+      sparks.add({
+        x: ev.x + Math.sin(a) * r,
+        y: rnd(0.2, 0.6),
+        z: ev.z + Math.cos(a) * r,
+        vx: Math.cos(a) * 1.4,
+        vy: rnd(2.5, 4.5),
+        vz: -Math.sin(a) * 1.4,
+        life: rnd(0.4, 0.7),
+        size: credits ? rnd(0.04, 0.065) : 0.035,
+        size1: 0.01,
+        c: hot,
+        c1: c,
+        a: 1.5 * k,
+        shape: credits ? S.flare : S.orb,
+        drag: 2.5,
+        fade: 1.2,
+      })
+    }
+  }
+
+  const gear = (ev: GameEvent, localId: number): void => {
+    const k = ev.playerId === localId ? 1 : 0.6
+    const x = ev.x
+    const z = ev.z
+    switch (Math.round(ev.value)) {
+      case 0: {
+        // Medkit: a green cross-shaft and rising healing motes.
+        sparks.add({
+          x,
+          y: 0,
+          z,
+          ax: 0,
+          ay: 3,
+          az: 0,
+          life: 0.5,
+          size: 0.45,
+          size1: 0.1,
+          c: WHITE,
+          c1: MEDKIT,
+          a: 1.6 * k,
+          shape: S.shaft,
+          tail: 1,
+          fade: 1.2,
+        })
+        rings.add({ x, z, r0: 0.3, r1: 2, life: 0.45, c: MEDKIT, a: 1.1 * k, th: 0.07 })
+        for (let i = 0; i < Math.round(16 * q) + 3; i++) {
+          const a = rnd(0, TAU)
+          const d = rnd(0.2, 1)
+          sparks.add({
+            x: x + Math.sin(a) * d,
+            y: rnd(0.1, 0.9),
+            z: z + Math.cos(a) * d,
+            vy: rnd(1.2, 3),
+            life: rnd(0.5, 0.9),
+            size: rnd(0.035, 0.06),
+            c: WHITE,
+            c1: MEDKIT,
+            a: 1.3 * k,
+            shape: S.soft,
+            jitter: 0.15,
+            fade: 1,
+          })
+        }
+        break
+      }
+      case 1: {
+        // Welder: a fountain of hot sparks bouncing off the floor.
+        flare(x, 0.8, z, 0.5, FIRE, 2 * k, 0.08)
+        for (let i = 0; i < Math.round(22 * q) + 4; i++) {
+          const a = rnd(0, TAU)
+          const sp = rnd(2, 6)
+          sparks.add({
+            x,
+            y: 0.8,
+            z,
+            vx: Math.sin(a) * sp,
+            vy: rnd(1, 5),
+            vz: Math.cos(a) * sp,
+            life: rnd(0.3, 0.7),
+            size: rnd(0.018, 0.03),
+            c: SPARK_HOT,
+            c1: FIRE,
+            a: 1.6 * k,
+            shape: S.spark,
+            stretch: 0.03,
+            grav: -18,
+            bounce: 0.5,
+            drag: 1.5,
+          })
+        }
+        rings.add({ x, z, r0: 0.8, life: 0.25, c: FIRE, a: 0.5 * k, shape: G.pool })
+        break
+      }
+      case 2: {
+        // Turret: a deploy sigil that unfolds and locks.
+        rings.add({ x, z, r0: 1.8, life: 0.7, c: CYAN, a: 0.9 * k, shape: G.sigil, extra: 1 })
+        rings.add({ x, z, r0: 0.2, r1: 1.6, life: 0.3, c: CYAN_HOT, a: 1.1 * k, th: 0.05, ease: 3 })
+        rings.add({ x, z, r0: 1.6, life: 0.25, delay: 0.3, c: WHITE, a: 0.7 * k, th: 0.03 })
+        flare(x, 0.9, z, 0.7, CYAN, 1.6 * k, 0.1)
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * TAU + Math.PI / 4
+          sparks.add({
+            x: x + Math.sin(a) * 1.5,
+            y: 0.06,
+            z: z + Math.cos(a) * 1.5,
+            ax: -Math.sin(a) * 0.9,
+            ay: 0,
+            az: -Math.cos(a) * 0.9,
+            life: 0.35,
+            size: 0.04,
+            c: WHITE,
+            c1: CYAN,
+            a: 1.3 * k,
+            shape: S.spark,
+            tail: 1,
+            fade: 1,
+          })
+        }
+        break
+      }
+      case 3: {
+        // Extinguisher: a cold foam cloud that rolls outward.
+        rings.add({
+          x,
+          z,
+          r0: 0.4,
+          r1: 3,
+          life: 0.6,
+          c: FOAM,
+          a: 0.7 * k,
+          th: 0.3,
+          shape: G.pulse,
+          ease: 2.5,
+        })
+        for (let i = 0; i < Math.round(10 * q) + 3; i++) {
+          const a = rnd(0, TAU)
+          const sp = rnd(1.5, 4)
+          smoke.add({
+            x,
+            y: rnd(0.3, 0.9),
+            z,
+            vx: Math.sin(a) * sp,
+            vy: rnd(0, 0.6),
+            vz: Math.cos(a) * sp,
+            life: rnd(0.8, 1.4),
+            size: 0.3,
+            size1: rnd(0.9, 1.4),
+            c: FOAM,
+            a: 0.32 * k,
+            shape: S.smoke,
+            drag: 2.2,
+            rise: 0.05,
+            fade: 1,
+          })
+        }
+        break
+      }
+    }
+  }
+
   const muzzle = (x: number, z: number, fx: number, fz: number, kind: Weapon, mine: boolean): void => {
     const y = BULLET_Y
-    const c = kind === 'rail' ? RAIL : kind === 'plasma' ? PLASMA : CYAN
-    const big = kind === 'shotgun' ? 1.4 : kind === 'rail' ? 1.3 : kind === 'plasma' ? 1.15 : 1
+    const c = muzzleColors[kind]
+    const big = muzzleSize[kind]
     const k = mine ? 1 : 0.65
+    const tint =
+      kind === 'minigun' ? MINIGUN_HOT : kind === 'cryo' ? CRYO_HOT : kind === 'arc' ? ARC_HOT : CYAN_HOT
     sparks.add({
       x,
       y,
@@ -140,7 +474,7 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
       life: 0.055 * big,
       size: 0.42 * big,
       size1: 0.18,
-      c: CYAN_HOT,
+      c: tint,
       c1: c,
       a: 2.2 * k,
       shape: S.flare,
@@ -165,7 +499,7 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
     })
     const yaw = Math.atan2(fx, fz)
     const spread = kind === 'shotgun' ? 0.5 : 0.25
-    const n = Math.round((kind === 'shotgun' ? 9 : 4) * q * k) + 1
+    const n = Math.round((kind === 'shotgun' ? 9 : kind === 'minigun' ? 1.5 : 4) * q * k) + 1
     for (let i = 0; i < n; i++) {
       const a = yaw + rnd(-spread, spread)
       const sp = rnd(7, 16)
@@ -186,7 +520,7 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
         drag: 8,
       })
     }
-    if (high && kind !== 'plasma') {
+    if (high && kind !== 'plasma' && kind !== 'arc' && (kind !== 'minigun' || Math.random() < 0.3)) {
       smoke.add({
         x: x + fx * 0.3,
         y: y + 0.1,
@@ -206,6 +540,84 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
       })
     }
     rings.add({ x: x + fx * 0.4, z: z + fz * 0.4, r0: 1.7 * big, life: 0.09, c, a: 0.45 * k, shape: G.pool })
+    if (kind === 'minigun') {
+      // A hot brass casing kicked out to the right.
+      const sx = fz
+      const sz = -fx
+      sparks.add({
+        x,
+        y: y + 0.1,
+        z,
+        vx: sx * rnd(2.5, 4) - fx,
+        vy: rnd(2, 3.5),
+        vz: sz * rnd(2.5, 4) - fz,
+        life: rnd(0.35, 0.55),
+        size: 0.03,
+        c: MINIGUN_HOT,
+        c1: EMBER,
+        a: 1.2 * k,
+        shape: S.spark,
+        stretch: 0.02,
+        grav: -18,
+        bounce: 0.45,
+        drag: 1.5,
+      })
+    } else if (kind === 'cryo') {
+      rings.add({ x, z, r0: 0.15, r1: 1.1, life: 0.3, c: CRYO_HOT, a: 0.9 * k, th: 0.04 })
+      for (let i = 0; i < Math.round(5 * q * k) + 1; i++) {
+        smoke.add({
+          x: x + fx * 0.3,
+          y,
+          z: z + fz * 0.3,
+          vx: fx * rnd(1, 3) + rnd(-0.6, 0.6),
+          vy: rnd(-0.4, 0.3),
+          vz: fz * rnd(1, 3) + rnd(-0.6, 0.6),
+          life: rnd(0.4, 0.7),
+          size: 0.12,
+          size1: 0.45,
+          c: FROST,
+          a: 0.16 * k,
+          shape: S.smoke,
+          drag: 3,
+          grav: 1.2,
+          fade: 1,
+        })
+      }
+    } else if (kind === 'arc') {
+      for (let i = 0; i < 3; i++)
+        bolt(
+          x,
+          y,
+          z,
+          x + fx * 0.9 + rnd(-0.5, 0.5),
+          y + rnd(-0.3, 0.4),
+          z + fz * 0.9 + rnd(-0.5, 0.5),
+          0.6 * k,
+          0.07,
+        )
+    } else if (kind === 'missile') {
+      // Back-blast: exhaust and smoke thrown behind the launcher.
+      for (let i = 0; i < Math.round(5 * q * k) + 1; i++) {
+        smoke.add({
+          x: x - fx * 0.5,
+          y: y + 0.1,
+          z: z - fz * 0.5,
+          vx: -fx * rnd(2, 4) + rnd(-0.8, 0.8),
+          vy: rnd(0.2, 0.9),
+          vz: -fz * rnd(2, 4) + rnd(-0.8, 0.8),
+          life: rnd(0.6, 1.0),
+          size: 0.2,
+          size1: 0.7,
+          c: MUZZLE_SMOKE,
+          a: 0.3 * k,
+          shape: S.smoke,
+          drag: 2.5,
+          rise: 0.04,
+          fade: 1,
+        })
+      }
+      flare(x - fx * 0.4, y, z - fz * 0.4, 0.5, EXHAUST, 1.4 * k, 0.08)
+    }
     if (kind === 'rail') {
       rings.add({ x, z, r0: 0.2, r1: 1.4, life: 0.25, c: RAIL_HOT, a: 1.1 * k, th: 0.05 })
       sparks.add({
@@ -514,8 +926,62 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
     const e = nearestEnemy(ev.x, ev.z, 2.5)
     const kind = e?.kind ?? 'crawler'
     const r = e?.radius ?? 0.7
+    frozen.delete(e?.id ?? -1)
+    if (kind === 'swarm' || blasts >= 6) {
+      pop(ev.x, ev.z, kind === 'swarm' ? 0.55 : clamp(0.4 + r * 0.4, 0.5, 1))
+      return
+    }
+    blasts++
     const s = kind === 'boss' ? 2.6 : clamp(0.6 + r * 0.6, 0.7, 1.7)
     explode(ev.x, ev.z, s, true)
+    if (kind === 'reaper') {
+      // The reaper's shade lingers: a ghost rising out of the blast.
+      sparks.add({
+        x: ev.x,
+        y: 0.6,
+        z: ev.z,
+        ax: 0,
+        ay: 2.4,
+        az: 0,
+        life: 0.9,
+        size: 0.9,
+        c: WRAITH,
+        c1: WRAITH_DECAY,
+        a: 1.1,
+        shape: S.ghost,
+        tail: 0,
+        fade: 1.2,
+      })
+    }
+  }
+
+  /** A cheap kill: one flash, a ring and a few sparks, for swarms and mass deaths. */
+  const pop = (x: number, z: number, s: number): void => {
+    flare(x, 0.5, z, 0.7 * s, HOSTILE, 1.8, 0.08)
+    rings.add({ x, z, r0: 0.15, r1: 1.4 * s, life: 0.22, c: HOSTILE_HOT, a: 1, th: 0.05 })
+    rings.add({ x, z, r0: 0.6 * s, life: 3, c: SCORCH, a: 0.6, shape: G.scorch, extra: 1, fade: 0.6 })
+    for (let i = 0; i < Math.round(5 * q) + 2; i++) {
+      const a = rnd(0, TAU)
+      const sp = rnd(3, 8)
+      sparks.add({
+        x,
+        y: 0.5,
+        z,
+        vx: Math.sin(a) * sp,
+        vy: rnd(1, 5),
+        vz: Math.cos(a) * sp,
+        life: rnd(0.2, 0.45),
+        size: 0.025,
+        c: SPARK_HOT,
+        c1: EMBER,
+        a: 1.5,
+        shape: S.spark,
+        stretch: 0.025,
+        grav: -18,
+        bounce: 0.3,
+        drag: 2,
+      })
+    }
   }
 
   const blast = (ev: GameEvent): void => {
@@ -697,8 +1163,29 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
   }
 
   const fizzle = (t: Track): void => {
+    if (t.kind === 'cryo') shatter(t)
+    else if (t.kind === 'arc') {
+      for (let i = 0; i < 2; i++) {
+        const a = rnd(0, TAU)
+        bolt(
+          t.rx,
+          BULLET_Y,
+          t.rz,
+          t.rx + Math.sin(a) * 0.8,
+          rnd(0.1, 1.2),
+          t.rz + Math.cos(a) * 0.8,
+          0.8,
+          0.08,
+        )
+      }
+    } else if (t.kind === 'missile') flare(t.rx, BULLET_Y, t.rz, 0.9, EXHAUST, 1.8, 0.1)
     const c = bulletColor(t.kind)
-    const big = t.kind === 'hostile' || t.kind === 'plasma' ? 1.3 : 0.8
+    const big =
+      t.kind === 'hostile' || t.kind === 'plasma' || t.kind === 'cryo'
+        ? 1.3
+        : t.kind === 'minigun'
+          ? 0.55
+          : 0.8
     sparks.add({
       x: t.rx,
       y: BULLET_Y,
@@ -735,6 +1222,35 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
     }
   }
 
+  /** A cryo round ends: ice shards, a frost decal, and frost on whoever it hit. */
+  const shatter = (t: Track): void => {
+    const e = nearestEnemy(t.rx, t.rz, 1.6)
+    if (e !== undefined) frozen.set(e.id, e.kind === 'boss' ? 0.4 : 1.2)
+    rings.add({ x: t.rx, z: t.rz, r0: 0.15, r1: 1.3, life: 0.28, c: CRYO_HOT, a: 1, th: 0.04 })
+    rings.add({ x: t.rx, z: t.rz, r0: 1.1, life: 2.5, c: FROST, a: 0.35, shape: G.pool, fade: 1.5 })
+    for (let i = 0; i < Math.round(8 * q) + 2; i++) {
+      const a = rnd(0, TAU)
+      const sp = rnd(2, 6)
+      sparks.add({
+        x: t.rx,
+        y: BULLET_Y,
+        z: t.rz,
+        vx: Math.sin(a) * sp,
+        vy: rnd(1, 4),
+        vz: Math.cos(a) * sp,
+        life: rnd(0.3, 0.6),
+        size: rnd(0.03, 0.05),
+        c: WHITE,
+        c1: CRYO,
+        a: 1.4,
+        shape: S.flare,
+        grav: -16,
+        bounce: 0.25,
+        drag: 2,
+      })
+    }
+  }
+
   // --------------------------------------------------------------- bullets
 
   const track = (b: Bullet, tick: number): Track => {
@@ -754,6 +1270,7 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
       px: 0,
       pz: 0,
       seed: 0,
+      acc: 0,
     }
     // Linear velocity is expressed in world units per second.
     t.x = b.x
@@ -770,6 +1287,7 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
     t.px = b.x
     t.pz = b.z
     t.seed = Math.random()
+    t.acc = 0
     return t
   }
 
@@ -965,6 +1483,214 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
         }
         break
       }
+      case 'minigun': {
+        // Thin amber tracers; every third round burns brighter.
+        const tracer = seed < 0.34 ? 1.5 : 1
+        const len = Math.min(clamp(sp * 0.05, 0.6, 1.8), cap)
+        glow.push(
+          x,
+          y,
+          z,
+          -dx * len,
+          0,
+          -dz * len,
+          MINIGUN[0],
+          MINIGUN[1],
+          MINIGUN[2],
+          1.5 * tracer,
+          0.045,
+          S.spark,
+          1,
+          seed,
+        )
+        glow.push(
+          x,
+          y,
+          z,
+          0,
+          0,
+          0,
+          MINIGUN_HOT[0],
+          MINIGUN_HOT[1],
+          MINIGUN_HOT[2],
+          1.1 * tracer,
+          0.08,
+          S.orb,
+          0,
+          seed,
+        )
+        if (tracer > 1) ground.push(x, 0.03, z, MINIGUN[0], MINIGUN[1], MINIGUN[2], 0.14, 0.4, G.pool, 0, 0)
+        break
+      }
+      case 'cryo': {
+        // A slow-spinning ice star in a cold halo that sheds snow.
+        const hw = Math.max(0.3, t.radius * 1.8)
+        const len = Math.min(clamp(sp * 0.04, 0.4, 1.1), cap)
+        glow.push(
+          x,
+          y,
+          z,
+          -dx * len,
+          0,
+          -dz * len,
+          CRYO[0],
+          CRYO[1],
+          CRYO[2],
+          0.9,
+          hw * 0.5,
+          S.spark,
+          1,
+          seed,
+        )
+        glow.push(x, y, z, 0, 0, 0, CRYO[0], CRYO[1], CRYO[2], 0.3, hw * 2.1, S.soft, 0, seed)
+        glow.push(x, y, z, 0, 0, 0, CRYO_HOT[0], CRYO_HOT[1], CRYO_HOT[2], 1.4, hw * 0.8, S.orb, 0, seed)
+        glow.push(
+          x,
+          y,
+          z,
+          0,
+          0,
+          0,
+          CRYO_HOT[0],
+          CRYO_HOT[1],
+          CRYO_HOT[2],
+          1.2,
+          hw * 1.3,
+          S.flare,
+          0,
+          now * 0.4 + seed,
+        )
+        ground.push(x, 0.03, z, CRYO[0], CRYO[1], CRYO[2], 0.3, hw * 2.6, G.pool, 0, 0)
+        if (Math.random() < dt * 30 * q) {
+          sparks.add({
+            x: x + rnd(-hw, hw) * 0.6,
+            y: y + rnd(-0.1, 0.2),
+            z: z + rnd(-hw, hw) * 0.6,
+            vx: rnd(-0.4, 0.4),
+            vy: rnd(-0.6, 0),
+            vz: rnd(-0.4, 0.4),
+            life: rnd(0.4, 0.7),
+            size: rnd(0.025, 0.04),
+            c: WHITE,
+            c1: CRYO,
+            a: 1.2,
+            shape: S.soft,
+            grav: -2,
+            jitter: 0.1,
+          })
+        }
+        break
+      }
+      case 'arc': {
+        // A crackling ball: a flickering core and short bolts that jump off it.
+        const flick = 0.7 + 0.6 * hash(Math.floor(now * 30) + seed * 100)
+        const hw = 0.22 + t.radius
+        glow.push(x, y, z, 0, 0, 0, ARC[0], ARC[1], ARC[2], 0.35 * flick, hw * 2.4, S.soft, 0, seed)
+        glow.push(x, y, z, 0, 0, 0, ARC_HOT[0], ARC_HOT[1], ARC_HOT[2], 1.6 * flick, hw * 0.8, S.orb, 0, seed)
+        ground.push(x, 0.03, z, ARC[0], ARC[1], ARC[2], 0.3 * flick, hw * 3, G.pool, 0, 0)
+        for (let i = 0; i < 2; i++) {
+          const h = hash(Math.floor(now * 40) * 3 + i + seed * 50)
+          const a = h * TAU
+          const r = hw * (1.2 + h)
+          glow.push(
+            x,
+            y,
+            z,
+            Math.sin(a) * r,
+            (h - 0.5) * r,
+            Math.cos(a) * r,
+            ARC_HOT[0],
+            ARC_HOT[1],
+            ARC_HOT[2],
+            1.6,
+            0.03,
+            S.spark,
+            0,
+            seed,
+          )
+        }
+        const mx = t.px - x
+        const mz = t.pz - z
+        if (mx * mx + mz * mz > 1e-4 && Math.random() < dt * 20 * q) {
+          bolt(x, y, z, t.px + rnd(-0.2, 0.2), y + rnd(-0.15, 0.15), t.pz + rnd(-0.2, 0.2), 0.6, 0.08)
+        }
+        break
+      }
+      case 'missile': {
+        // A bright warhead, a flame tongue, and a smoke trail laid as it flies.
+        const flame = 0.8 + 0.4 * Math.sin(now * 60 + seed * TAU)
+        glow.push(x, y, z, -dx * 0.5, 0, -dz * 0.5, 1, 1, 1, 1.4, 0.07, S.spark, 1, seed)
+        glow.push(
+          x - dx * 0.45,
+          y,
+          z - dz * 0.45,
+          -dx * 0.7 * flame,
+          0,
+          -dz * 0.7 * flame,
+          EXHAUST[0],
+          EXHAUST[1],
+          EXHAUST[2],
+          1.8,
+          0.12,
+          S.spark,
+          1,
+          seed,
+        )
+        glow.push(
+          x - dx * 0.5,
+          y,
+          z - dz * 0.5,
+          0,
+          0,
+          0,
+          MISSILE[0],
+          MISSILE[1],
+          MISSILE[2],
+          0.4,
+          0.5 * flame,
+          S.soft,
+          0,
+          seed,
+        )
+        ground.push(x, 0.03, z, MISSILE[0], MISSILE[1], MISSILE[2], 0.22, 0.8, G.pool, 0, 0)
+        t.acc += dt
+        const every = high ? 0.025 : 0.05
+        if (t.acc >= every) {
+          t.acc = 0
+          smoke.add({
+            x: x - dx * 0.6,
+            y,
+            z: z - dz * 0.6,
+            vx: rnd(-0.3, 0.3),
+            vy: rnd(0.1, 0.4),
+            vz: rnd(-0.3, 0.3),
+            life: rnd(0.6, 1.0),
+            size: 0.14,
+            size1: 0.55,
+            c: MUZZLE_SMOKE,
+            a: 0.35,
+            shape: S.smoke,
+            drag: 1.5,
+            fade: 1,
+          })
+          sparks.add({
+            x: x - dx * 0.55,
+            y,
+            z: z - dz * 0.55,
+            vx: -dx * 2 + rnd(-0.8, 0.8),
+            vy: rnd(-0.3, 0.6),
+            vz: -dz * 2 + rnd(-0.8, 0.8),
+            life: rnd(0.12, 0.25),
+            size: 0.04,
+            c: EXHAUST,
+            c1: EMBER,
+            a: 1.3,
+            shape: S.orb,
+            drag: 3,
+          })
+        }
+        break
+      }
     }
   }
 
@@ -1151,6 +1877,58 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
         fade: 0.5,
       })
     }
+  }
+
+  /** Frost on enemies a cryo round stopped: an ice ring, a cold body glow, snow. */
+  const frost = (view: View, dt: number): void => {
+    if (frozen.size === 0) return
+    for (const [id, left] of frozen) {
+      const l = left - dt
+      if (l <= 0) frozen.delete(id)
+      else frozen.set(id, l)
+    }
+    for (const e of view.enemies) {
+      const left = frozen.get(e.id)
+      if (left === undefined) continue
+      const k = clamp(left / 0.4, 0, 1)
+      const r = e.radius
+      const cy = chestY[e.kind]
+      glow.push(e.x, cy, e.z, 0, 0, 0, CRYO[0], CRYO[1], CRYO[2], 0.35 * k, r * 2.2 + 0.4, S.soft, 0, 0)
+      glow.push(e.x, cy, e.z, 0, 0, 0, CRYO_HOT[0], CRYO_HOT[1], CRYO_HOT[2], 0.8 * k, r + 0.3, S.ring, 0, 0)
+      const rr = r * 1.3 + 0.2
+      ground.push(e.x, 0.035, e.z, CRYO_HOT[0], CRYO_HOT[1], CRYO_HOT[2], 0.9 * k, rr, G.ring, 0.06 / rr, 0)
+      ground.push(e.x, 0.03, e.z, FROST[0], FROST[1], FROST[2], 0.35 * k, rr * 1.4, G.pool, 0, 0)
+      if (Math.random() < dt * 10 * q) {
+        const a = rnd(0, TAU)
+        sparks.add({
+          x: e.x + Math.sin(a) * r,
+          y: cy + rnd(-0.3, 0.5),
+          z: e.z + Math.cos(a) * r,
+          vy: rnd(-0.8, -0.2),
+          life: rnd(0.4, 0.7),
+          size: rnd(0.025, 0.045),
+          c: WHITE,
+          c1: CRYO,
+          a: 1.2,
+          shape: S.flare,
+          fade: 1,
+        })
+      }
+    }
+  }
+
+  /** Mortar crews mark where the round will land: a closing reticle at range. */
+  const mortarMark = (e: Enemy): void => {
+    const c = clamp(e.charge, 0, 1)
+    if (c < 0.05) return
+    const d = laneLength.mortar
+    const x = e.x + Math.sin(e.yaw) * d
+    const z = e.z + Math.cos(e.yaw) * d
+    const blink = c > 0.8 ? (Math.sin(now * 40) > 0 ? 1 : 0.4) : 1
+    const rr = 0.6 + 2.2 * (1 - c)
+    ground.push(x, 0.04, z, HOSTILE[0], HOSTILE[1], HOSTILE[2], 0.9 * c * blink, rr, G.ring, 0.06 / rr, 0)
+    ground.push(x, 0.035, z, HOSTILE[0], HOSTILE[1], HOSTILE[2], 0.7 * c, 2, G.sigil, 0, c)
+    ground.push(x, 0.03, z, HOSTILE[0], HOSTILE[1], HOSTILE[2], 0.25 * c, 2.4, G.pool, 0, 0)
   }
 
   // --------------------------------------------------------------- players
@@ -1354,6 +2132,7 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
 
   return {
     emit(view, localId) {
+      blasts = 0
       for (const ev of view.events) {
         switch (ev.kind) {
           case 'shot':
@@ -1380,11 +2159,26 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
           case 'wave':
             wave(ev)
             break
+          case 'lightning':
+            bolt(ev.x - 2, 14, ev.z - 3, ev.x, 0.1, ev.z, 2.4, 0.31)
+            bolt(ev.x + 2, 9, ev.z + 1, ev.x, 0.1, ev.z, 1.4, 0.2)
+            flare(ev.x, 0.33, ev.z, 4.2, ARC_HOT, 1.8, 0.26)
+            blast(ev)
+            break
           case 'blast':
             blast(ev)
             break
           case 'graze':
             graze(ev, localId)
+            break
+          case 'arc':
+            arc(ev, localId)
+            break
+          case 'pickup':
+            pickup(ev, localId)
+            break
+          case 'gear':
+            gear(ev, localId)
             break
         }
       }
@@ -1407,7 +2201,11 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
 
       for (const b of batches) b.begin()
       updateBullets(view, dt, ext)
-      for (const e of view.enemies) chargeTell(e, dt)
+      for (const e of view.enemies) {
+        chargeTell(e, dt)
+        if (e.kind === 'mortar') mortarMark(e)
+      }
+      frost(view, dt)
       for (const p of view.players) {
         if (p.hp <= 0) beacon(p, dt)
         else if (p.id === localId) localMarkers(p)
@@ -1425,6 +2223,7 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
       tracks.clear()
       spare.length = 0
       dashes.clear()
+      frozen.clear()
       last = undefined
     },
   }
