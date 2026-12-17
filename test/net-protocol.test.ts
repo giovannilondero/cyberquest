@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {neutral, standard} from '../src/game.ts'
+import {checksum} from '../src/net/checksum.ts'
 import {
   encode,
   mergeControls,
@@ -64,10 +65,37 @@ test('client messages are validated by schema', () => {
   for (const text of invalid) assert.equal(parseClientMessage(text), undefined, text)
 })
 
+test('the checksum is deterministic, order-insensitive for keys and bit-exact for numbers', () => {
+  const view = {tick: 30, players: [{id: 1, x: 0.1 + 0.2, hp: 99.5, name: 'Neo', dodging: false}], bullets: [{x: -0}]}
+  const hash = checksum(view)
+  assert.ok(Number.isInteger(hash) && hash >= 0 && hash <= 0xffff_ffff)
+  assert.equal(checksum(structuredClone(view)), hash)
+  assert.equal(checksum(JSON.parse(JSON.stringify(view))), hash, 'survives JSON, -0 included')
+  const reordered = {bullets: [{x: 0}], players: [{name: 'Neo', hp: 99.5, dodging: false, x: 0.1 + 0.2, id: 1}], tick: 30}
+  assert.equal(checksum(reordered), hash)
+  assert.equal(checksum({...view, extra: undefined}), hash, 'undefined fields are skipped like in JSON')
+  assert.notEqual(checksum({...view, players: [{...view.players[0], x: 0.3}]}), hash, 'a one-ulp difference shows')
+  assert.notEqual(checksum({...view, players: [{...view.players[0], dodging: true}]}), hash)
+  assert.notEqual(checksum({...view, bullets: []}), hash)
+  assert.notEqual(checksum({...view, tick: 31}), hash)
+  assert.notEqual(checksum([1, 2]), checksum([2, 1]))
+  assert.notEqual(checksum(['a']), checksum('a'))
+  assert.notEqual(checksum({a: 1, b: 2}), checksum({a: 2, b: 1}))
+  assert.equal(checksum(Number.NaN), checksum(-Number.NaN))
+})
+
 test('server messages are validated by schema', () => {
   const frame = {_tag: 'frame', tick: 1, commands: [{...neutral, id: 1}], removed: [2]} as const
   assert.deepEqual(parseServerMessage(JSON.stringify(frame)), frame)
   const commands = Array.from({length: 5}, (_, id) => ({...neutral, id}))
   assert.equal(parseServerMessage(JSON.stringify({...frame, commands})), undefined, 'at most four pilots')
   assert.equal(parseServerMessage(JSON.stringify({_tag: 'error'})), undefined)
+  const hashed = {...frame, hash: 0xffff_ffff}
+  assert.deepEqual(parseServerMessage(JSON.stringify(hashed)), hashed)
+  assert.equal(parseServerMessage(JSON.stringify({...frame, hash: -1})), undefined)
+  assert.equal(parseServerMessage(JSON.stringify({...frame, hash: 1.5})), undefined)
+  const lobby = {_tag: 'lobby', code: 'ABCDEF', id: 1, host: 1, map: 'rain', pilots: [], ready: 0}
+  assert.deepEqual(parseServerMessage(JSON.stringify(lobby)), lobby)
+  assert.equal(parseServerMessage(JSON.stringify({...lobby, ready: undefined})), undefined)
+  assert.deepEqual(parseClientMessage(encode({_tag: 'rematch'})), {_tag: 'rematch'})
 })

@@ -13,28 +13,32 @@ import {connect} from '../src/net/client.ts'
 import type {Lobby} from '../src/net/client.ts'
 import {createCoop} from '../src/net/coop.ts'
 import type {CoopOptions} from '../src/net/coop.ts'
-import {messages, version} from '../src/net/protocol.ts'
+import {checksumInterval, messages, version} from '../src/net/protocol.ts'
+import {createSimulation as realSimulation} from '../src/sim/index.ts'
 import {createServer} from '../src/net/server.ts'
 import {coop as coopPlugin} from '../src/net/vite.ts'
 
 // ------------------------------------------------------------------ harness
+
+/** The view the fake simulation reaches at `tick`. */
+const fakeView = (tick: number, endAt = Infinity): View => ({
+  tick,
+  wave: 1,
+  remaining: 0,
+  phase: tick >= endAt ? 'lost' : 'fight',
+  draftSeconds: 0,
+  players: [],
+  enemies: [],
+  bullets: [{id: 1, x: tick * 0.1, z: -0, vx: 1, vz: 0, radius: 0.2, kind: 'rifle'}],
+  events: [],
+})
 
 function fakeSimulation(endAt = Infinity) {
   const log: string[] = []
   const commands: Command[][] = []
   const create = (_run: Run): Simulation => {
     let tick = 0
-    const view = (): View => ({
-      tick,
-      wave: 1,
-      remaining: 0,
-      phase: tick >= endAt ? 'lost' : 'fight',
-      draftSeconds: 0,
-      players: [],
-      enemies: [],
-      bullets: [],
-      events: [],
-    })
+    const view = () => fakeView(tick, endAt)
     return {
       view,
       step(input) {
@@ -60,7 +64,13 @@ class Player {
   events: Event[] = []
   connection
   #wake: () => void = () => {}
-  constructor(url: string, code = '', name = 'Neo', map: Biome = 'rain') {
+  constructor(
+    url: string,
+    code = '',
+    name = 'Neo',
+    map: Biome = 'rain',
+    step?: (commands: Command[], removed: number[], player: Player) => View | void,
+  ) {
     const record = (event: Event) => {
       this.events.push(event)
       this.#wake()
@@ -70,7 +80,10 @@ class Player {
       {
         lobby: (lobby) => record({kind: 'lobby', lobby}),
         start: (run, id) => record({kind: 'start', run, id}),
-        frame: (commands, removed) => record({kind: 'frame', commands, removed}),
+        frame: (commands, removed) => {
+          record({kind: 'frame', commands, removed})
+          return step?.(commands, removed, this)
+        },
         error: (message) => record({kind: 'error', message}),
       },
       {url},
@@ -174,6 +187,7 @@ test('players create and join rooms; the host migrates when it leaves', async ()
       {id: 2, name: 'Guest0', loadout: standard},
       {id: 3, name: 'Guest1', loadout: standard},
     ],
+    ready: 3,
   })
   assert.equal(second.lobby()?.map, 'lava', "the creator's map wins")
   assert.equal(second.lobby()?.id, 3)
@@ -288,17 +302,108 @@ test('a disconnect removes the pilot on the same tick for everyone', async () =>
   assert.equal(first.of('error').length, 0)
 })
 
-test('a finished run closes every connection without errors', async () => {
+test('a finished run keeps the room: the host restarts once everyone asked for a rematch', async () => {
   const {url, coop} = await hub({}, fakeSimulation(20))
-  const {host, players} = await lobby(url)
+  const {host, players} = await lobby(url, 2)
+  const [, guest, leaver] = players as [Player, Player, Player]
   host.connection.start()
-  await waitFor(() => coop.stats().connections === 0)
+  await Promise.all(players.map((player) => player.until((self) => self.of('frame').length === 20)))
   await delay(50)
+  assert.deepEqual(coop.stats(), {rooms: 1, connections: 3}, 'nobody is disconnected')
+  const lobbies = players.map((player) => player.of('lobby').length)
   for (const player of players) {
     assert.equal(player.of('frame').length, 20)
     assert.equal(player.of('error').length, 0)
   }
-  assert.equal(coop.stats().rooms, 0)
+
+  host.connection.rematch()
+  assert.equal((await host.until((self) => self.of('lobby').length > (lobbies[0] ?? 0) && self.lobby()))?.ready, 1)
+  host.connection.start()
+  await delay(50)
+  assert.equal(host.of('start').length, 1, 'cannot start while others look at the results')
+  assert.equal(guest.of('lobby').length, lobbies[1], 'no lobby before asking for a rematch')
+
+  guest.connection.rematch()
+  await host.until((self) => self.lobby()?.ready === 2)
+  await guest.until((self) => self.of('lobby').length > (lobbies[1] ?? 0) && self.lobby()?.ready === 2)
+  leaver.connection.close()
+  const after = await host.until((self) => self.lobby()?.pilots.length === 2 && self.lobby())
+  assert.deepEqual(after.ready, 2)
+  assert.equal(after.code, host.of('lobby')[0]?.lobby.code, 'same room')
+
+  host.connection.start()
+  const [first, second] = await Promise.all([
+    host.until((self) => self.of('start')[1]),
+    guest.until((self) => self.of('start')[1]),
+  ])
+  assert.deepEqual(first.run, second.run)
+  assert.deepEqual(first.run.pilots.map((pilot) => pilot.id), [1, 2])
+  await guest.until((self) => self.of('frame').length >= 40)
+  assert.equal(leaver.of('lobby').length, lobbies[2])
+  assert.equal(leaver.events.at(-1)?.kind, 'frame', 'the leaver gets no callback')
+  for (const player of [host, guest]) assert.equal(player.of('error').length, 0)
+})
+
+test('pilots who never ask for a rematch are dropped silently with the lobby lifetime', async () => {
+  const {url, coop} = await hub({lobbyTimeoutMs: 400, heartbeatMs: 40}, fakeSimulation(5))
+  const {host, players} = await lobby(url)
+  const guest = players[1] as Player
+  host.connection.start()
+  await guest.until((self) => self.of('frame').length === 5)
+  host.connection.rematch()
+  await host.until((self) => self.lobby()?.ready === 1)
+  await delay(200)
+  assert.equal(coop.stats().rooms, 1, 'the lifetime counts from the end of the game')
+  assert.equal(await host.until((self) => self.of('error')[0]?.message, 2000), messages.expired)
+  await waitFor(() => coop.stats().connections === 0)
+  assert.equal(guest.events.at(-1)?.kind, 'frame', 'the results stay on screen')
+  guest.connection.rematch()
+  assert.deepEqual(guest.events.at(-1), {kind: 'error', message: messages.expired}, 'until they ask to play again')
+})
+
+test('a frame whose view differs from the server checksum is reported as a desync', async () => {
+  const {url} = await hub({}, fakeSimulation())
+  const good = (commands: Command[], removed: number[], player: Player) => fakeView(player.of('frame').length)
+  const host = new Player(url, '', 'Host', 'rain', good)
+  const code = (await host.until((self) => self.lobby())).code
+  const bad = new Player(url, code, 'Bad', 'rain', (commands, removed, player) => {
+    const view = fakeView(player.of('frame').length)
+    if (view.tick === checksumInterval * 2) (view.bullets[0] as View['bullets'][number]).x += 1e-12
+    return view
+  })
+  const silent = new Player(url, code, 'Silent', 'rain', () => undefined)
+  await host.until((self) => self.lobby()?.pilots.length === 3)
+  host.connection.start()
+  assert.equal(await bad.until((self) => self.of('error')[0]?.message), messages.desync)
+  assert.equal(bad.of('frame').length, checksumInterval * 2)
+  await host.until((self) => self.of('frame').length > checksumInterval * 3)
+  await silent.until((self) => self.of('frame').length > checksumInterval * 3)
+  assert.equal(host.of('error').length + silent.of('error').length, 0)
+})
+
+test('clients stepping the real simulation match the server checksums', {timeout: 10_000}, async () => {
+  const {url} = await hub({}, {create: realSimulation, log: [], commands: []})
+  const simulations = new Map<Player, Simulation>()
+  const step = (commands: Command[], removed: number[], player: Player) => {
+    const simulation = simulations.get(player)
+    assert.ok(simulation)
+    for (const id of removed) simulation.remove(id)
+    return simulation.step(commands)
+  }
+  const host = new Player(url, '', 'Host', 'forest', step)
+  const code = (await host.until((self) => self.lobby())).code
+  const guest = new Player(url, code, 'Guest', 'forest', step)
+  await host.until((self) => self.lobby()?.pilots.length === 2)
+  host.connection.start()
+  for (const player of [host, guest]) {
+    const {run} = await player.until((self) => self.of('start')[0])
+    simulations.set(player, realSimulation(run))
+  }
+  host.connection.send({...neutral, fire: true, x: 1, yaw: 0.5})
+  guest.connection.send({...neutral, fire: true, z: -1, yaw: -2, weapon: 1})
+  await Promise.all([host, guest].map((player) => player.until((self) => self.of('frame').length > checksumInterval * 4)))
+  for (const player of [host, guest]) assert.deepEqual(player.of('error'), [])
+  assert.deepEqual(simulations.get(host)?.view(), simulations.get(guest)?.view())
 })
 
 test('the last pilot standing keeps playing, an empty game is dropped', async () => {

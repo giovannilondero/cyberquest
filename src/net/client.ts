@@ -1,7 +1,10 @@
 // Browser side of online co-op. The server relays ordered inputs; for every
 // `frame` callback the game must apply `removed` (simulation.remove) and then
 // step its own simulation with `commands`, exactly like the server does.
-import type {Biome, Command, Controls, Loadout, Pilot, Run} from '../game.ts'
+// Returning the resulting view lets the client compare it with the server's
+// checksum and report a desynchronized game.
+import type {Biome, Command, Controls, Loadout, Pilot, Run, View} from '../game.ts'
+import {checksum} from './checksum.ts'
 import {
   encode,
   hasActions,
@@ -23,6 +26,8 @@ export interface Lobby {
   host: number
   pilots: Pilot[]
   map: Biome
+  /** How many of `pilots` are ready: the host can start only when all are (after a game, once everyone asked for a rematch). */
+  ready: number
 }
 
 export interface Request {
@@ -34,12 +39,18 @@ export interface Request {
   loadout: Loadout
 }
 
-/** Called synchronously as messages arrive, never after `close()` or after a finished game. */
+/**
+ * Called synchronously as messages arrive, never after `close()`. After a
+ * finished game nothing more is called unless you ask for a `rematch()`.
+ */
 export interface Callbacks {
   lobby: (lobby: Lobby) => void
   start: (run: Run, id: number) => void
-  /** Apply `simulation.remove(id)` for every removed id, then `simulation.step(commands)`. */
-  frame: (commands: Command[], removed: number[]) => void
+  /**
+   * Apply `simulation.remove(id)` for every removed id, then `simulation.step(commands)`.
+   * Return the view `step` produced to have it checked against the server (`messages.desync` on mismatch).
+   */
+  frame: (commands: Command[], removed: number[]) => View | void
   /** The connection is over: `message` is in Italian, ready to show. */
   error: (message: string) => void
 }
@@ -49,6 +60,12 @@ export interface Connection {
   start(): void
   /** Sends the local input; call it freely (e.g. every animation frame): it is coalesced and one-tick actions are kept. */
   send(controls: Controls): void
+  /**
+   * After a finished game: asks to play again in the same room. The lobby
+   * callbacks resume; the host can start once every remaining pilot asked too.
+   * If the room is gone meanwhile, `error` reports why. Ignored at any other time.
+   */
+  rematch(): void
   /** Leaves without any further callback. */
   close(): void
 }
@@ -58,7 +75,8 @@ export interface Options {
   url?: string
 }
 
-type State = 'connecting' | 'lobby' | 'playing' | 'done'
+/** `ended`: a game finished and the results are on screen; `rematch`: waiting for the lobby again. */
+type State = 'connecting' | 'lobby' | 'playing' | 'ended' | 'rematch' | 'done'
 
 /** Minimum gap between two input messages: a little faster than the tick rate, so no tick waits for input. */
 const sendGapMs = tickMs * 0.75
@@ -67,7 +85,9 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
   let state: State = 'connecting'
   let opened = false
   /** Our own copy of what `start()` checks: the game may mutate the objects it receives. */
-  let seat = {id: 0, host: -1, pilots: 0}
+  let seat = {id: 0, host: -1, pilots: 0, ready: 0}
+  /** Why the room went away while the results were on screen: reported if the player asks for a rematch. */
+  let gone: string | undefined
   let tick = 0
   let pending: Controls | undefined
   let sent: Controls | undefined
@@ -84,8 +104,11 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
 
   function fail(message: string): void {
     if (state === 'done') return
+    const ended = state === 'ended'
     finish()
-    callbacks.error(message)
+    // Nobody is waiting for this room any more: keep the reason for a later `rematch()`.
+    if (ended) gone = message
+    else callbacks.error(message)
   }
 
   function post(message: ClientMessage): void {
@@ -98,26 +121,37 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
     if (message === undefined) return fail(messages.response)
     switch (message._tag) {
       case 'lobby': {
-        if (state !== 'connecting' && state !== 'lobby') return fail(messages.response)
+        if (state !== 'connecting' && state !== 'lobby' && state !== 'rematch') return fail(messages.response)
         state = 'lobby'
-        const {code, id, host, pilots, map} = message
-        seat = {id, host, pilots: pilots.length}
-        return callbacks.lobby({code, id, host, pilots, map})
+        const {code, id, host, pilots, map, ready} = message
+        seat = {id, host, pilots: pilots.length, ready}
+        return callbacks.lobby({code, id, host, pilots, map, ready})
       }
       case 'start':
         if (state !== 'lobby') return fail(messages.response)
         state = 'playing'
+        tick = 0
+        sent = undefined
         return callbacks.start(message.run, message.id)
-      case 'frame':
+      case 'frame': {
         if (state !== 'playing') return fail(messages.response)
         if (message.tick !== tick + 1) return fail(messages.desync)
         tick = message.tick
-        return callbacks.frame(message.commands, message.removed)
+        const view = callbacks.frame(message.commands, message.removed)
+        // The callback may have closed the connection.
+        if (state !== 'playing' || message.hash === undefined || view === undefined) return
+        if (checksum(view) !== message.hash) fail(messages.desync)
+        return
+      }
       case 'error':
-        finish()
-        return callbacks.error(message.message)
+        return fail(message.message)
       case 'end':
-        return finish()
+        if (state !== 'playing') return finish()
+        state = 'ended'
+        clearTimeout(timer)
+        timer = undefined
+        pending = undefined
+        return
     }
   }
 
@@ -157,7 +191,18 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
 
   return {
     start() {
-      if (state === 'lobby' && seat.host === seat.id && seat.pilots >= minPilots) post({_tag: 'start'})
+      if (state === 'lobby' && seat.host === seat.id && seat.pilots >= minPilots && seat.ready >= seat.pilots)
+        post({_tag: 'start'})
+    },
+    rematch() {
+      if (state === 'ended') {
+        state = 'rematch'
+        post({_tag: 'rematch'})
+      } else if (state === 'done' && gone !== undefined) {
+        const message = gone
+        gone = undefined
+        callbacks.error(message)
+      }
     },
     send(controls) {
       if (state !== 'playing') return
@@ -166,6 +211,7 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
       if (timer === undefined) flush()
     },
     close() {
+      gone = undefined
       if (state !== 'done') finish()
     },
   }

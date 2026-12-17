@@ -3,13 +3,19 @@
 // The server does not send snapshots: it relays the ordered inputs of every
 // tick and each peer steps its own copy of the deterministic simulation. For
 // every `frame` a peer must call `simulation.remove(id)` for each `removed` id
-// and then `simulation.step(commands)`, exactly like the server does.
+// and then `simulation.step(commands)`, exactly like the server does. Every
+// `checksumInterval` ticks a frame also carries the `checksum` of the view the
+// server reached, so peers can detect a desynchronized game.
+//
+// A finished game sends `end` but keeps the room: each peer that sends
+// `rematch` gets the lobby again, and the host can start a new run once every
+// remaining pilot is ready.
 import {Option, Schema} from 'effect'
 import {armors, classes, legs, maps} from '../game.ts'
 import type {Controls} from '../game.ts'
 
 /** Bumped whenever the wire format or the lockstep contract changes. */
-export const version = 1
+export const version = 2
 export const path = '/coop'
 export const tickRate = 60
 export const tickMs = 1000 / tickRate
@@ -19,6 +25,8 @@ export const maxName = 16
 /** Unambiguous alphabet (no 0/O, 1/I/L): 32^6 ≈ 10^9 codes. */
 export const codeAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const codeLength = 6
+/** Ticks between two frames that carry a view checksum (twice per second). */
+export const checksumInterval = 30
 
 export const messages = {
   invalid: 'Richiesta non valida',
@@ -85,6 +93,7 @@ const ClientMessage = Schema.Union([
     loadout: LoadoutSchema,
   }),
   Schema.TaggedStruct('start', {}),
+  Schema.TaggedStruct('rematch', {}),
   Schema.TaggedStruct('input', {controls: Schema.Struct(ControlsFields)}),
 ])
 
@@ -95,12 +104,16 @@ const ServerMessage = Schema.Union([
     host: Id,
     map: BiomeSchema,
     pilots: List(PilotSchema, maxPilots),
+    /** How many of `pilots` are ready to play: the host can start only when all are. */
+    ready: Schema.Int.check(between(0, maxPilots)),
   }),
   Schema.TaggedStruct('start', {run: RunSchema, id: Id}),
   Schema.TaggedStruct('frame', {
     tick: Schema.Int,
     commands: List(CommandSchema, maxPilots),
     removed: List(Id, maxPilots),
+    /** `checksum` of the view after this tick, on every `checksumInterval`-th tick. */
+    hash: Schema.optionalKey(Schema.Int.check(between(0, 0xffff_ffff))),
   }),
   Schema.TaggedStruct('error', {message: Text(200)}),
   Schema.TaggedStruct('end', {}),

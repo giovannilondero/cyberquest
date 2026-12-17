@@ -85,7 +85,7 @@ export function createCoop(options: CoopOptions): Coop {
     joinTimeoutMs: options.joinTimeoutMs ?? 10_000,
     lobbyTimeoutMs: options.lobbyTimeoutMs ?? 30 * 60_000,
     gameTimeoutMs: options.gameTimeoutMs ?? 3 * 60 * 60_000,
-    heartbeatMs: options.heartbeatMs ?? 15_000,
+    heartbeatMs: options.heartbeatMs ?? 5_000,
   }
   const now = options.now ?? (() => performance.now())
   const random = options.random ?? ((max: number) => randomInt(max))
@@ -101,7 +101,7 @@ export function createCoop(options: CoopOptions): Coop {
   const perAddress = new Map<string, number>()
   const failedJoins = new Map<string, {count: number; since: number}>()
   const rooms = new Map<string, Room>()
-  /** When each room opened its lobby or started its game, for the timeouts. */
+  /** When each room opened its lobby, started its game or finished it, for the timeouts. */
   const opened = new Map<Room, number>()
   let loop: ReturnType<typeof setInterval> | undefined
   let closing = false
@@ -168,13 +168,6 @@ export function createCoop(options: CoopOptions): Coop {
     hangUp(client, 4000)
   }
 
-  function finish(client: Client): void {
-    if (client.done) return
-    detach(client)
-    send(client, encode({_tag: 'end'}))
-    hangUp(client, 1000)
-  }
-
   function hangUp(client: Client, code: number): void {
     client.socket.close(code)
     setTimeout(() => client.socket.terminate(), closeGraceMs).unref()
@@ -196,7 +189,6 @@ export function createCoop(options: CoopOptions): Coop {
     return {
       send: (text) => send(client, text),
       fail: (message) => fail(client, message),
-      finish: () => finish(client),
     }
   }
 
@@ -216,7 +208,8 @@ export function createCoop(options: CoopOptions): Coop {
         opened.set(room, now())
         startLoop()
       }
-    } else room.input(seat, normalizeControls(message.controls))
+    } else if (message._tag === 'rematch') room.rematch(seat)
+    else room.input(seat, normalizeControls(message.controls))
   }
 
   /** Token bucket: refills `maxMessageRate` tokens per second, holds at most one second's worth. */
@@ -284,6 +277,8 @@ export function createCoop(options: CoopOptions): Coop {
         rooms.delete(closed.code)
         opened.delete(closed)
       },
+      // The lobby lifetime starts again: pilots who never ask for a rematch leave when it runs out.
+      onEnd: (ended) => void opened.set(ended, now()),
       report,
     })
     rooms.set(code, room)

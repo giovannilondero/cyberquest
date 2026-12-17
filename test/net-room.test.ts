@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {neutral, standard} from '../src/game.ts'
 import type {Command, Run, Simulation, View} from '../src/game.ts'
-import {messages, parseServerMessage, tickMs} from '../src/net/protocol.ts'
+import {checksum} from '../src/net/checksum.ts'
+import {checksumInterval, messages, parseServerMessage, tickMs} from '../src/net/protocol.ts'
 import type {ServerMessage} from '../src/net/protocol.ts'
 import {Room} from '../src/net/room.ts'
 import type {Peer, Seat} from '../src/net/room.ts'
@@ -11,7 +12,6 @@ import type {Peer, Seat} from '../src/net/room.ts'
 class FakePeer implements Peer {
   received: ServerMessage[] = []
   failure: string | undefined
-  finished = false
   send(text: string) {
     const message = parseServerMessage(text)
     assert.ok(message, `room sent an invalid message: ${text}`)
@@ -19,9 +19,6 @@ class FakePeer implements Peer {
   }
   fail(message: string) {
     this.failure = message
-  }
-  finish() {
-    this.finished = true
   }
   of<T extends ServerMessage['_tag']>(tag: T) {
     return this.received.filter((message): message is Extract<ServerMessage, {_tag: T}> => message._tag === tag)
@@ -31,6 +28,7 @@ class FakePeer implements Peer {
 function fakeSimulation(endAt = Infinity, failAt = Infinity) {
   const log: string[] = []
   const runs: Run[] = []
+  const views: View[] = []
   const create = (run: Run): Simulation => {
     runs.push(run)
     let tick = 0
@@ -40,7 +38,26 @@ function fakeSimulation(endAt = Infinity, failAt = Infinity) {
       remaining: 0,
       phase: tick >= endAt ? 'won' : 'fight',
       draftSeconds: 0,
-      players: [],
+      players: run.pilots.map((pilot) => ({
+        ...pilot,
+        x: tick / 7,
+        z: -tick / 3,
+        yaw: 0,
+        radius: 1,
+        hp: 100 - tick / 10,
+        maxHp: 100,
+        flash: 0,
+        speed: 1,
+        recoil: 0,
+        weapon: 0,
+        dash: 0,
+        breach: 0,
+        revive: 0,
+        dodging: false,
+        kills: 0,
+        upgrades: [],
+        options: [],
+      })),
       enemies: [],
       bullets: [],
       events: [],
@@ -51,30 +68,35 @@ function fakeSimulation(endAt = Infinity, failAt = Infinity) {
         if (tick + 1 >= failAt) throw new Error('boom')
         tick++
         log.push(`step ${tick} ${commands.map((command) => command.id).join(',')}`)
-        return view()
+        const result = view()
+        views.push(result)
+        return result
       },
       remove(id: number) {
         log.push(`remove ${id}`)
       },
     }
   }
-  return {create, log, runs}
+  return {create, log, runs, views}
 }
 
 function setup(simulation = fakeSimulation(), size = 2) {
   const closed: Room[] = []
+  const ended: Room[] = []
   const errors: unknown[] = []
+  let seed = 1234
   const room = new Room({
     code: 'ABCDEF',
     map: 'forest',
     createSimulation: simulation.create,
-    seed: () => 1234,
+    seed: () => seed++,
     onClose: (closing) => closed.push(closing),
+    onEnd: (ending) => ended.push(ending),
     report: (error) => errors.push(error),
   })
   const peers = Array.from({length: size}, () => new FakePeer())
   const seats = peers.map((peer, index) => room.join(`P${index}`, standard, peer) as Seat)
-  return {room, peers, seats, closed, errors, simulation}
+  return {room, peers, seats, closed, ended, errors, simulation}
 }
 
 test('the first pilot hosts, ids are the smallest free ones and the lobby is broadcast', () => {
@@ -82,7 +104,7 @@ test('the first pilot hosts, ids are the smallest free ones and the lobby is bro
   assert.deepEqual(seats.map((seat) => seat.pilot.id), [1, 2, 3])
   assert.equal(room.host, 1)
   const last = peers[0]?.of('lobby').at(-1)
-  assert.deepEqual(last, {_tag: 'lobby', code: 'ABCDEF', id: 1, host: 1, map: 'forest', pilots: room.pilots})
+  assert.deepEqual(last, {_tag: 'lobby', code: 'ABCDEF', id: 1, host: 1, map: 'forest', pilots: room.pilots, ready: 3})
   assert.equal(peers[2]?.of('lobby').at(-1)?.id, 3)
 
   room.leave(seats[1] as Seat)
@@ -178,18 +200,100 @@ test('the room closes when everybody leaves', () => {
   assert.deepEqual(closed, [room])
 })
 
-test('a won or lost run finishes every peer after the final frame', () => {
-  const {room, peers, seats, closed} = setup(fakeSimulation(3))
+test('frames carry a checksum of the server view every 30 ticks', () => {
+  const {room, peers, seats, simulation} = setup()
   room.start(seats[0] as Seat, 0)
+  for (let tick = 1; tick <= checksumInterval * 2 + 1; tick++) room.advance(tickMs * (tick + 0.5))
+  const frames = peers[1]?.of('frame') ?? []
+  assert.equal(frames.length, checksumInterval * 2 + 1)
+  const hashed = frames.filter((frame) => frame.hash !== undefined)
+  assert.deepEqual(hashed.map((frame) => frame.tick), [checksumInterval, checksumInterval * 2])
+  for (const frame of hashed) assert.equal(frame.hash, checksum(simulation.views[frame.tick - 1]))
+  assert.notEqual(hashed[0]?.hash, hashed[1]?.hash)
+})
+
+test('a won or lost run sends the final frame, then returns the room to its lobby', () => {
+  const {room, peers, seats, closed, ended} = setup(fakeSimulation(3))
+  room.start(seats[0] as Seat, 0)
+  const lobbies = peers.map((peer) => peer.of('lobby').length)
   room.advance(tickMs * 10)
-  assert.equal(room.tick, 3)
-  assert.equal(room.phase, 'closed')
-  assert.deepEqual(closed, [room])
-  for (const peer of peers) {
+  assert.equal(room.phase, 'lobby')
+  assert.equal(room.tick, 0)
+  assert.equal(room.ready, 0)
+  assert.deepEqual(closed, [])
+  assert.deepEqual(ended, [room])
+  peers.forEach((peer, index) => {
+    assert.deepEqual(peer.received.slice(-2).map((message) => message._tag), ['frame', 'end'])
     assert.equal(peer.of('frame').length, 3)
-    assert.ok(peer.finished)
+    assert.equal(peer.of('lobby').length, lobbies[index], 'results stay on screen: no lobby yet')
     assert.equal(peer.failure, undefined)
-  }
+  })
+  room.advance(tickMs * 100)
+  assert.equal(peers[0]?.of('frame').length, 3, 'no more frames')
+})
+
+test('a rematch needs every remaining pilot; only those who asked see the lobby', () => {
+  const {room, peers, seats, simulation} = setup(fakeSimulation(3), 3)
+  const [host, guest, idle] = seats as [Seat, Seat, Seat]
+  room.start(host, 0)
+  room.advance(tickMs * 3)
+  const before = peers.map((peer) => peer.of('lobby').length)
+
+  assert.ok(room.rematch(guest))
+  assert.equal(room.rematch(guest), false, 'asking twice changes nothing')
+  assert.deepEqual(peers.map((peer, index) => peer.of('lobby').length - (before[index] ?? 0)), [0, 1, 0])
+  assert.deepEqual(peers[1]?.of('lobby').at(-1), {
+    _tag: 'lobby',
+    code: 'ABCDEF',
+    id: 2,
+    host: 1,
+    map: 'forest',
+    pilots: room.pilots,
+    ready: 1,
+  })
+  assert.ok(room.rematch(host))
+  assert.equal(peers[1]?.of('lobby').at(-1)?.ready, 2)
+  assert.equal(room.start(host, 1000), false, 'the third pilot has not asked yet')
+  assert.equal(peers[2]?.of('lobby').length, before[2])
+
+  // A pilot joining meanwhile is ready at once, and the room is not full of strangers for the idle one.
+  const late = new FakePeer()
+  const newcomer = room.join('late', standard, late) as Seat
+  assert.equal(late.of('lobby').at(-1)?.ready, 3)
+  room.leave(newcomer)
+
+  room.leave(idle)
+  assert.equal(peers[0]?.of('lobby').at(-1)?.pilots.length, 2)
+  assert.ok(room.start(host, 1000))
+  assert.equal(simulation.runs.length, 2)
+  assert.equal(simulation.runs[1]?.seed, 1235, 'a fresh seed')
+  assert.deepEqual(peers[0]?.of('start').at(-1), {_tag: 'start', run: simulation.runs[1], id: 1})
+  room.advance(1000 + tickMs * 2.5)
+  assert.deepEqual(peers[1]?.of('frame').slice(-2).map((frame) => frame.tick), [1, 2], 'ticks count from 1 again')
+})
+
+test('after a game the host migrates to a pilot who asked for the rematch', () => {
+  const {room, peers, seats} = setup(fakeSimulation(1), 3)
+  const [host, guest, ready] = seats as [Seat, Seat, Seat]
+  room.start(host, 0)
+  room.advance(tickMs)
+  room.rematch(ready)
+  room.leave(host)
+  assert.equal(room.host, 3, 'not pilot 2, still looking at the results')
+  assert.equal(peers[2]?.of('lobby').at(-1)?.host, 3)
+  room.rematch(guest)
+  assert.equal(room.start(guest, 0), false)
+  assert.ok(room.start(ready, 0))
+})
+
+test('expiring a finished room tells everyone why', () => {
+  const {room, peers, seats} = setup(fakeSimulation(1))
+  room.start(seats[0] as Seat, 0)
+  room.advance(tickMs)
+  room.rematch(seats[0] as Seat)
+  room.expire(messages.expired)
+  assert.equal(room.phase, 'closed')
+  for (const peer of peers) assert.equal(peer.failure, messages.expired)
 })
 
 test('a crashing simulation ends the game with an error', () => {
