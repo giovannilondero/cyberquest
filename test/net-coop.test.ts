@@ -363,10 +363,10 @@ test('pilots who never ask for a rematch are dropped silently with the lobby lif
 
 test('a frame whose view differs from the server checksum is reported as a desync', async () => {
   const {url} = await hub({}, fakeSimulation())
-  const good = (commands: Command[], removed: number[], player: Player) => fakeView(player.of('frame').length)
+  const good = (_commands: Command[], _removed: number[], player: Player) => fakeView(player.of('frame').length)
   const host = new Player(url, '', 'Host', 'rain', good)
   const code = (await host.until((self) => self.lobby())).code
-  const bad = new Player(url, code, 'Bad', 'rain', (commands, removed, player) => {
+  const bad = new Player(url, code, 'Bad', 'rain', (_commands, _removed, player) => {
     const view = fakeView(player.of('frame').length)
     if (view.tick === checksumInterval * 2) (view.bullets[0] as View['bullets'][number]).x += 1e-12
     return view
