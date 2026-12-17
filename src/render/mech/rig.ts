@@ -14,7 +14,7 @@ export interface Config {
 }
 
 export function config(legs: Legs, armor: Armor, accent: number): Config {
-  return { legs, armor, accent, A: armor === 'light' ? 0.86 : armor === 'heavy' ? 1.16 : 1 }
+  return { legs, armor, accent, A: armor === 'light' ? 0.82 : armor === 'heavy' ? 1.18 : 1 }
 }
 
 export const RIG = {
