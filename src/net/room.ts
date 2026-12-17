@@ -62,8 +62,13 @@ const over = (phase: string) => phase === 'won' || phase === 'lost'
 
 export class Room {
   readonly code: string
-  readonly map: Biome
-  readonly mission: number | undefined
+  #mission: number | undefined
+  get mission() {
+    return this.#mission
+  }
+  get map(): Biome {
+    return this.#mission === undefined ? this.#options.map : getMission(this.#mission).map
+  }
   #phase: Phase = 'lobby'
   #seats: Seat[] = []
   #host = 0
@@ -79,9 +84,7 @@ export class Room {
     const { mission } = options
     if (mission !== undefined && !(Number.isInteger(mission) && mission >= 1 && mission <= missionCount))
       throw new RangeError(`Invalid mission ${mission}`)
-    this.mission = mission
-    // The server owns the canonical map of a mission: whatever the client asked for is ignored.
-    this.map = mission === undefined ? options.map : getMission(mission).map
+    this.#mission = mission
     this.#options = options
   }
 
@@ -229,7 +232,12 @@ export class Room {
     }
     this.#tick = tick
     this.#broadcast({ _tag: 'frame', tick, commands, removed, ...(hash === undefined ? {} : { hash }) })
-    if (over(phase)) this.#end()
+    if (over(phase)) {
+      // The final frame still describes the old mission. Only the next lobby
+      // and its start message use the successor and its canonical biome.
+      if (phase === 'won' && this.#mission !== undefined && this.#mission < missionCount) this.#mission++
+      this.#end()
+    }
   }
 
   /** Back to the lobby after a won or lost run: nobody is ready until they ask for a rematch. */

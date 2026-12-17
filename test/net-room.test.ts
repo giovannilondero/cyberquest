@@ -475,3 +475,27 @@ test('a classic room sends neither a mission in the lobby nor in the run', () =>
   room.start(seats[0]!, 0)
   assert.equal('mission' in (simulation.runs[0] ?? {}), false)
 })
+
+test('victory advances the same co-op room to the next mission, stopping at thirty', () => {
+  for (const id of [1, 29, 30]) {
+    const sim = fakeSimulation(1)
+    const room = campaignRoom(id, 'rain', sim)
+    const peers = [new FakePeer(), new FakePeer()]
+    const seats = peers.map((peer, i) => room.join('Pilot' + i, standard, peer) as Seat)
+    assert.ok(room.start(seats[0]!, 0))
+    room.advance(20)
+    const next = getMission(Math.min(30, id + 1))
+    assert.equal(sim.runs[0]?.mission, id)
+    assert.equal(room.mission, next.id)
+    for (const seat of seats) assert.ok(room.rematch(seat))
+    for (const peer of peers) {
+      const lobby = peer.of('lobby').at(-1)
+      assert.equal(lobby?.mission, next.id)
+      assert.equal(lobby?.map, next.map)
+      assert.equal(lobby?.code, 'ABCDEF')
+    }
+    assert.ok(room.start(seats[0]!, 30))
+    assert.equal(sim.runs[1]?.mission, next.id)
+    assert.equal(sim.runs[1]?.map, next.map)
+  }
+})
