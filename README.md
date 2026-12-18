@@ -15,6 +15,14 @@ pnpm dev
 
 Apri l’indirizzo indicato da Vite, di solito [localhost sulla porta 5173](http://localhost:5173). Scegli **Gioca in solo → Campagna**, prepara le armi e premi **Avvia missione**. Se il computer fatica, seleziona **Impostazioni → Grafica → Prestazioni** prima di entrare.
 
+## Confronta i modelli
+
+Nell’[Officina 3D](http://localhost:5173/models.html) puoi ruotare insieme le due versioni del cyborg, provare le otto armi e osservare i quattro guardiani in carica. **Dall’alto** imposta l’inclinazione della telecamera di gioco. Per confrontare le sagome usa **Pausa**, poi trascina o usa la rotella per ingrandire.
+
+[Avvia la variante Baku](http://localhost:5173/?models=baku) oppure limita la prova al [cyborg](http://localhost:5173/?models=cyborg), alle [armi](http://localhost:5173/?models=weapons) o ai [boss](http://localhost:5173/?models=bosses). L’indirizzo normale mantiene i modelli originali. I giocatori nella stessa stanza possono usare varianti diverse.
+
+Il comando `pnpm models:bench` confronta le due versioni sul computer locale. Consulta [misure e metodo](docs/modelli.md) e [generazione dei GLB](model-source/CONTRACT.md).
+
 ## La prima spedizione
 
 Scegli una missione a piacere. L’anteprima mostra il percorso, le risorse e la regola dell’elemento attivo. Nell’armeria scegli uno dei quattro slot e poi un’arma. Se era già equipaggiata, le due armi si scambiano di posto. Lo slot selezionato al momento della partenza è quello iniziale. Prova **Fucile, Pompa, Tesla e Lanciamissili**.
