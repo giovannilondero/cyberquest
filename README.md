@@ -15,6 +15,8 @@ pnpm dev
 
 Apri l’indirizzo indicato da Vite, di solito [localhost sulla porta 5173](http://localhost:5173). Scegli **Gioca in solo → Campagna**, prepara le armi e premi **Avvia missione**. Se il computer fatica, seleziona **Impostazioni → Grafica → Prestazioni** prima di entrare.
 
+In **Automatica** il gioco prova a ridurre la risoluzione se rallenta per più fotogrammi. Annulla la riduzione se non migliora la fluidità e recupera la risoluzione iniziale quando torna a girare bene. Per mantenere fissa la risoluzione durante il combattimento puoi scegliere **Alta** o **Prestazioni** prima di entrare.
+
 Regola **Impostazioni → Zoom di gioco** dal 90% al 130%, anche in pausa. Il valore iniziale è 110%. Durante gli scontri con i guardiani la visuale si allarga automaticamente per mostrare le raffiche.
 
 ## Confronta i modelli

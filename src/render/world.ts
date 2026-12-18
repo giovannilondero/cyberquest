@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { getMission } from '../campaign.ts'
+import { AutoResolution, renderSize } from './resolution.ts'
 import { pitch, cameraScale } from './framing.ts'
 import { gunAt } from '../game.ts'
 import { createObjects } from './objects.ts'
@@ -22,6 +23,11 @@ function postprocess(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera
   // The scene is drawn into the composer, not the canvas. Request samples
   // on the actual HDR target and respect the driver's per-format limit.
   const gl = renderer.getContext() as WebGL2RenderingContext
+  if (
+    !renderer.extensions.has('EXT_color_buffer_float') &&
+    !renderer.extensions.has('EXT_color_buffer_half_float')
+  )
+    return null
   const supported: Int32Array = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) ?? []
   const samples = Math.max(0, ...Array.from(supported).filter((n) => n <= 4))
   const composer = new EffectComposer(
@@ -29,8 +35,12 @@ function postprocess(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera
     new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples }),
   )
   composer.addPass(new RenderPass(scene, camera))
-  composer.addPass(new UnrealBloomPass(new T.Vector2(1, 1), 0.135, 0.15, 1.3))
-  composer.addPass(new OutputPass())
+  composer.addPass(new UnrealBloomPass(new T.Vector2(1, 1), 0.168, 0.18, 1.22))
+  // Bloom composites in place and the final pass writes straight to the
+  // screen. Reuse the same multisampled buffer instead of alternating two.
+  const output = new OutputPass()
+  output.needsSwap = false
+  composer.addPass(output)
   return composer
 }
 
@@ -41,12 +51,11 @@ export function createWorld(
   profile: Profile,
   models?: Models,
 ) {
+  const auto = profile.quality === 'auto'
   const high =
     profile.quality === 'high' ||
-    (profile.quality === 'auto' &&
-      navigator.hardwareConcurrency >= 6 &&
-      !matchMedia('(pointer:coarse)').matches)
-  const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
+    (auto && navigator.hardwareConcurrency >= 6 && !matchMedia('(pointer:coarse)').matches)
+  const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance', antialias: !high })
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = run.map === 'forest' ? 0.78 : run.map === 'abyss' ? 0.95 : 1.13
   renderer.shadowMap.enabled = high
@@ -73,19 +82,27 @@ export function createWorld(
     mechs.set(p.id, m)
   }
   const composer = high ? postprocess(renderer, scene, camera) : null
-  let quality = 1,
-    slow = 0,
-    frames = 0
+  const gl = renderer.getContext()
+  const limit = Math.min(
+    renderer.capabilities.maxTextureSize,
+    gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number,
+  )
+  let resolution = new AutoResolution()
+  let frames = 0
+  let density = devicePixelRatio
   let distance = 34,
     framing = 1
   function resize() {
+    density = devicePixelRatio
+    resolution = new AutoResolution()
+    sizeBuffers()
+  }
+  function sizeBuffers() {
     const w = Math.max(1, innerWidth),
       h = Math.max(1, innerHeight)
-    const dpr = Math.min(devicePixelRatio, Math.sqrt((high ? 3_800_000 : 1_300_000) / (w * h)), 1.6) * quality
-    renderer.setPixelRatio(dpr)
-    renderer.setSize(w, h, false)
-    composer?.setPixelRatio(dpr)
-    composer?.setSize(w, h)
+    const size = renderSize(w, h, density, high, resolution.scale, limit)
+    renderer.setSize(size.width, size.height, false)
+    composer?.setSize(size.width, size.height)
     camera.aspect = w / h
     distance = Math.max(22.7, Math.min(35, 29 / camera.aspect)) / (2 * Math.tan((camera.fov * Math.PI) / 360))
     camera.updateProjectionMatrix()
@@ -140,6 +157,9 @@ export function createWorld(
         shake = 0.23
     },
     draw(view: View, p: Player, dt: number) {
+      if (density !== devicePixelRatio) resize()
+      else if (auto && frames > 30 && !document.hidden && view.phase === 'fight' && resolution.update(dt))
+        sizeBuffers()
       time += dt
       shake *= Math.exp(-dt * 12)
       const ease = frames ? 1 - Math.exp(-9 * dt) : 1
@@ -169,16 +189,7 @@ export function createWorld(
       fx.update(view, dt, id)
       if (composer) composer.render(dt)
       else renderer.render(scene, camera)
-      // Step down only after sustained pressure. Ignore loading, tab changes and spikes.
       frames++
-      if (profile.quality === 'auto' && frames > 30 && quality > 0.56) {
-        slow = Math.max(0, slow + (dt > 0.026 ? 1 : -2))
-        if (slow >= 40) {
-          quality *= 0.8
-          slow = 0
-          resize()
-        }
-      }
     },
     dispose() {
       window.removeEventListener('resize', resize)
