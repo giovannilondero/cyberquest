@@ -13,22 +13,30 @@ Apri [Officina 3D](http://localhost:5173/models.html) con `pnpm dev`. A sinistra
 
 Il confronto misura il costo delle due direzioni artistiche nel renderer attuale. Le geometrie hanno dettagli diversi. Il risultato dipende dal modello creato e dai suoi materiali, oltre che dalla tecnica di caricamento.
 
+## Verifica dei modelli
+
+I test ricostruiscono le parti solide di ciascuno dei 17 gruppi esportati e controllano che i pezzi siano a contatto anche quando usano materiali diversi. Per i guardiani verificano che i punti di ancoraggio delle appendici animate seguano le stesse trasformazioni nelle due versioni.
+
+Sul cyborg i test riproducono 640 fotogrammi per ciascuna delle nove combinazioni di telaio e armatura. Durante la corsa, le sterzate, gli scatti e il cambio fra le otto armi, i punti di presa delle mani e il punto di sparo devono restare entro un millimetro dai rispettivi ancoraggi. Il controllo riguarda gli ancoraggi e non esclude ogni possibile compenetrazione delle superfici.
+
 ## Risultato del 18 dicembre 2026
 
-Il vantaggio più netto riguarda la costruzione del cyborg con tutte le armi. Con le texture già pronte e i GLB in memoria, il tempo CPU mediano scende da **35,1 a 14,5 ms**. Per costruire i quattro guardiani insieme scende da **9,9 a 3,1 ms**. Ogni misura comprende 20 costruzioni per variante dopo 4 di riscaldamento. La prova rilascia ogni modello prima del successivo.
+Il vantaggio più netto riguarda la costruzione del cyborg con tutte le armi. Con le texture già pronte e i GLB in memoria, il tempo CPU mediano scende da **38,0 a 15,7 ms**. Per costruire i quattro guardiani insieme scende da **10,6 a 3,2 ms**. Ogni misura comprende 20 costruzioni per variante dopo 4 di riscaldamento. La prova rilascia ogni modello prima del successivo.
 
-I tre GLB aggiungono **2.168.180 byte** al primo caricamento della variante completa, oltre al modulo del caricatore. Le prime decodifiche mediane nello stesso browser richiedono 6,5 ms per il cyborg, 4,5 ms per le armi e 1,4 ms per i guardiani, in quest’ordine. Le successive richiedono 1,6, 3,2 e 1,3 ms. Il test esclude rete, trasferimento alla GPU e compilazione degli shader dai tempi CPU. L’apertura normale evita queste richieste.
+I tre GLB aggiungono **2.168.860 byte** al primo caricamento della variante completa, oltre al modulo del caricatore. Le prime decodifiche mediane nello stesso browser richiedono 6,9 ms per il cyborg, 4,8 ms per le armi e 1,6 ms per i guardiani, in quest’ordine. Le successive richiedono 1,7, 3,2 e 1,5 ms. Il test esclude rete, trasferimento alla GPU e compilazione degli shader dai tempi CPU. L’apertura normale evita queste richieste.
 
 ### Combattimento a Portovecchio
 
 Il pilota automatico affronta Arconte nella missione 1, seed 7. Entrambe le versioni riproducono gli stessi stati di gioco dal tick 5525 al 5764 dopo 24 fotogrammi di riscaldamento. La sequenza arriva a 201 proiettili. Il test usa il renderer di gioco con terreno, meteo, animazioni, effetti e postproduzione del profilo scelto. Misura il tempo trascorso fra l’invio degli eventi e la lettura sincrona di un pixel. Include quindi l’attesa del driver ed esclude simulazione, interfaccia e audio.
 
-| Profilo     | Risoluzione effettiva | Originale p50 / p95 | Baku p50 / p95 |
-| ----------- | --------------------- | ------------------- | -------------- |
-| Qualità     | 1280 × 720            | 1,5 / 1,7 ms        | 1,5 / 1,7 ms   |
-| Prestazioni | 1152 × 648            | 0,9 / 1,1 ms        | 0,9 / 1,1 ms   |
+| Profilo     | Risoluzione effettiva | Originale p50 / p95 / p99 | Baku p50 / p95 / p99 |
+| ----------- | --------------------- | ------------------------- | -------------------- |
+| Qualità     | 1280 × 720            | 1,6 / 1,9 / 2,2 ms        | 1,6 / 1,9 / 2,2 ms   |
+| Prestazioni | 1152 × 648            | 0,9 / 1,2 / 1,5 ms        | 0,9 / 1,2 / 1,5 ms   |
 
-Le due versioni risultano equivalenti alla precisione della misura. La lettura sincrona interrompe la normale sovrapposizione fra CPU e GPU, quindi questi tempi non si convertono direttamente in FPS.
+I valori sono le mediane dei percentili su tre esecuzioni consecutive. In una serie precedente sulla stessa missione, entrambe le versioni hanno mostrato picchi negli stessi intervalli. In Qualità il p99 arrivava a 13,9 ms per l’originale e a 13,8 ms per Baku. La causa resta incerta. In questa prova non emerge un vantaggio stabile in partita.
+
+La lettura sincrona interrompe la normale sovrapposizione fra CPU e GPU, quindi questi tempi non si convertono direttamente in FPS.
 
 ## Prove GPU isolate
 
@@ -39,31 +47,31 @@ La scheda è una Radeon RX 9070 XT, CPU Ryzen 7 9800X3D, Brave headless con Chro
 - Squadra include quattro piloti, Arconte e 32 nemici normali. Le scene isolate escludono terreno di gioco, bloom, HUD e simulazione. I conteggi comprendono i passaggi delle ombre quando attivi.
 - Un tempo GPU più basso indica un rendering più veloce. Il risparmio di triangoli è evidente soprattutto sulle armi, mentre Arconte e Leviatano richiedono leggermente più tempo GPU. I risultati riguardano un singolo desktop. Il profilo Prestazioni non simula un telefono o una GPU integrata.
 
-### Con ombre e MSAA
+### Con ombre e MSAA 4×
 
 | Scena         |       Triangoli A → B | Draw call A → B | GPU p50, ms A → B | GPU p95, ms A → B |
 | ------------- | --------------------: | --------------: | ----------------: | ----------------: |
-| Cyborg        |       70.280 → 64.520 |         91 → 92 |   0,1235 → 0,1225 |   0,1350 → 0,1326 |
-| Arsenale      |       81.904 → 37.672 |         48 → 40 |   0,0517 → 0,0471 |   0,0600 → 0,0539 |
-| Arconte       |       44.902 → 39.082 |         17 → 17 |   0,1386 → 0,1416 |   0,1438 → 0,1463 |
-| Vulcan        |       35.782 → 22.078 |         11 → 11 |   0,1504 → 0,1427 |   0,1537 → 0,1479 |
-| Silvano       |       44.982 → 33.418 |         13 → 13 |   0,1405 → 0,1347 |   0,1462 → 0,1393 |
-| Leviatano     |       53.670 → 51.678 |         13 → 13 |   0,1334 → 0,1386 |   0,1394 → 0,1465 |
-| Squadra       | 1.109.956 → 1.060.112 |       495 → 495 |   0,3439 → 0,3382 |   0,3508 → 0,3452 |
-| Controllo A/A | 1.109.956 → 1.109.956 |       495 → 495 |   0,3456 → 0,3451 |   0,3512 → 0,3508 |
+| Cyborg        |       70.280 → 64.520 |         91 → 92 |   0,1246 → 0,1247 |   0,1362 → 0,1370 |
+| Arsenale      |       81.904 → 37.632 |         48 → 40 |   0,0520 → 0,0470 |   0,0657 → 0,0590 |
+| Arconte       |       44.902 → 39.082 |         17 → 17 |   0,1387 → 0,1419 |   0,1437 → 0,1456 |
+| Vulcan        |       35.782 → 22.078 |         11 → 11 |   0,1483 → 0,1416 |   0,1535 → 0,1474 |
+| Silvano       |       44.982 → 33.418 |         13 → 13 |   0,1399 → 0,1348 |   0,1440 → 0,1416 |
+| Leviatano     |       53.670 → 51.678 |         13 → 13 |   0,1340 → 0,1390 |   0,1394 → 0,1462 |
+| Squadra       | 1.109.956 → 1.060.072 |       495 → 495 |   0,3525 → 0,3471 |   0,3580 → 0,3524 |
+| Controllo A/A | 1.109.956 → 1.109.956 |       495 → 495 |   0,3499 → 0,3495 |   0,3566 → 0,3572 |
 
 ### Senza ombre e MSAA
 
 | Scena         |   Triangoli A → B | Draw call A → B | GPU p50, ms A → B | GPU p95, ms A → B |
 | ------------- | ----------------: | --------------: | ----------------: | ----------------: |
-| Cyborg        |   35.490 → 32.648 |         51 → 52 |   0,0709 → 0,0724 |   0,0832 → 0,0842 |
-| Arsenale      |   43.040 → 19.160 |         32 → 24 |   0,0200 → 0,0156 |   0,0250 → 0,0227 |
-| Arconte       |   22.454 → 19.544 |         10 → 10 |   0,0948 → 0,0979 |   0,1006 → 0,1075 |
-| Vulcan        |   17.894 → 11.042 |           7 → 7 |   0,1016 → 0,1014 |   0,1077 → 0,1112 |
-| Silvano       |   22.494 → 16.712 |           8 → 8 |   0,0922 → 0,0895 |   0,0972 → 0,0983 |
-| Leviatano     |   26.838 → 25.842 |           8 → 8 |   0,0877 → 0,0912 |   0,0924 → 0,0998 |
-| Squadra       | 557.744 → 531.806 |       269 → 269 |   0,1622 → 0,1603 |   0,2074 → 0,2029 |
-| Controllo A/A | 557.744 → 557.744 |       269 → 269 |   0,1623 → 0,1622 |   0,1682 → 0,1678 |
+| Cyborg        |   35.490 → 32.648 |         51 → 52 |   0,0720 → 0,0729 |   0,0845 → 0,0848 |
+| Arsenale      |   43.040 → 19.140 |         32 → 24 |   0,0198 → 0,0154 |   0,0240 → 0,0226 |
+| Arconte       |   22.454 → 19.544 |         10 → 10 |   0,0934 → 0,0964 |   0,0988 → 0,1052 |
+| Vulcan        |   17.894 → 11.042 |           7 → 7 |   0,0999 → 0,1004 |   0,1084 → 0,1102 |
+| Silvano       |   22.494 → 16.712 |           8 → 8 |   0,0936 → 0,0903 |   0,0977 → 0,0993 |
+| Leviatano     |   26.838 → 25.842 |           8 → 8 |   0,0873 → 0,0908 |   0,0914 → 0,1001 |
+| Squadra       | 557.744 → 531.786 |       269 → 269 |   0,1661 → 0,1636 |   0,1729 → 0,1682 |
+| Controllo A/A | 557.744 → 557.744 |       269 → 269 |   0,1664 → 0,1665 |   0,1725 → 0,1714 |
 
 ## Ripetere le prove
 

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { enemyStats } from '../sim/catalog.ts'
 import { createMech, type Mech, type MechLegs, type MechArmor } from '../render/mech.ts'
 import { createMonsters, type EnemyView, type MonsterMap } from '../render/monsters.ts'
 import { environment } from '../render/studio.ts'
@@ -77,18 +78,28 @@ export function exhibit(spec: Spec, models: Models | undefined, env: T.Texture |
   const enemies: EnemyView[] = []
   const horde = boss || squad ? createMonsters(scene, maps[index] ?? 'rain', models) : undefined
   if (horde) {
-    enemies.push({ kind: 'boss', id: 1, x: 0, z: squad ? -4 : 0, yaw: 0, radius: 2.45, flash: 0, charge: 0 })
+    enemies.push({
+      kind: 'boss',
+      id: 1,
+      x: 0,
+      z: squad ? -4 : 0,
+      yaw: 0,
+      radius: enemyStats.boss.radius,
+      flash: 0,
+      charge: 0,
+    })
     if (squad) {
       const kinds = ['crawler', 'spitter', 'brute', 'wisp', 'reaper', 'mortar', 'sniper', 'swarm'] as const
       for (let i = 0; i < 32; i++) {
         const angle = (i * Math.PI) / 16
+        const kind = kinds[i % kinds.length]!
         enemies.push({
-          kind: kinds[i % 8]!,
+          kind,
           id: i + 2,
           x: Math.sin(angle) * 13,
           z: Math.cos(angle) * 9,
           yaw: Math.PI + angle,
-          radius: 0.8,
+          radius: enemyStats[kind].radius,
           flash: 0,
           charge: 0,
         })

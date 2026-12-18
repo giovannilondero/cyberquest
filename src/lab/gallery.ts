@@ -43,7 +43,10 @@ async function init() {
     pitch = 0,
     zoom = 1,
     time = 2
+  let poseDirty = true,
+    cameraDirty = true
   function resetView() {
+    cameraDirty = true
     const value = target.value
     yaw = value.startsWith('gun') ? 0.24 : value === 'rack' || value === 'squad' ? 0 : -0.48
     pitch = value === 'squad' ? 1.082 : value.startsWith('boss') ? 0.63 : 0.19
@@ -64,45 +67,60 @@ async function init() {
     pair.forEach((item) => item.dispose())
     pair = [exhibit(spec, undefined, env), exhibit(spec, models, env)]
     time = 2
+    poseDirty = true
   }
   for (const item of [target, chassis, armor, gun])
     item.onchange = () => {
       rebuild()
       if (item === target) resetView()
     }
-  action.onclick = () => toggle(action)
+  action.onclick = () => {
+    toggle(action)
+    poseDirty = true
+  }
   pause.onclick = () => {
     toggle(pause)
     pause.textContent = pause.ariaPressed === 'true' ? 'Riprendi' : 'Pausa'
   }
   reset.onclick = resetView
   top.onclick = () => {
+    cameraDirty = true
     toggle(top)
     pitch = top.ariaPressed === 'true' ? (Math.PI * 62) / 180 : 0.2
   }
   canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId)
   canvas.onpointermove = (e) => {
     if (!canvas.hasPointerCapture(e.pointerId)) return
+    cameraDirty = true
     yaw -= e.movementX * 0.01
     pitch = Math.max(-0.06, Math.min(1.54, pitch + e.movementY * 0.01))
     top.ariaPressed = 'false'
   }
   canvas.onwheel = (e) => {
+    cameraDirty = true
     e.preventDefault()
     zoom = Math.max(0.6, Math.min(3, zoom * Math.exp(-e.deltaY * 0.001)))
   }
   renderer.setPixelRatio(Math.min(2, devicePixelRatio))
-  new ResizeObserver(() => renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)).observe(canvas)
+  new ResizeObserver(() => {
+    cameraDirty = true
+    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)
+  }).observe(canvas)
   renderer.setScissorTest(true)
   let last = performance.now()
   function draw(now: number) {
-    if (pause.ariaPressed !== 'true') time += Math.min(0.05, (now - last) / 1000)
+    requestAnimationFrame(draw)
+    if (pause.ariaPressed !== 'true') {
+      time += Math.min(0.05, (now - last) / 1000)
+      poseDirty = true
+    }
     last = now
+    if (!cameraDirty && !poseDirty) return
     const rows = matchMedia('(max-width:730px)').matches
     const w = canvas.clientWidth / (rows ? 1 : 2),
       h = canvas.clientHeight / (rows ? 2 : 1)
     pair.forEach((item, i) => {
-      item.update(time, action.ariaPressed === 'true')
+      if (poseDirty) item.update(time, action.ariaPressed === 'true')
       item.frame(w / h, yaw, pitch, zoom)
       renderer.setViewport(rows ? 0 : i * w, rows ? (1 - i) * h : 0, w, h)
       renderer.setScissor(rows ? 0 : i * w, rows ? (1 - i) * h : 0, w, h)
@@ -111,7 +129,7 @@ async function init() {
       const caption = triangles.toLocaleString('it-IT') + ' triangoli · ' + calls + ' draw call'
       if (outputs[i]!.textContent !== caption) outputs[i]!.textContent = caption
     })
-    requestAnimationFrame(draw)
+    poseDirty = cameraDirty = false
   }
   rebuild()
   resetView()

@@ -74,6 +74,8 @@ export async function benchmark(high: boolean, samples: number) {
   const [width, height] = [1280, 720]
   renderer.setSize(width, height, false)
   const gl = renderer.getContext() as WebGL2RenderingContext
+  const msaaSamples = gl.getParameter(gl.SAMPLES)
+  if (high && !msaaSamples) throw new Error('MSAA unavailable for the high quality benchmark')
   const debug = gl.getExtension('WEBGL_debug_renderer_info')
   const gpu = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : 'Unknown'
   const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2')
@@ -148,6 +150,7 @@ export async function benchmark(high: boolean, samples: number) {
       width,
       height,
       high,
+      msaaSamples,
       samples,
       warmup,
       loads,
