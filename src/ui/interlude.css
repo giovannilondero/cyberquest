@@ -1,0 +1,123 @@
+@layer components {
+  main:has(.interlude) #message {
+    visibility: hidden;
+  }
+  .interlude {
+    --signal: #64ffcd;
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    pointer-events: auto;
+    cursor: default;
+    touch-action: none;
+    display: grid;
+    justify-items: center;
+    align-items: end;
+    padding-bottom: 8vh;
+    background:
+      linear-gradient(0deg, #02080ef5, #031019aa 21%, transparent 46%),
+      radial-gradient(ellipse, transparent 40%, #00091566 85%, #03090ec9);
+    animation: cq-dim 0.4s ease-out both;
+  }
+  .interlude[data-phase='lost'] {
+    --signal: #ff765e;
+    background:
+      linear-gradient(0deg, #0d0408fa, #170409b8 21%, transparent 46%),
+      radial-gradient(ellipse, transparent 35%, #67050975 75%, #23040acc);
+  }
+  .interlude[data-phase='draft'] {
+    --signal: #75eaff;
+    align-items: start;
+    padding: 11vh 0 0;
+    background: linear-gradient(180deg, #02080ef2, #031019ad 23%, transparent 51%);
+  }
+  .interlude-title {
+    text-transform: uppercase;
+    display: grid;
+    justify-items: center;
+    gap: clamp(6px, 1.4vh, 15px);
+    text-shadow:
+      0 2px 6px #03070a,
+      0 0 22px #000b;
+    animation: cq-title 0.33s 0.22s ease-out both;
+  }
+  .interlude-line {
+    font: 500 clamp(11px, 1.65vh, 17px)/1 var(--mono);
+    letter-spacing: 0.16em;
+    color: var(--signal);
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+  }
+  .interlude-line svg {
+    stroke-width: 3;
+  }
+  .interlude-line::before,
+  .interlude-line::after {
+    content: '';
+    background: linear-gradient(to left, currentColor, transparent);
+    height: 2px;
+    width: min(13vw, 125px);
+    transform-origin: right;
+    animation: cq-signal 0.48s 0.23s ease-out both;
+  }
+  .interlude-line::after {
+    rotate: 180deg;
+    transform-origin: center;
+  }
+  .interlude-title strong {
+    font: 800 min(13.5vh, 16vw, 146px)/0.88 var(--display);
+    letter-spacing: 0.035em;
+    color: #fff;
+  }
+  .interlude-title span {
+    font: 700 clamp(16px, 2.8vh, 32px)/1.15 var(--display);
+    letter-spacing: 0.09em;
+    color: var(--signal);
+  }
+  [data-phase='draft'] .interlude-title {
+    animation-delay: 0s;
+  }
+  [data-phase='draft'] .interlude-title strong {
+    font-size: min(10vh, 14vw, 110px);
+  }
+  .report.won {
+    border-top-color: var(--teal);
+  }
+  .report.lost {
+    border-top-color: #ff765e;
+  }
+  .report.won h2 {
+    color: var(--teal);
+  }
+  .report.lost h2 {
+    color: #ff907a;
+  }
+  .sheet h2[tabindex='-1']:focus {
+    outline: none;
+  }
+  @keyframes cq-dim {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes cq-title {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.94);
+    }
+  }
+  @keyframes cq-signal {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @media (max-height: 480px) {
+    .interlude {
+      padding-bottom: 4vh;
+    }
+    .interlude[data-phase='draft'] {
+      padding-top: 5vh;
+    }
+  }
+}

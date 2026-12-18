@@ -155,6 +155,7 @@ export function help(back: () => void) {
     ['Seleziona slot', '1 – 4 / Rotella'],
     ['Inventario', 'I / Select'],
     ['Scatto', 'Spazio'],
+    ['Installa modulo', 'Clic / 1 – 3'],
     ['Breccia', 'E / Tasto destro'],
     ['Usa strumento', 'F / Y / △'],
     ['Pausa / Menu', 'Esc'],

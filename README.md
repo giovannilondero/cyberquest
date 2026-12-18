@@ -40,7 +40,7 @@ Segui la traccia sul radar o cerca le risorse nelle diramazioni. Puoi completare
 | X · Reattore  | Spara al nucleo finché cede.                                                           |
 | Guardiano     | Dopo l’ultimo obiettivo raggiungi il segnale magenta e abbatti il guardiano.           |
 
-Le eliminazioni, le brecce nei cancelli e gli obiettivi danno esperienza alla squadra. Le monete cadono a terra e si avvicinano al pilota in vista entro 6,5 metri. Ciascun pilota riceve i crediti raccolti da qualunque compagno. A ogni passaggio di livello puoi installare un modulo gratuito o spendere 20 o 45 crediti per un altro. Il menu attende una pausa nello scontro per un massimo di otto secondi. Dopo la scelta hai un secondo di protezione.
+Le eliminazioni, le brecce nei cancelli e gli obiettivi danno esperienza alla squadra. Le monete cadono a terra e si avvicinano al pilota in vista entro 6,5 metri. Ciascun pilota riceve i crediti raccolti da qualunque compagno. A ogni passaggio di livello puoi installare un modulo gratuito o spendere 20 o 45 crediti per un altro. Quando la barra XP è piena, il gioco attende una pausa nello scontro per un massimo di otto secondi. Poi annuncia il nuovo livello e mostra le carte. Spazio resta riservato allo scatto. Per scegliere usa il clic, i tasti da 1 a 3 oppure Tab e Invio. Dopo la scelta hai un secondo di protezione.
 
 Puoi portare un solo strumento alla volta. Avvicinati per raccoglierlo e premi **F** per usarlo. Se non hai bisogno di riparazioni puoi scambiare il medikit o la saldatrice con uno strumento sotto i piedi.
 
@@ -143,7 +143,7 @@ La porta predefinita è 8080. Puoi impostare `HOST` e `PORT`. Per limitare l’a
 2. Gli altri inseriscono il codice in **Co-op**. In stanza tutti possono leggere il briefing, vedere la mappa e scegliere **Modifica equipaggiamento**. Puoi cambiare classe, armatura, locomozione, chip e armi. **Conferma** salva nel profilo e aggiorna la squadra. **Annulla** o **Esc** scarta i cambiamenti.
 3. Per partire servono almeno due piloti. L’host può avviare la partita quando tutti sono pronti. Se vedi **In armeria** o **Risultati** accanto a un nome, aspetta che quel pilota torni in stanza.
 4. Per rianimare un compagno, rimani accanto a lui per tre secondi. Attivando due Brecce vicine entro un secondo, la seconda guadagna il 50% di raggio.
-5. Avete 15 secondi per scegliere il modulo al passaggio di livello o tra le ondate. Allo scadere il gioco installa la prima opzione gratuita per chi non ha scelto. Dopo una vittoria scegliete **Prossima missione** per continuare insieme con lo stesso codice. Prima di ripartire potete cambiare equipaggiamento. Dopo una sconfitta, nell’ultima missione o in Arena, **Rivincita** ripropone lo stesso livello.
+5. Dopo l’annuncio avete 15 secondi per scegliere il modulo al passaggio di livello o tra le ondate. Allo scadere il gioco installa la prima opzione gratuita per chi non ha scelto. Dopo una vittoria scegliete **Prossima missione** per continuare insieme con lo stesso codice. Prima di ripartire potete cambiare equipaggiamento. Dopo una sconfitta, nell’ultima missione o in Arena, **Rivincita** ripropone lo stesso livello.
 
 Il menu in co-op lascia proseguire lo scontro. La partita continua se l’host si disconnette. Non è previsto il rientro a missione iniziata. Le stanze vivono in memoria e si perdono al riavvio del server. Per il gioco via Internet servono un server raggiungibile e il supporto WebSocket su `/coop`. Il codice stanza serve per riunire la squadra e non autentica i giocatori.
 

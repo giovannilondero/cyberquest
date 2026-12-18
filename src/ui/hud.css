@@ -438,6 +438,19 @@
     font: 600 11px/1 var(--mono);
     color: #ffd34d;
   }
+  .xp.earned .credits {
+    color: #75eaff;
+  }
+  .xp.earned .bar div {
+    background: #75eaff;
+    animation: xp-ready 0.8s alternate infinite;
+  }
+  @keyframes xp-ready {
+    to {
+      box-shadow: 0 0 12px #75eaff;
+      opacity: 0.65;
+    }
+  }
   .xp .bar {
     margin-top: 5px;
     height: 3px;

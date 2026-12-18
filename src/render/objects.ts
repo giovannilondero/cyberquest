@@ -19,7 +19,7 @@ import {
 
 /** Mission interactables: gates, objectives, pickups, deployed turrets and the boss beacon. */
 export interface Objects {
-  update(expedition: Expedition | undefined, time: number, pilot?: Point): void
+  update(expedition: Expedition | undefined, time: number, pilot?: Point, ending?: boolean): void
   dispose(): void
 }
 
@@ -454,7 +454,7 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
   let last = -1
   let disposed = false
 
-  function update(ex: Expedition | undefined, time: number, pilot?: Point) {
+  function update(ex: Expedition | undefined, time: number, pilot?: Point, ending = false) {
     if (disposed) return
     const dt = last < 0 ? 0 : Math.min(0.1, Math.max(0, time - last))
     last = time
@@ -462,7 +462,7 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
     decals.begin()
     bars.begin()
 
-    for (const zone of ex?.hazards ?? []) {
+    for (const zone of ending ? [] : (ex?.hazards ?? [])) {
       const storm = zone.kind === 'storm'
       decals.push(
         zone.x,
@@ -477,7 +477,7 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
     // pickups
     for (const k of DROP_KINDS) dropMeshes[k].n = 0
     seen.clear()
-    for (const d of ex?.drops ?? []) {
+    for (const d of ending ? [] : (ex?.drops ?? [])) {
       const set = dropMeshes[d.kind]
       if (!set || set.n >= DROP_CAP) continue
       seen.add(d.id)

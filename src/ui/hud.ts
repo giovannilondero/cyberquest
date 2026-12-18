@@ -453,6 +453,7 @@ export function hud(
           (p.credits ?? 0) +
           ' cr',
       )
+      xp.classList.toggle('earned', e.level < 10 && e.xp >= e.nextXp)
       xpFill(e.nextXp > 0 ? e.xp / e.nextXp : 0)
       text(gadgetName, p.gear ? gearNames[p.gear] : 'Nessun gadget')
       gadget.classList.toggle('ready', !!p.gear)

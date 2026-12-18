@@ -91,7 +91,12 @@ test('XP opens a shop, enforces prices on the server and never spends for an idl
   const teammate = b.players[1]!
   teammate.credits = 50
   const free = teammate.options[0]
-  for (let i = 0; i < 900; i++) b.director(rng)
+  assert.equal(b.view().draftSeconds, 16)
+  for (let i = 0; i < 60; i++) b.director(rng)
+  assert.equal(b.view().draftSeconds, 15)
+  for (let i = 0; i < 899; i++) b.director(rng)
+  assert.equal(b.phase, 'draft')
+  b.director(rng)
   assert.equal(b.phase, 'fight')
   assert.equal(teammate.credits, 50)
   assert.deepEqual(teammate.upgrades, [free])

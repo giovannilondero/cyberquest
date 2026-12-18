@@ -1,14 +1,46 @@
 import { evolutions, evolved, rarity } from '../sim/evolution.ts'
 import { chipInfo } from '../chips.ts'
 import { defaultGuns, type Chip } from '../game.ts'
-import { arsenal } from './labels.ts'
-import { button, el, get, icon, type Icon } from './elements.ts'
+import { arsenal, sectors } from './labels.ts'
+import { button, el, icon, type Icon } from './elements.ts'
 import { openPanel } from './panel.ts'
 import { getMission, missions } from '../campaign.ts'
-import { sectors } from './labels.ts'
 import { timeLabel } from './hud.ts'
 import { isUpgrade, upgrades, type UpgradeId } from '../sim/catalog.ts'
 import type { Player, View, Biome } from '../game.ts'
+
+// A modal can open between keydown and keyup, including in the middle of
+// repeated dashes. Space is never a purchase. Tab + Enter and 1–3 are explicit.
+export const revealSeconds = 0.24
+function protectActions(sheet: HTMLElement, shortcut?: (i: number) => void) {
+  const title = sheet.querySelector('h2')!
+  title.tabIndex = -1
+  title.focus({ preventScroll: true })
+  const armedAt = performance.now() + revealSeconds * 1000
+  const space = (e: KeyboardEvent) => e.key === ' ' || e.code === 'Space'
+  sheet.onkeydown = (e) => {
+    if (space(e) || (e.key === 'Enter' && (e.repeat || performance.now() < armedAt))) {
+      e.preventDefault()
+      return
+    }
+    if (!shortcut || !['1', '2', '3'].includes(e.key)) return
+    e.preventDefault()
+    if (!e.repeat && performance.now() >= armedAt) shortcut(Number(e.key) - 1)
+  }
+  sheet.onkeyup = (e) => {
+    if (space(e)) e.preventDefault()
+  }
+  sheet.addEventListener(
+    'click',
+    (e) => {
+      if (performance.now() < armedAt) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+    },
+    true,
+  )
+}
 
 export function draft(
   p: Player,
@@ -92,11 +124,7 @@ export function draft(
     choices.append(card)
   })
   section.append(choices, status, button('Abbandona partita', exit, 'flat', 'back'))
-  const dialog = get<HTMLDialogElement>('panel')
-  dialog.onkeydown = (e) => {
-    if (!e.repeat && ['1', '2', '3'].includes(e.key)) pick(Number(e.key) - 1)
-  }
-  choices.querySelector('button')?.focus()
+  protectActions(section, pick)
   return (seconds: number) => {
     const label =
       (chosen
@@ -120,10 +148,13 @@ export function outcome(
   const exp = view.expedition
   const won = view.phase === 'won'
   const sheet = openPanel(
-    won ? (exp ? 'Missione completata' : 'Settore liberato') : 'Segnale perso',
-    (exp ? getMission(exp.mission).name : sectors[map].name) + '   /   Rapporto',
+    won ? 'Vittoria' : 'Sconfitta',
+    (exp ? getMission(exp.mission).name : sectors[map].name) +
+      (won ? (exp ? '   /   Missione completata' : '   /   Settore liberato') : '   /   Segnale perso'),
     exit,
+    won ? 'report won' : 'report lost',
   )
+  protectActions(sheet)
   const summary = el('div', 'summary')
   for (const [name, value] of [
     ['Tempo', timeLabel(view.tick)],

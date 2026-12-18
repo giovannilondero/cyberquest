@@ -2,11 +2,18 @@ import type * as THREE from 'three'
 import type { Turret } from '../mission.ts'
 import type { Bullet, Enemy, GameEvent, Player, View } from '../game.ts'
 import { Decals, G, S, Sprites } from './fx/batch.ts'
+import { createFinale } from './fx/finale.ts'
 import { Particles, Rings, type Rgb } from './fx/pools.ts'
 
 export interface Effects {
   emit(view: View, localId: number): void
   update(view: View, dt: number, localId: number): void
+  /**
+   * End-of-run death sequence on the frozen final view: the boss dying on a
+   * win, the local pilot on a defeat. Call once per render frame before
+   * `update`, with real seconds since the finale began (0..~2.6).
+   */
+  finale(won: boolean, x: number, z: number, elapsed: number, reduced: boolean): void
   dispose(): void
 }
 
@@ -176,6 +183,10 @@ export function createEffects(
   let sinceTick = 0
   let tickGap = 1 / 60
   let hurtT = 0
+  /** Frame on which `finale` last ran; the normal downed/revive fx stand down meanwhile. */
+  let finaleFrame = -10
+  let bossBlast = { t: -10, x: 0, z: 0 }
+  const inFinale = (): boolean => frame - finaleFrame <= 1
 
   const nearestEnemy = (x: number, z: number, within: number): Enemy | undefined => {
     if (last === undefined) return undefined
@@ -1068,6 +1079,7 @@ export function createEffects(
       return
     }
     blasts++
+    if (kind === 'boss') bossBlast = { t: now, x: ev.x, z: ev.z }
     const s = kind === 'boss' ? 2.6 : clamp(0.6 + r * 0.6, 0.7, 1.7)
     explode(ev.x, ev.z, s, true)
     if (kind === 'reaper') {
@@ -2295,6 +2307,17 @@ export function createEffects(
     }
   }
 
+  const runFinale = createFinale({
+    sparks,
+    smoke,
+    rings,
+    q,
+    high,
+    flare,
+    bolt,
+    recentBlast: (x, z) => now - bossBlast.t < 0.75 && (bossBlast.x - x) ** 2 + (bossBlast.z - z) ** 2 < 16,
+  })
+
   return {
     emit(view, localId) {
       blasts = 0
@@ -2320,7 +2343,7 @@ export function createEffects(
             hack(ev)
             break
           case 'revive':
-            revive(ev)
+            if (!inFinale()) revive(ev)
             break
           case 'wave':
             wave(ev)
@@ -2367,22 +2390,29 @@ export function createEffects(
       const ext = view.phase === 'fight' ? Math.min(sinceTick, tickGap * 1.25) : 0
 
       for (const b of batches) b.begin()
-      updateBullets(view, dt, ext)
-      for (const e of view.enemies) {
-        chargeTell(e, dt)
-        if (e.kind === 'mortar') mortarMark(e)
+      if (!inFinale()) {
+        updateBullets(view, dt, ext)
+        for (const e of view.enemies) {
+          chargeTell(e, dt)
+          if (e.kind === 'mortar') mortarMark(e)
+        }
+        frost(view, dt)
+        for (const p of view.players) {
+          if (p.hp <= 0) beacon(p, dt)
+          else if (p.id === localId) localMarkers(p)
+        }
+        updateDashes(view, dt)
       }
-      frost(view, dt)
-      for (const p of view.players) {
-        if (p.hp <= 0) beacon(p, dt)
-        else if (p.id === localId) localMarkers(p)
-      }
-      updateDashes(view, dt)
       sparks.update(dt, glow)
       smoke.update(dt, smokeBatch)
       rings.update(dt, ground, scorch)
       for (const b of batches) b.flush()
       last = view
+    },
+
+    finale(won, x, z, elapsed, reduced) {
+      finaleFrame = frame
+      runFinale(won, x, z, elapsed, reduced)
     },
 
     dispose() {

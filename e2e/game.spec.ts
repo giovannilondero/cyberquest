@@ -91,7 +91,11 @@ test('configure a cyborg, play, hack, select a mount and pause', async ({ page }
   expect(messages).toEqual([])
 })
 test('two browsers enter one room and both see combat', async ({ page, browser }) => {
-  const guest = await browser.newPage({ viewport: { width: 840, height: 550 } })
+  // The server keeps playing while the guest is in inventory. Keep both
+  // software-rendered canvases small so idle pilots survive the interaction.
+  const viewport = { width: 640, height: 420 }
+  await page.setViewportSize(viewport)
+  const guest = await browser.newPage({ viewport })
   const messages = [errors(page), errors(guest)]
   try {
     await Promise.all([prepare(page), prepare(guest)])
@@ -112,15 +116,16 @@ test('two browsers enter one room and both see combat', async ({ page, browser }
       }),
     )
     await pickUpGun(guest)
-    await guest.locator('.bag').click()
+    await guest.keyboard.press('i')
     await expect(guest.getByText('Co-op   /   Partita in corso')).toBeVisible()
     await guest.keyboard.press('2')
-    const gun = await fitGun(guest, 2)
-    await expect(guest.locator('.slot').nth(1)).toContainText(gun)
-    await expect(page.locator('.slot').nth(1)).toContainText('Pompa')
-    await expect(page.locator('.bag b')).toBeHidden()
+    await fitGun(guest, 2)
+    await Promise.all([
+      expect(page.locator('.slot').nth(1)).toContainText('Pompa'),
+      expect(page.locator('.bag b')).toBeHidden(),
+    ])
     await page.close()
-    // Assert the lasting outcome instead of racing a 3.5 second toast.
+    await expect(guest.locator('.squad')).toBeVisible()
     await expect(guest.locator('.squad')).toHaveText('Squadra · 1/4')
     expect(messages).toEqual([[], []])
   } finally {

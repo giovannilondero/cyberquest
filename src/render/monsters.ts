@@ -77,7 +77,8 @@ const KINDS: readonly MonsterKind[] = [...mobNames, 'boss']
 /** Kinds that fly: soft, small shadows and a stronger lean into turns. */
 const FLIERS: ReadonlySet<MonsterKind> = new Set(['wisp', 'swarm'])
 const SPAWN_TIME = 0.4
-const DEATH_TIME = 0.5
+// The boss breaks apart on the final pulse of the reactor.
+const deathDuration = (kind: MonsterKind) => (kind === 'boss' ? 1.65 : 0.5)
 const MOB_CAP = 110
 const BOSS_CAP = 4
 /**
@@ -351,7 +352,7 @@ export function createMonsters(scene: Scene, map: MonsterMap, models?: Models, m
       if (tr.died < 0) {
         tr.died = time
         tr.stamp = frame
-      } else if (time - tr.died > DEATH_TIME) {
+      } else if (time - tr.died > deathDuration(tr.kind)) {
         tracks.delete(id)
       }
     }
@@ -381,7 +382,7 @@ export function createMonsters(scene: Scene, map: MonsterMap, models?: Models, m
       const rig = batch.rig
       const sc = tr.radius / rig.nominalRadius
       const dying = tr.died >= 0
-      const death = dying ? clamp01((time - tr.died) / DEATH_TIME) : 0
+      const death = dying ? clamp01((time - tr.died) / deathDuration(tr.kind)) : 0
       const spawn = clamp01((time - tr.born) / SPAWN_TIME)
 
       // local-space locomotion
@@ -429,7 +430,8 @@ export function createMonsters(scene: Scene, map: MonsterMap, models?: Models, m
       root.setPosition(tr.x - anchorX, 0, tr.z - anchorZ)
 
       const flash = Math.max(clamp01(tr.flash), dying ? 1 - death * 1.6 : 0)
-      const dissolve = dying ? 0.05 + death * 0.95 : (1 - spawn) * 0.95
+      const erosion = tr.kind === 'boss' ? death ** 3 : death
+      const dissolve = dying ? 0.05 + erosion * 0.95 : (1 - spawn) * 0.95
       batch.add(ctx, root, flash, ctx.charge, tr.seed, dissolve)
 
       const hover = flier || (tr.kind === 'boss' && hovers)

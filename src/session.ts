@@ -6,12 +6,14 @@ import type { Models } from './render/baku.ts'
 import { defaultGuns, neutral, type Run, type Command } from './game.ts'
 import { getMission, missions } from './campaign.ts'
 import { createSimulation } from './sim/index.ts'
-import { HZ } from './sim/catalog.ts'
+import { DRAFT_INTRO, DRAFT_SECONDS, HZ } from './sim/catalog.ts'
 import { createWorld } from './render/world.ts'
 import { input } from './input.ts'
 import { button, el, get, notify } from './ui/elements.ts'
 import { hud } from './ui/hud.ts'
-import { draft, outcome } from './ui/progress.ts'
+import { finale, FINALE_SECONDS, type Finale } from './render/finale.ts'
+import { announce } from './ui/interlude.ts'
+import { draft, outcome, revealSeconds } from './ui/progress.ts'
 import { closePanel, openPanel, help, settings } from './ui/panel.ts'
 import type { Connection } from './net/client.ts'
 import type { Profile } from './profile.ts'
@@ -57,6 +59,10 @@ export function startSession({
   let frame = 0,
     last = 0,
     elapsed = 0
+  let clearCue: (() => void) | undefined
+  let startedAt = 0
+  let ending: Finale | undefined
+  let showReport: (() => void) | undefined
   let beforeDraft: readonly string[] = []
   let progress: ReturnType<typeof draft> | undefined
   const local = () => view.players.find((p) => p.id === id)!
@@ -109,21 +115,33 @@ export function startSession({
     if (!paused && !finished && !online && view.phase === 'fight') pause()
     online?.send({ ...neutral, weapon: local().weapon })
   }
-  function transition() {
+  function dismiss() {
+    clearCue?.()
+    clearCue = undefined
+  }
+  function transition(previous: typeof view) {
+    dismiss()
+    progress = undefined
     bag = undefined
     fitting = undefined
     controls.clear()
     paused = false
+    overlay.hidden = view.phase !== 'fight'
+    if (view.phase === 'fight') {
+      resume()
+      audio.track(view.wave === 4 ? 'boss' : 'battle')
+      return
+    }
+    closePanel()
+    startedAt = performance.now()
+    clearCue = announce(overlay, view, run.map)
     if (view.phase === 'draft') {
       beforeDraft = local().upgrades
       audio.ui('draft')
-      progress = draft(local(), view.wave, controls.choose, exit, view.expedition?.level)
-    } else if (view.phase === 'fight') {
-      progress = undefined
-      resume()
-      audio.track(view.wave === 4 ? 'boss' : 'battle')
     } else {
+      // Persist immediately, even when the tab closes during the death sequence.
       finished = true
+      ending = finale(previous, view, id, matchMedia('(prefers-reduced-motion: reduce)').matches)
       const player = local()
       const completed = profile.completed.length
       if (run.mission && view.phase === 'won') {
@@ -140,16 +158,17 @@ export function startSession({
       changed()
       audio.track('off')
       audio.ui(view.phase)
-      outcome(
-        view,
-        player,
-        run.map,
-        retry,
-        exit,
-        !!online,
-        next,
-        chipsUnlockedBy(completed, profile.completed.length),
-      )
+      showReport = () =>
+        outcome(
+          view,
+          player,
+          run.map,
+          retry,
+          exit,
+          !!online,
+          next,
+          chipsUnlockedBy(completed, profile.completed.length),
+        )
     }
   }
   function advance(commands: Command[], removed: number[]) {
@@ -207,8 +226,8 @@ export function startSession({
       world.emit(view)
       if (view.events.some((e) => e.kind === 'chain')) notify('Breccia concatenata  ·  +50% raggio')
     }
-    if (view.phase !== phase) transition()
-    progress?.(view.draftSeconds)
+    if (view.phase !== phase) transition(previous)
+    progress?.(Math.min(view.draftSeconds, DRAFT_SECONDS))
     return view
   }
   function render(now: number) {
@@ -249,8 +268,25 @@ export function startSession({
     }
     if (!paused || online) {
       const p = local()
-      world.draw(view, p, dt)
-      display(view, p)
+      const seconds = Math.max(0, (now - startedAt) / 1000)
+      if (ending) ending.elapsed = Math.min(FINALE_SECONDS, seconds)
+      world.draw(view, p, dt, ending)
+      if (view.phase === 'fight') display(view, p)
+      if (view.phase === 'draft' && !progress) {
+        // Use the server's clock in co-op. The cards animate in during the
+        // last part of the announcement, leaving a full decision window.
+        const remaining = view.draftSeconds > 0 ? view.draftSeconds - DRAFT_SECONDS : DRAFT_INTRO - seconds
+        if (remaining <= revealSeconds) {
+          dismiss()
+          progress = draft(p, view.wave, controls.choose, exit, view.expedition?.level)
+          progress(Math.min(view.draftSeconds, DRAFT_SECONDS))
+        }
+      }
+      if (ending && seconds >= FINALE_SECONDS) {
+        dismiss()
+        showReport?.()
+        return
+      }
       if (firstDraw && online) {
         firstDraw = false
         // Give the browser a chance to present the arena before allowing tick 1.
@@ -259,7 +295,7 @@ export function startSession({
         })
       }
     }
-    if (!finished) frame = requestAnimationFrame(render)
+    frame = requestAnimationFrame(render)
   }
   canvas.tabIndex = -1
   canvas.hidden = overlay.hidden = false
@@ -272,6 +308,7 @@ export function startSession({
     advance,
     dispose() {
       disposed = true
+      dismiss()
       cancelAnimationFrame(frame)
       window.removeEventListener('blur', blur)
       controls.dispose()

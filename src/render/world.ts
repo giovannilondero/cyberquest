@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { getMission } from '../campaign.ts'
 import { AutoResolution, renderSize } from './resolution.ts'
+import { blastOffset, type Finale } from './finale.ts'
 import { pitch, cameraScale } from './framing.ts'
 import { defaultGuns } from '../game.ts'
 import { createWeaponLoot } from './weapon-loot.ts'
@@ -79,6 +80,8 @@ export function createWorld(
   }
   const loot = createWeaponLoot(scene, models)
   const monsters = createMonsters(scene, run.map, models, run.mission)
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  const falls = new Map<number, number>()
   const mechs = new Map<number, ReturnType<typeof createMech>>()
   for (const [i, p] of run.pilots.entries()) {
     const m = createMech(p.loadout.legs, p.loadout.armor, accents[i] ?? 0xff561c, models)
@@ -161,40 +164,61 @@ export function createWorld(
       )
         shake = 0.23
     },
-    draw(view: View, p: Player, dt: number) {
+    draw(view: View, p: Player, dt: number, ending?: Finale) {
       if (density !== devicePixelRatio) resize()
       else if (auto && frames > 30 && !document.hidden && view.phase === 'fight' && resolution.update(dt))
         sizeBuffers()
       time += dt
       shake *= Math.exp(-dt * 12)
       const ease = frames ? 1 - Math.exp(-9 * dt) : 1
-      // During a boss fight leave room to read the origin of each volley.
-      // Limit the offset so the pilot stays in view, even on a narrow phone.
-      const boss = view.enemies.find((enemy) => enemy.kind === 'boss')
-      const limitX = Math.min(7, camera.aspect * 6)
-      const focusX = boss ? p.x + T.MathUtils.clamp((boss.x - p.x) * 0.45, -limitX, limitX) : p.x
-      const focusZ = boss ? p.z + T.MathUtils.clamp((boss.z - p.z) * 0.46, -5.5, 5.5) : p.z
-      // Preserve the full boss pattern even at the closest exploration zoom.
-      const targetFraming = cameraScale(profile.zoom, !!boss)
-      framing += (targetFraming - framing) * (frames ? 1 - Math.exp(-3 * dt) : 1)
-      cx += ((mission ? focusX : T.MathUtils.clamp(focusX, -16, 16)) - cx) * ease
-      cz += ((mission ? focusZ : T.MathUtils.clamp(focusZ, -12, 12)) - cz) * ease
+      if (ending) {
+        const { won, x, z, elapsed } = ending
+        shake = 0
+        // Ease in on the wreck. Cut directly if the last survivor was offscreen.
+        const cut = ending.reduced || Math.abs(cx - x) > camera.aspect * 12 || Math.abs(cz - z) > 11
+        const follow = cut ? 1 : 1 - Math.exp(-5 * dt)
+        cx += (x - cx) * follow
+        cz += (z - cz) * follow
+        if (!ending.reduced) framing += ((won ? 0.68 : 0.49) - framing) * (1 - Math.exp(-2.2 * dt))
+        fx.finale(won, x, z, elapsed, ending.reduced)
+      } else {
+        // During a boss fight leave room to read the origin of each volley.
+        // Limit the offset so the pilot stays in view, even on a narrow phone.
+        const boss = view.enemies.find((enemy) => enemy.kind === 'boss')
+        const limitX = Math.min(7, camera.aspect * 6)
+        const focusX = boss ? p.x + T.MathUtils.clamp((boss.x - p.x) * 0.45, -limitX, limitX) : p.x
+        const focusZ = boss ? p.z + T.MathUtils.clamp((boss.z - p.z) * 0.46, -5.5, 5.5) : p.z
+        // Preserve the full boss pattern even at the closest exploration zoom.
+        const targetFraming = cameraScale(profile.zoom, !!boss)
+        framing += (targetFraming - framing) * (frames ? 1 - Math.exp(-3 * dt) : 1)
+        cx += ((mission ? focusX : T.MathUtils.clamp(focusX, -16, 16)) - cx) * ease
+        cz += ((mission ? focusZ : T.MathUtils.clamp(focusZ, -12, 12)) - cz) * ease
+      }
       position()
-      arena.update(time, p.x, p.z)
+      arena.update(time, ending?.x ?? p.x, ending?.z ?? p.z)
       salvage?.update(view.expedition, time)
-      loot.update(p.weaponDrops ?? [], time)
-      if (view.expedition) objects?.update(view.expedition, time, p)
+      loot.update(ending ? [] : (p.weaponDrops ?? []), time)
+      if (view.expedition) objects?.update(view.expedition, time, p, !!ending)
       for (const [key, mech] of mechs) {
         const player = view.players.find((v) => v.id === key)
         mech.root.visible = !!player
         if (!player) continue
-        mech.root.position.set(player.x, player.hp > 0 ? 0 : -0.15, player.z)
-        mech.root.rotation.set(0, player.yaw, player.hp <= 0 ? 1.27 : 0, 'YXZ')
+        // Tip about the feet, hit the ground and rebound. A revive rights the rig.
+        const down = player.hp <= 0
+        const previous = falls.get(key) ?? 0
+        const tilt = reduced.matches
+          ? Number(down)
+          : T.MathUtils.clamp(previous + dt * (down ? 1.55 : -3.2), 0, 1)
+        falls.set(key, tilt)
+        const impact = tilt < 0.8 ? (tilt / 0.8) ** 2 : 1 - 0.07 * Math.sin((tilt - 0.8) * 5 * Math.PI)
+        mech.root.position.set(player.x, 0.31 * impact ** 3, player.z)
+        mech.root.rotation.set(0, player.yaw, impact * 1.54, 'YXZ')
         const guns = player.loadout.guns ?? defaultGuns
         mech.equip(guns)
         mech.update(time, 0, player.recoil, guns[0]!, player)
       }
-      monsters.update(view.enemies, time, view.players)
+      const enemies = ending && !ending.won ? view.enemies.map((e) => blastOffset(e, ending)) : view.enemies
+      monsters.update(enemies, time, view.players)
       fx.update(view, dt, id)
       if (composer) composer.render(dt)
       else renderer.render(scene, camera)

@@ -7,7 +7,8 @@ export const ARENA = { x: 22, z: 16 } as const
 export const MAX_ENEMIES = 80
 export const MAX_BULLETS = 900
 export const PLAYER_RADIUS = 0.75
-/** Seconds a multiplayer draft waits before picking for the undecided. */
+/** Show the level announcement before starting the shared decision window. */
+export const DRAFT_INTRO = 1
 export const DRAFT_SECONDS = 15
 
 export type Kind = Enemy['kind']

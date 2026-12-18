@@ -4,6 +4,7 @@ import '@fontsource/barlow/latin-500.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './ui/base.css'
 import { embers } from './ui/atmosphere.ts'
+import { ready } from './ui/boot.ts'
 import './ui/panel.css'
 import './ui/hud.css'
 import { get, mountIcons, button, icon, notify, el } from './ui/elements.ts'
@@ -277,3 +278,4 @@ document.addEventListener('pointerover', (e) => {
   if (e.target instanceof Element && e.target.matches('button')) audio.ui('hover')
 })
 sync()
+void ready()

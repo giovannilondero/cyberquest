@@ -11,6 +11,7 @@ import type { Biome, Bullet, Command, Enemy, GameEvent, Loadout, Pilot, Player, 
 import {
   ARENA,
   BOSS_WAVE,
+  DRAFT_INTRO,
   DRAFT_SECONDS,
   DT,
   HZ,
@@ -794,7 +795,7 @@ export class Battle {
   private openDraft(random: Random): void {
     this.phase = 'draft'
     this.pulse = undefined
-    this.draftLeft = this.solo ? 0 : ticks(DRAFT_SECONDS)
+    this.draftLeft = this.solo ? 0 : ticks(DRAFT_INTRO + DRAFT_SECONDS)
     if (!this.expedition) this.bullets = []
     for (const p of this.players) {
       p.dashLeft = 0
