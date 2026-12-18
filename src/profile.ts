@@ -1,5 +1,6 @@
 import { Effect, Schema } from 'effect'
-import { classes, armors, legs, standard, maps, defaultGuns } from './game.ts'
+import { classes, armors, legs, standard, maps, defaultGuns, type Chip } from './game.ts'
+import { clampChip } from './chips.ts'
 import { GunsSchema, MissionSchema, missionCount } from './net/protocol.ts'
 
 const key = 'cyberquest.pilot.v1'
@@ -15,6 +16,7 @@ const Stored = Schema.Struct({
     role: Schema.Literals(classes),
     armor: Schema.Literals(armors),
     legs: Schema.Literals(legs),
+    chip: Schema.optionalKey(Schema.String),
   }),
   map: Schema.Literals(maps),
   /** Selected campaign mission, 0 for the classic mode. */
@@ -40,10 +42,11 @@ type Mutable<T> = {
       ? Mutable<Exclude<T[K], undefined>>
       : Exclude<T[K], undefined>
 }
-export type Profile = Mutable<typeof Stored.Type>
+type StoredProfile = Mutable<typeof Stored.Type>
+export type Profile = StoredProfile & { loadout: { chip: Chip } }
 const fresh = (): Profile => ({
   name: 'Hacker_01',
-  loadout: { ...standard, guns: [...defaultGuns] },
+  loadout: { ...standard, guns: [...defaultGuns], chip: 'none' },
   map: 'rain',
   mission: 1,
   completed: [],
@@ -66,7 +69,11 @@ function migrate(stored: typeof Stored.Type): Profile {
   return {
     ...rest,
     zoom: stored.zoom ?? 110,
-    loadout: { ...loadout, guns: [...(loadout.guns ?? defaultGuns)] },
+    loadout: {
+      ...loadout,
+      guns: [...(loadout.guns ?? defaultGuns)],
+      chip: clampChip(loadout.chip, new Set(completed).size),
+    },
     mission: mission ?? 1,
     completed: [...(completed ?? [])],
   }

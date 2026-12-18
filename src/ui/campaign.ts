@@ -1,3 +1,4 @@
+import { guardian, guardianNames } from '../sim/guardians.ts'
 import { maps } from '../game.ts'
 import { elements, getMission, missions } from '../campaign.ts'
 import type { Mission } from '../mission.ts'
@@ -285,7 +286,8 @@ export function briefing(root: HTMLElement, mission: Mission, state: 'done' | 'n
   goal(count.hack, tones.H!, 'Hackera ' + plural(count.hack, 'terminale', 'terminali'))
   goal(count.defend, tones.D!, 'Difendi ' + plural(count.defend, 'nodo', 'nodi'))
   goal(count.destroy, tones.X!, 'Distruggi ' + plural(count.destroy, 'bersaglio', 'bersagli'))
-  goal(1, tones.B!, 'Abbatti il guardiano ' + sector.boss)
+  const special = guardian(mission.id)
+  goal(1, tones.B!, 'Abbatti il guardiano ' + (special ? guardianNames[special] : sector.boss))
 
   const tactical = el('figure', 'campaign-tactical')
   const legend = el('figcaption', 'campaign-legend')

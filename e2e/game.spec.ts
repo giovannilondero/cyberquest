@@ -291,3 +291,32 @@ test('a guest edits gear inside a connected co-op lobby and deploys with it', as
     await guest.close()
   }
 })
+
+test('a returning pilot equips a permanent chip, inspects the recipe and starts with its bonus', async ({
+  page,
+}) => {
+  const messages = errors(page)
+  await prepare(page)
+  await page.evaluate(() => {
+    const key = 'cyberquest.pilot.v1'
+    const profile = JSON.parse(localStorage.getItem(key)!)
+    profile.completed = [1, 2, 3]
+    localStorage.setItem(key, JSON.stringify(profile))
+  })
+  await page.reload()
+  await action(page, /hangar/i).click()
+  await expect(page.locator('.pilot-chips-count')).toHaveText('2/8 sbloccati')
+  await expect(action(page, /^Fenice,/)).toHaveAttribute('aria-disabled', 'true')
+  await action(page, /^Riserva\./).click()
+  await action(page, /^Conferma$/).click()
+  await page.reload()
+  await action(page, /gioca in solo/i).click()
+  await expect(page.locator('.armory-detail .recipe')).toContainText('Fase fantasma + Traccianti')
+  await page.locator('.campaign-node').nth(4).click()
+  await expect(page.locator('.campaign-goals')).toContainText('Eclisse')
+  await page.locator('.campaign-node').nth(9).click()
+  await expect(page.locator('.campaign-goals')).toContainText('Forgia')
+  await action(page, /avvia missione/i).click()
+  await expect(page.locator('.credits')).toContainText('20 cr')
+  expect(messages).toEqual([])
+})

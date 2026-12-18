@@ -1,3 +1,5 @@
+import { evolutions } from '../sim/evolution.ts'
+import { upgrades } from '../sim/catalog.ts'
 import { defaultGuns } from '../game.ts'
 import type { Profile } from '../profile.ts'
 import { button, el } from './elements.ts'
@@ -100,7 +102,14 @@ export function armory(profile: Profile, changed: (gun: number) => void = () => 
           : ' Assegna allo slot ' + (profile.weapon + 1) + '.')
     })
     const id = guns[profile.weapon]!
-    detail.replaceChildren(el('strong', '', arsenal[id]! + '  '), info[id]!)
+    const evo = evolutions[id]!
+    const recipe = el(
+      'span',
+      'recipe',
+      'Evoluzione ' + evo.name + '  ·  ' + evo.pair.map((part) => upgrades[part].name).join(' + '),
+    )
+    recipe.title = evo.effect
+    detail.replaceChildren(el('strong', '', arsenal[id]! + '  '), info[id]!, recipe)
   }
   paint()
   root.append(legend, help, bay, rack, detail)

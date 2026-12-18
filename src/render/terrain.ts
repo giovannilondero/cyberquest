@@ -4,7 +4,8 @@ import { type Ctx, mulberry32 } from './arena/common.ts'
 import { buildAtmosphere } from './terrain/atmos.ts'
 import { buildDetails } from './terrain/details.ts'
 import { analyse } from './terrain/field.ts'
-import { buildProps } from './terrain/props.ts'
+import { weatheringStage, buildLandmarks, landmarkClear, planLandmarks } from './terrain/landmarks.ts'
+import { buildProps, propMaterial } from './terrain/props.ts'
 import { buildSurface, heightFn } from './terrain/surface.ts'
 import { theme } from './terrain/theme.ts'
 
@@ -45,7 +46,10 @@ export function createTerrain(scene: T.Scene, mission: Mission, high: boolean, a
   const height = heightFn(field, th)
   buildAtmosphere(ctx, field, th)
   buildSurface(ctx, field, th)
-  buildProps(ctx, field, th, height)
+  const sites = planLandmarks(mission, field, th, height, high)
+  const propMat = propMaterial(ctx, th)
+  buildProps(ctx, field, th, height, landmarkClear(sites), propMat)
+  buildLandmarks(ctx, sites, th, height, propMat, weatheringStage(mission))
   buildDetails(ctx, mission)
   const fog = new T.FogExp2(ctx.uFogColor.value.getHex(), ctx.uFogDensity.value)
   fog.color = ctx.uFogColor.value

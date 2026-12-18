@@ -615,6 +615,12 @@ export function createMech(
   let target = -1
   let swapT = 1
   let pendingShot = -1
+  // Recoil spring: heavier guns travel further, return slower and settle with a
+  // softer overshoot; light guns snap back. Alternating roll keeps bursts lively.
+  let kickS = 0
+  let kickV = 0
+  let kickRoll = 0
+  let rollSign = 1
   let flashGun = -1
   let flashUntil = 0
   let flashRoll = 0
@@ -821,6 +827,10 @@ export function createMech(
       flashGun = wi
       flashUntil = time + 0.045
       flashRoll = Math.random() * TAU
+      const mass = WEAPONS[wi]?.recoil ?? 1
+      kickV += 5 + 4.5 * mass
+      rollSign = -rollSign
+      kickRoll = rollSign * (0.25 + 0.5 * Math.random())
     }
     pendingShot = -1
     if (shown < 0 || fired) {
@@ -994,9 +1004,24 @@ export function createMech(
       -0.05 - 0.6 * swap + 0.05 * w * Math.sin(TAU * gait),
     )
     counterLean(carrier.quaternion, 0.85)
-    const kickZ = -0.075 * rc * spec.recoil
-    kick.position.set(0, 0.012 * rc * spec.recoil, kickZ)
-    kick.rotation.set(-0.13 * rc * spec.recoil, 0.015 * rc, 0)
+    {
+      const mass = Math.max(spec.recoil, 0.3)
+      const wn = 46 / Math.sqrt(mass)
+      const zeta = 0.42 + 0.12 * Math.min(mass, 2)
+      let left = dt
+      while (left > 1e-6) {
+        const h = Math.min(left, 1 / 240)
+        kickV += (-wn * wn * kickS - 2 * zeta * wn * kickV) * h
+        kickS = Math.min(Math.max(kickS + kickV * h, -0.35), 1.25)
+        left -= h
+      }
+      kickRoll *= Math.exp(-dt * 9)
+      if (!Number.isFinite(kickS) || !Number.isFinite(kickV)) kickS = kickV = 0
+    }
+    const ks = kickS * 0.6 + rc * 0.4
+    const kickZ = -0.075 * ks * spec.recoil
+    kick.position.set(0, 0.012 * ks * spec.recoil, kickZ)
+    kick.rotation.set(-0.13 * ks * spec.recoil, 0.015 * ks, 0.05 * kickRoll * Math.max(kickS, 0))
     flashes.forEach((f, i) => {
       const on = i === shown && i === flashGun && time < flashUntil && swapT >= 1
       f.visible = on

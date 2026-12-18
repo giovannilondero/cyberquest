@@ -13,6 +13,8 @@ import {
 import type { Battle, PlayerState } from './battle.ts'
 import { coop, HZ, type Kind } from './catalog.ts'
 import { Fields } from './fields.ts'
+import { Encounter, scatter, shatter } from './salvage.ts'
+import type { Prop } from '../mission.ts'
 import { Terrain } from './terrain.ts'
 
 const distance2 = (a: Point, b: Point) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2
@@ -40,6 +42,8 @@ type Projectile = Point & { kind: Bullet['kind']; damage: number; owner: number;
 export class ExpeditionDirector {
   readonly mission: Mission
   readonly fields: Fields
+  readonly props: Prop[]
+  readonly encounter: Encounter
   readonly terrain: Terrain
   readonly start: Point = { x: 0, z: 0 }
   readonly boss: Point = { x: 0, z: 0 }
@@ -63,7 +67,7 @@ export class ExpeditionDirector {
   xp = 0
   nextXp = 90
   stage: Expedition['stage'] = 'explore'
-  constructor(mission: Mission, pilots: number) {
+  constructor(mission: Mission, pilots: number, seed: number) {
     this.rewardScale = coop(pilots).count
     this.mission = mission
     this.fields = new Fields(mission.element)
@@ -83,10 +87,15 @@ export class ExpeditionDirector {
         if (gear || symbol === '$') this.drop({ x, z }, gear ?? 'credits', gear ? 1 : 36)
       }),
     )
+    const layout = scatter(mission, seed, this.start, this.boss)
+    this.props = layout.props
+    this.encounter = new Encounter(layout.incident)
   }
   view(): Expedition {
     return {
       mission: this.mission.id,
+      props: this.props.map(copy),
+      incident: copy(this.encounter.site),
       hazards: this.fields.view(),
       boss: copy(this.boss),
       stage: this.stage,
@@ -125,6 +134,7 @@ export class ExpeditionDirector {
   }
   kill(enemy: Point & { kind: Kind; risen?: boolean }) {
     this.fields.kill(enemy)
+    this.encounter.kill(enemy)
     if (enemy.kind === 'boss') return
     const weight = enemy.kind === 'brute' ? 3 : enemy.kind === 'mortar' || enemy.kind === 'reaper' ? 2 : 1
     if (weight >= 2 && ++this.heavyKills % 4 === 0) {
@@ -165,7 +175,11 @@ export class ExpeditionDirector {
       for (const p of b.players) {
         if (p.downed || (!credit && p.gear)) continue
         const d = distance2(p, drop)
-        if (d > (credit ? 42.25 : 3.24) || !this.terrain.clear(drop, p, 0)) continue
+        if (
+          d > (credit ? (p.pilot.loadout.chip === 'magnet' ? 100 : 42.25) : 3.24) ||
+          !this.terrain.clear(drop, p, 0)
+        )
+          continue
         if (credit && d > 2.25) {
           const k = Math.min(1, 0.38 / Math.sqrt(d))
           drop.x += (p.x - drop.x) * k
@@ -267,6 +281,28 @@ export class ExpeditionDirector {
     this.drop(g, 'credits', 10)
     this.pressure += 3
   }
+  private damageProp(b: Battle, prop: Prop, damage: number, owner: number) {
+    prop.hp -= damage
+    b.emit('hit', prop.x, prop.z, damage, owner)
+    if (prop.hp > 0) return
+    shatter(b, this.terrain, this.props, prop, owner, (p) => {
+      if (p.kind === 'vault') {
+        this.payout(b, 45, p, owner)
+        this.drop(p, 'turret', 1)
+        if (this.stage !== 'boss' && this.level < 10) this.xp += 35
+      } else if (p.id % 3 === 0) this.drop(p, 'medkit', 1)
+      else this.drop(p, 'credits', 9)
+    })
+  }
+  blastProps(b: Battle, center: Point, radius: number, damage: number, owner: number) {
+    for (const prop of this.props)
+      if (
+        prop.hp > 0 &&
+        distance2(prop, center) < (radius + 0.85) ** 2 &&
+        this.terrain.clear(center, prop, 0)
+      )
+        this.damageProp(b, prop, damage, owner)
+  }
   intercept(b: Battle, shot: Projectile) {
     if (this.terrain.blocked(shot.x, shot.z, shot.radius)) {
       if (shot.kind !== 'hostile') {
@@ -278,6 +314,15 @@ export class ExpeditionDirector {
         }
       }
       return true
+    }
+    if (shot.kind !== 'hostile') {
+      for (const prop of this.props) {
+        if (prop.hp <= 0 || distance2(prop, shot) > (0.85 + shot.radius) ** 2) continue
+        this.damageProp(b, prop, shot.damage, shot.owner)
+        // A piercing round can continue through the wreck.
+        if (shot.kind === 'rail' && prop.hp === 0) continue
+        return true
+      }
     }
     if (shot.kind !== 'hostile')
       for (const obj of this.objectives) {
@@ -342,11 +387,32 @@ export class ExpeditionDirector {
     this.loot(b)
     this.sentries(b)
     if (this.stage === 'boss') return
+    const site = this.encounter.site
+    this.encounter.tick(
+      b,
+      this.terrain,
+      () => {
+        const nearby = b.enemies.filter((e) => distance2(e, site) < 18 ** 2).length
+        const reinforcements = Math.max(0, 7 - Math.ceil(nearby / this.rewardScale))
+        if (reinforcements) this.group(b, random, site, reinforcements)
+      },
+      (pilot) => this.fields.strike(pilot, 2.4),
+      () => {
+        this.payout(b, 30, site, -1)
+        if (this.level < 10) this.xp += 50
+        this.drop(
+          site,
+          site.kind === 'convoy' ? 'turret' : site.kind === 'storm' ? 'extinguisher' : 'medkit',
+          1,
+        )
+      },
+    )
     this.objectivesTick(b)
     const alive = b.players.filter((p) => !p.downed)
     if (!alive.length) return
     if (this.stage === 'hunt' && alive.some((p) => distance2(p, this.boss) < 13 ** 2)) {
       if (this.xp >= this.nextXp && this.level < 10) return
+      if (site.state === 'active') site.state = 'lost'
       this.stage = 'boss'
       b.spawn('boss', random, this.boss)
       b.wave = 4

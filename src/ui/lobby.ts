@@ -8,6 +8,8 @@ import { gunStrip } from './armory.ts'
 import { biomeArt, briefing } from './campaign.ts'
 import { button, el, icon, notify } from './elements.ts'
 import { modules, sectors } from './labels.ts'
+import { chipLabel } from './chips.ts'
+import { clampChip } from '../chips.ts'
 import { action, openPanel } from './panel.ts'
 import { garage } from './setup.ts'
 
@@ -62,7 +64,7 @@ function roster(data: Lobby, connection: Connection, back: () => void) {
       const row = el('div', 'option lobby-pilot')
       const identity = el('div')
       const name = el('strong', '', pilot.name + (lobby.id === pilot.id ? ' (tu)' : ''))
-      const { role, legs, armor, guns } = pilot.loadout
+      const { role, legs, armor, guns, chip } = pilot.loadout
       identity.append(
         name,
         el(
@@ -73,7 +75,8 @@ function roster(data: Lobby, connection: Connection, back: () => void) {
             ' · ' +
             modules.legs[legs] +
             ' · ' +
-            modules.armor[armor],
+            modules.armor[armor] +
+            (chip && chip !== 'none' ? ' · Chip ' + chipLabel(chip) : ''),
         ),
       )
       const state = el('span', 'meta ' + pilot.state, availability[pilot.state])
@@ -152,7 +155,8 @@ export function room(
       dispose()
       // Persist only after the server makes our seat ready again.
       if (confirmedSlot !== undefined && me?.loadout.guns) {
-        profile.loadout = { ...me.loadout, guns: [...me.loadout.guns] }
+        const chip = clampChip(me.loadout.chip, new Set(profile.completed).size)
+        profile.loadout = { ...me.loadout, guns: [...me.loadout.guns], chip }
         profile.weapon = confirmedSlot
         changed()
       }

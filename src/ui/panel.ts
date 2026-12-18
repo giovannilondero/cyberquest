@@ -145,7 +145,7 @@ export function help(back: () => void) {
     el(
       'p',
       '',
-      'Controlli un cyborg da remoto. Supera tre ondate, installa un potenziamento dopo ciascuna e abbatti il guardiano.',
+      'Pilota il cyborg da remoto. In campagna completa gli obiettivi e affronta il guardiano. In Arena resisti a tre ondate prima dello scontro finale.',
     ),
   )
   const keys = el('div', 'bindings')
@@ -183,6 +183,16 @@ export function help(back: () => void) {
       'p',
       'muted',
       'Il medikit ripara lo scafo. La saldatrice apre un cancello vicino, rianima un compagno o ripara lo scafo più danneggiato. L’estintore blocca i nemici e cancella i colpi nel raggio. La torretta spara per 24 secondi.',
+    ),
+    el(
+      'p',
+      'muted',
+      'Evoluzioni · Combina i due moduli indicati in armeria per trasformare un’arma. Le evoluzioni durano una partita. Le missioni vinte sbloccano chip permanenti nell’hangar.',
+    ),
+    el(
+      'p',
+      'muted',
+      'Esplorazione · Fermati un secondo sul segnale ? per avviare una sfida facoltativa. Spara ai barili rossi per colpire i nemici vicini, alle casse e ai depositi dorati per recuperare risorse.',
     ),
     el('p', 'muted', 'Co-op · Rimani accanto a un compagno a terra per rianimarlo.'),
   )

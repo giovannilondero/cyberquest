@@ -25,12 +25,12 @@ test('a browser replays classic and campaign Node runs with matching server chec
     seed: 17,
     pilots: [{ id: 1, name: 'Test', loadout: { role: 'engineer', legs: 'spider', armor: 'heavy' } }],
   }))
-  for (const id of [1, 7, 30])
+  for (const id of [1, 7, 10, 30])
     runs.push({
       map: getMission(id).map,
       mission: id,
       seed: 7,
-      pilots: [{ id: 1, name: 'Test', loadout: botLoadout }],
+      pilots: [{ id: 1, name: 'Test', loadout: id === 10 ? { ...botLoadout, chip: 'surge' } : botLoadout }],
     })
   for (const run of runs) {
     const map = run.map + ' ' + (run.mission ?? 'arena')

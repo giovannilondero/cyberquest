@@ -2,6 +2,8 @@ import { Ops, type Random as RandomNs } from '@typeonce/ritmo'
 import { Angle } from '@typeonce/ritmo-math'
 import { getMission } from '../campaign.ts'
 import type { Gear, Point } from '../mission.ts'
+import { evolved, offer } from './evolution.ts'
+import { guardian, barrage } from './guardians.ts'
 import { signature } from './signatures.ts'
 import { ExpeditionDirector } from './expedition.ts'
 import { gunAt } from '../game.ts'
@@ -24,8 +26,6 @@ import {
   legSpecs,
   roles,
   stats,
-  upgradeIds,
-  upgradeLimit,
   waves,
   weapons,
   type Kind,
@@ -45,12 +45,6 @@ const FLASH = 15
 const RECOIL = 12
 const REVIVE = 180
 const prices = [0, 20, 45]
-const tier = (id: UpgradeId) =>
-  ['servo', 'rasoio', 'propulsori', 'fase'].includes(id)
-    ? 0
-    : ['calibro', 'sifone', 'gemella', 'nanoriparazione', 'frammenti'].includes(id)
-      ? 2
-      : 1
 type Random = RandomNs.Random
 
 interface Mods {
@@ -72,6 +66,7 @@ interface Mods {
 }
 
 export interface PlayerState {
+  phoenix: boolean
   credits: number
   gear: Gear | undefined
   poison: number
@@ -96,6 +91,7 @@ export interface PlayerState {
   move: { x: number; z: number }
   fire: boolean
   cooldown: number
+  cadenceCarry: number
   dashLeft: number
   dashCd: number
   dashTotal: number
@@ -109,6 +105,9 @@ export interface PlayerState {
 }
 
 interface EnemyState {
+  impulseX: number
+  impulseZ: number
+  locked: number
   risen?: boolean
   id: number
   kind: Kind
@@ -141,6 +140,7 @@ interface EnemyState {
 }
 
 interface BulletState {
+  evolved?: boolean
   reflected?: boolean
   id: number
   kind: Bullet['kind']
@@ -254,7 +254,7 @@ export class Battle {
 
   constructor(run: Run) {
     if (run.mission) {
-      this.expedition = new ExpeditionDirector(getMission(run.mission), run.pilots.length)
+      this.expedition = new ExpeditionDirector(getMission(run.mission), run.pilots.length, run.seed)
       this.pendingWave = false
     }
     const start = this.expedition?.start ?? { x: 0, z: -4 }
@@ -263,11 +263,16 @@ export class Battle {
     this.solo = pilots.length <= 1
     pilots.forEach((pilot, i) => {
       const mods = baseMods(pilot.loadout)
-      const hp = stats(pilot.loadout).hp
+      const chip = this.expedition ? pilot.loadout.chip : undefined
+      if (chip === 'sprint') mods.dashCooldown *= 0.88
+      if (chip === 'surge') mods.fireRate /= 1.1
+      if (chip === 'pulse') mods.hackRadius *= 1.15
+      const hp = stats(pilot.loadout).hp + (chip === 'hull' ? 15 : 0)
       this.players.push({
         pilot,
-        credits: 0,
-        gear: undefined,
+        phoenix: chip === 'phoenix',
+        credits: chip === 'reserve' ? 20 : 0,
+        gear: chip === 'medic' ? 'medkit' : undefined,
         poison: 0,
         quiet: 0,
         spool: 0,
@@ -289,6 +294,7 @@ export class Battle {
         move: { x: 0, z: 0 },
         fire: false,
         cooldown: 0,
+        cadenceCarry: 0,
         dashLeft: 0,
         dashCd: 0,
         dashTotal: ticks(mods.dashCooldown),
@@ -393,7 +399,7 @@ export class Battle {
       e.stun = e.kind === 'boss' ? ticks(0.4) : ticks(1.2)
       e.charge = 0
       e.windup = 0
-      this.damageEnemy(e, 45 * p.mods.damage * role.hackDamage, p.pilot.id)
+      this.damageEnemy(e, 45 * p.mods.damage * role.hackDamage, p.pilot.id, e.x - p.x, e.z - p.z)
     }
     this.emit('hack', p.x, p.z, r, p.pilot.id)
   }
@@ -500,13 +506,15 @@ export class Battle {
     const gun = gunAt(p.pilot.loadout, p.weapon)
     const w = weapons[gun] ?? weapons[0]
     const kind = bulletKinds[gun] ?? 'rifle'
-    p.cooldown = Math.max(
-      2,
-      Math.round((w.cooldown + (gun === 4 ? 3 - p.spool * 0.05 : 0)) * p.mods.fireRate),
-    )
+    // Keep an integer tick deadline but carry fractional ticks forward. A small
+    // fire-rate bonus must still reduce the interval across a sustained burst.
+    const interval = Math.max(2, (w.cooldown + (gun === 4 ? 3 - p.spool * 0.05 : 0)) * p.mods.fireRate)
+    p.cooldown = Math.round(interval + p.cadenceCarry)
+    p.cadenceCarry += interval - p.cooldown
     p.recoil = Math.max(p.recoil, Math.round(w.kick * RECOIL))
     const mx = p.x + dirX(p.yaw) * 0.9
     const mz = p.z + dirZ(p.yaw) * 0.9
+    const evo = evolved(gun, p.upgrades)
     const pellets =
       kind === 'shotgun'
         ? w.pellets + p.mods.extraPellets
@@ -527,6 +535,7 @@ export class Battle {
       const speed = kind === 'shotgun' ? w.speed * random.range(0.85, 1.1) : w.speed
       this.addBullet({
         kind,
+        evolved: evo && gun !== 7 && (gun !== 4 || p.spool >= 60),
         x: mx + ox,
         z: mz + oz,
         vx: dirX(a) * speed,
@@ -537,11 +546,42 @@ export class Battle {
         owner: p.pilot.id,
         homing:
           kind === 'missile'
-            ? 4.1
+            ? 4.1 + p.mods.tracer
             : kind === 'rifle' || kind === 'plasma' || kind === 'minigun'
               ? p.mods.tracer
               : 0,
       })
+    }
+    if (evo && kind === 'shotgun') {
+      this.addBullet({
+        kind: 'rail',
+        x: mx,
+        z: mz,
+        vx: dirX(p.yaw) * 44,
+        vz: dirZ(p.yaw) * 44,
+        radius: 0.35,
+        damage: 24 * p.mods.damage,
+        life: 18,
+        owner: p.pilot.id,
+      })
+    }
+    if (evo && kind === 'missile') {
+      for (const side of [-1, 1]) {
+        const a = p.yaw + side * 0.52
+        this.addBullet({
+          kind: 'missile',
+          x: mx,
+          z: mz,
+          vx: dirX(a) * 18,
+          vz: dirZ(a) * 18,
+          radius: 0.22,
+          damage: 12 * p.mods.damage,
+          life: 70,
+          homing: 5,
+          owner: p.pilot.id,
+          evolved: true,
+        })
+      }
     }
     this.emit('shot', mx, mz, gun, p.pilot.id)
   }
@@ -681,6 +721,9 @@ export class Battle {
     const armor = mission?.element === 'earth' && kind === 'brute' ? 1.6 : 1
     const hp = st.hp * coop(this.players.length).hp * scale * armor
     const e: EnemyState = {
+      impulseX: 0,
+      impulseZ: 0,
+      locked: 0,
       id: this.nextId++,
       kind,
       x,
@@ -741,18 +784,7 @@ export class Battle {
       }
       if (!p.downed) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * (this.expedition ? 0.12 : 0.3))
       if (!this.expedition) p.breach = 1
-      const guns = p.pilot.loadout.guns
-      const pool = upgradeIds.filter((id) => {
-        if (id === 'gemella' && guns && !guns.some((g) => g === 0 || g === 1 || g === 5)) return false
-        if (id === 'traccianti' && guns && !guns.some((g) => g === 0 || g === 3 || g === 4)) return false
-        return p.upgrades.filter((u) => u === id).length < upgradeLimit[id]
-      })
-      const shuffled = random.shuffle(pool)
-      if (this.expedition) shuffled.sort((a, b) => tier(a) - tier(b))
-      p.options =
-        this.expedition && shuffled.length >= 3
-          ? [shuffled[0]!, shuffled[Math.floor(shuffled.length / 2)]!, shuffled.at(-1)!]
-          : shuffled.slice(0, 3)
+      p.options = offer(random, p.pilot.loadout, p.upgrades, !!this.expedition)
       p.chose = p.options.length === 0
     }
   }
@@ -849,8 +881,14 @@ export class Battle {
       } else this.mob(e, t, random)
       const element = this.expedition?.mission.element
       const step = DT * (element === 'dark' ? 1.25 : element === 'water' || element === 'gravity' ? 0.85 : 1)
-      this.move(e, e.vx * step, e.vz * step, e.radius)
-      if (e.kind !== 'sniper' && e.vx * e.vx + e.vz * e.vz > 0.01)
+      this.move(e, e.vx * step + e.impulseX * DT, e.vz * step + e.impulseZ * DT, e.radius)
+      e.impulseX = Math.abs(e.impulseX) < 0.01 ? 0 : e.impulseX * 0.85
+      e.impulseZ = Math.abs(e.impulseZ) < 0.01 ? 0 : e.impulseZ * 0.85
+      if (
+        e.kind !== 'sniper' &&
+        !(e.kind === 'boss' && guardian(this.expedition?.mission.id)) &&
+        e.vx * e.vx + e.vz * e.vz > 0.01
+      )
         e.yaw = Angle.turnToward(e.yaw, heading(e.vx, e.vz), 8 * DT)
       this.contact(e)
     }
@@ -1121,6 +1159,17 @@ export class Battle {
       e.goalZ = (this.expedition?.boss.z ?? 0) + (phase === 3 ? random.range(-8, 10) : random.range(2, 11))
     }
     this.steer(e, e.goalX, e.goalZ, enemyStats.boss.speed * (1 + (phase - 1) * 0.35), 2)
+    const special = guardian(this.expedition?.mission.id)
+    if (special) {
+      const step = e.slotTicks++
+      // Bring the barrels onto target during the wind-up, then commit.
+      if (step % (3 * HZ) < 30) e.locked = heading(t.x - e.x, t.z - e.z)
+      e.yaw = Angle.turnToward(e.yaw, e.locked, 6 * DT)
+      e.charge = barrage(special, phase, step, e.locked, (a, speed, radius, accel) =>
+        this.hostile(e.x, e.z, a, speed, { radius, accel, maxSpeed: 12, life: ticks(4.5) }),
+      )
+      return
+    }
     const slots: readonly (readonly Emitter[])[] = bossSlots[phase - 1] ?? []
     const slotLen = ticks(phase === 3 ? 5 : 4)
     e.slotTicks++
@@ -1265,6 +1314,13 @@ export class Battle {
     p.flash = FLASH
     if (source === 'impact') p.mercy = ticks(0.6)
     this.emit('hurt', p.x, p.z, damage, p.pilot.id)
+    if (p.hp <= 0 && p.phoenix) {
+      p.phoenix = false
+      p.protection = p.mercy = HZ
+      p.hp = p.maxHp * 0.25
+      p.poison = 0
+      this.emit('revive', p.x, p.z, p.hp, p.pilot.id)
+    }
     if (p.hp <= 0) {
       p.hp = 0
       p.downed = true
@@ -1275,12 +1331,22 @@ export class Battle {
     return true
   }
 
-  damageEnemy(e: EnemyState, damage: number, owner: number): void {
+  damageEnemy(e: EnemyState, damage: number, owner: number, dx = 0, dz = 0): void {
     if (e.invuln > 0 || e.hp <= 0) return
     if (this.expedition?.mission.element === 'metal') damage *= 0.75
     e.hp -= damage
     e.flash = FLASH
-    this.emit('hit', e.x, e.z, damage, owner)
+    const len = Math.sqrt(dx * dx + dz * dz)
+    if (len > 0.001) {
+      const tx = dx / len,
+        tz = dz / len
+      this.events.push({ kind: 'hit', x: e.x, z: e.z, tx, tz, value: damage, playerId: owner })
+      if (e.kind !== 'boss') {
+        const impulse = Math.min(9, (damage * 0.12) / (e.radius * e.radius + 0.35))
+        e.impulseX = clamp(e.impulseX + tx * impulse, -10, 10)
+        e.impulseZ = clamp(e.impulseZ + tz * impulse, -10, 10)
+      }
+    } else this.emit('hit', e.x, e.z, damage, owner)
     if (e.hp > 0) return
     this.enemies = this.enemies.filter((o) => o !== e)
     this.expedition?.kill(e)
@@ -1418,7 +1484,7 @@ export class Battle {
       const d2 = (p.x - b.x) ** 2 + (p.z - b.z) ** 2
       const r = PLAYER_RADIUS + b.radius
       if (d2 < r * r && this.hurt(p, b.damage)) {
-        if (!p.downed && this.expedition?.mission.element === 'toxin') p.poison = 4 * HZ
+        if (!p.downed && !p.protection && this.expedition?.mission.element === 'toxin') p.poison = 4 * HZ
         return true
       }
       const g = r + 1 + (roles[p.pilot.loadout.role].graze > 1 ? 0.4 : 0)
@@ -1433,22 +1499,31 @@ export class Battle {
 
   private hitEnemies(b: BulletState): boolean {
     for (const e of this.enemies.slice()) {
-      if (b.hits.includes(e.id)) continue
+      if (e.hp <= 0 || b.hits.includes(e.id)) continue
       const r = e.radius + b.radius
       if ((e.x - b.x) ** 2 + (e.z - b.z) ** 2 > r * r) continue
-      if (b.kind === 'plasma' || b.kind === 'missile') {
-        this.damageEnemy(e, b.damage, b.owner)
-        this.explode(b)
+      if (b.kind === 'cryo') {
+        for (const target of b.evolved ? this.enemies : [e]) {
+          if (target.kind === 'boss') continue
+          if (
+            target !== e &&
+            ((target.x - e.x) ** 2 + (target.z - e.z) ** 2 > 9 ||
+              (this.expedition && !this.expedition.terrain.clear(e, target, 0)))
+          )
+            continue
+          target.stun = Math.max(target.stun, 38)
+          target.vx *= 0.2
+          target.vz *= 0.2
+        }
+      }
+      this.damageEnemy(e, b.damage, b.owner, b.vx, b.vz)
+      if (b.kind === 'plasma' || b.kind === 'missile' || (b.kind === 'minigun' && b.evolved)) {
+        this.explode(b, e.id)
         return true
       }
-      if (b.kind === 'cryo' && e.kind !== 'boss') {
-        e.stun = Math.max(e.stun, 38)
-        e.vx *= 0.2
-        e.vz *= 0.2
-      }
-      this.damageEnemy(e, b.damage, b.owner)
-      if (b.kind === 'arc') this.chainLightning(e, b)
-      if (b.kind !== 'rail') return true
+      if (b.kind === 'arc' || (b.kind === 'rail' && b.evolved)) this.chainLightning(e, b)
+      const pierce = b.kind === 'rifle' && b.evolved && !b.hits.length
+      if (b.kind !== 'rail' && !pierce) return true
       b.hits.push(e.id)
     }
     return false
@@ -1456,12 +1531,15 @@ export class Battle {
 
   private chainLightning(first: EnemyState, b: BulletState): void {
     let source = first
-    for (let n = 0; n < 3; n++) {
-      b.hits.push(source.id)
+    const extended = b.evolved && b.kind === 'arc'
+    const count = b.kind === 'rail' ? 1 : extended ? 6 : 3
+    const visited = [...b.hits]
+    for (let n = 0; n < count; n++) {
+      visited.push(source.id)
       let best: EnemyState | undefined
-      let nearest = 6 * 6
+      let nearest = extended ? 81 : 36
       for (const enemy of this.enemies) {
-        if (b.hits.includes(enemy.id)) continue
+        if (visited.includes(enemy.id)) continue
         const d = (enemy.x - source.x) ** 2 + (enemy.z - source.z) ** 2
         if (d < nearest && (!this.expedition || this.expedition.terrain.clear(source, enemy, 0.1))) {
           nearest = d
@@ -1478,19 +1556,50 @@ export class Battle {
         value: n,
         playerId: b.owner,
       })
-      this.damageEnemy(best, b.damage * (0.78 - n * 0.18), b.owner)
+      this.damageEnemy(
+        best,
+        b.damage * (b.kind === 'rail' ? 0.4 : 0.78 - n * (extended ? 0.1 : 0.18)),
+        b.owner,
+        best.x - source.x,
+        best.z - source.z,
+      )
       source = best
     }
   }
 
-  private explode(b: BulletState): void {
+  private explode(b: BulletState, direct?: number): void {
     const owner = this.players.find((p) => p.pilot.id === b.owner)
-    const blast = b.kind === 'missile' ? { radius: 3.7, damage: 45 } : PLASMA_BLAST
+    const blast =
+      b.kind === 'minigun'
+        ? { radius: 2, damage: 3 }
+        : b.kind === 'missile'
+          ? b.evolved
+            ? { radius: 2, damage: 10 }
+            : { radius: 3.7, damage: 45 }
+          : PLASMA_BLAST
+    if (b.evolved && b.kind === 'plasma') {
+      for (let i = 0; i < 8; i++) {
+        const a = (TAU * i) / 8
+        this.addBullet({
+          kind: 'rifle',
+          x: b.x,
+          z: b.z,
+          vx: dirX(a) * 24,
+          vz: dirZ(a) * 24,
+          radius: 0.17,
+          life: 16,
+          damage: 9 * (owner?.mods.damage ?? 1),
+          hits: direct === undefined ? [] : [direct],
+          owner: b.owner,
+        })
+      }
+    }
     const dmg = blast.damage * (owner?.mods.damage ?? 1)
     this.emit('blast', b.x, b.z, blast.radius, b.owner)
+    this.expedition?.blastProps(this, b, blast.radius, dmg, b.owner)
     for (const e of this.enemies.slice()) {
       const r = blast.radius + e.radius
-      if ((e.x - b.x) ** 2 + (e.z - b.z) ** 2 < r * r) this.damageEnemy(e, dmg, b.owner)
+      if ((e.x - b.x) ** 2 + (e.z - b.z) ** 2 < r * r) this.damageEnemy(e, dmg, b.owner, e.x - b.x, e.z - b.z)
     }
   }
 

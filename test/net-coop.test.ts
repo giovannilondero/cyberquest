@@ -578,13 +578,15 @@ test('four pilots play a campaign mission in lockstep on the canonical map', asy
   const wrong = map === 'rain' ? 'lava' : 'rain'
   const host = new Player(url, '', 'Host', wrong, undefined, {
     mission,
-    loadout: { ...standard, guns: [7, 6, 5, 4] },
+    loadout: { ...standard, chip: 'medic', guns: [7, 6, 5, 4] },
   })
   const code = (await host.until((player) => player.lobby())).code
   const guests = [
     // Guests cannot change the room: their mission and map are ignored.
     new Player(url, code, 'G1', wrong, undefined, { mission: 3 }),
-    new Player(url, code, 'G2', 'abyss', undefined, { loadout: { ...standard, guns: [0, 2, 4, 6] } }),
+    new Player(url, code, 'G2', 'abyss', undefined, {
+      loadout: { ...standard, chip: 'pulse', guns: [0, 2, 4, 6] },
+    }),
     new Player(url, code, 'G3', 'forest'),
   ]
   const players = [host, ...guests]
@@ -607,6 +609,10 @@ test('four pilots play a campaign mission in lockstep on the canonical map', asy
     [[7, 6, 5, 4], undefined, [0, 2, 4, 6], undefined],
   )
 
+  assert.deepEqual(
+    starts[0]?.run.pilots.map((p) => p.loadout.chip),
+    ['medic', undefined, 'pulse', undefined],
+  )
   // Gear pressed for a single animation frame must reach the simulation exactly once.
   host.connection.send({ ...neutral, gear: true })
   host.connection.send({ ...neutral, x: 1 })

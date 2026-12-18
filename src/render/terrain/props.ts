@@ -6,14 +6,15 @@ import { CHUNK } from './surface.ts'
 import type { Theme } from './theme.ts'
 
 /* Kinds shaded by the shared prop material (aux.z). */
-const ROCK = 0
-const FACADE = 1
-const GLOW = 2
-const HOT = 3
-const TIPS = 4
-const KELP = 5
-const LEAF = 6
-const METAL = 7
+export const ROCK = 0
+export const FACADE = 1
+export const GLOW = 2
+export const HOT = 3
+export const TIPS = 4
+export const KELP = 5
+export const LEAF = 6
+export const METAL = 7
+export const BONE = 8
 
 const PROP_VERTEX = /* glsl */ `
 ${AUX_VERT}
@@ -64,11 +65,18 @@ if (kd < .5) {
   float lv = voronoi(vW.xz * 2.6 + vW.y * 2.1).x;
   c *= .55 + .6 * lv + .25 * clamp(vWN.y, 0., 1.);
   hh = lv * 1.2; rr = .88;
-} else {
+} else if (kd < 7.5) {
   rr = .3 + .35 * pn; mm = .85; hh = pn * .25;
   c *= .8 + .3 * pn;
   float rust = smoothstep(.55, .8, fbm(vW.xz * 1.3 + vW.y * 2. + 5.));
   c = mix(c, vec3(.28, .12, .05), rust * .8); rr = mix(rr, .9, rust); mm = mix(mm, .2, rust);
+} else {
+  // weathered bone: porous, banded, darker in the crevices
+  float pore = voronoi(vW.xz * 7. + vW.y * 5.).x;
+  float band = .5 + .5 * sin(vW.y * 9. + pn * 6.);
+  c *= .7 + .25 * pn + .1 * band;
+  c = mix(c * .45, c, smoothstep(.05, .3, pore));
+  rr = .7 + .2 * pn; hh = pore * .6 + band * .15;
 }
 diffuseColor.rgb = c;
 `
@@ -84,12 +92,40 @@ interface Spot {
   room: number
 }
 
-export function buildProps(ctx: Ctx, field: Field, th: Theme, h: (x: number, z: number) => number): void {
+/** Shared prop material: per-vertex `aux.z` picks the shading kind (see the kind constants). */
+export function propMaterial(ctx: Ctx, th: Theme): T.MeshStandardMaterial {
+  return patch(new T.MeshStandardMaterial({ roughness: 0.8, metalness: 0 }), ctx, {
+    uniforms: { uAccent: { value: th.accent } },
+    vertexHead: AUX_VERT_HEAD,
+    vertex: PROP_VERTEX,
+    fragHead: AUX_FRAG_HEAD,
+    pre: PROP_PRE,
+    roughness: 'roughnessFactor = rr;',
+    metalness: 'metalnessFactor = mm;',
+    normal: 'normal = bumpN(normal, hh, .35);',
+    emissive: 'totalEmissiveRadiance += em;',
+  })
+}
+
+/**
+ * Biome set dressing on solid ground near walkable tiles. `clear(x, z)` returns true where
+ * the ground is reserved (landmark footprints) and must stay free of dressing.
+ */
+export function buildProps(
+  ctx: Ctx,
+  field: Field,
+  th: Theme,
+  h: (x: number, z: number) => number,
+  clear: (x: number, z: number) => boolean = () => false,
+  mat: T.Material = propMaterial(ctx, th),
+): void {
   const r = ctx.rng
   const chunks = new Map<number, Bake>()
   const cw = Math.ceil((field.x1 - field.x0) / CHUNK) + 1
   const bake = (x: number, z: number): Bake => {
-    const key = Math.floor((z - field.z0) / CHUNK) * cw + Math.floor((x - field.x0) / CHUNK)
+    const key = clear(x, z)
+      ? -1
+      : Math.floor((z - field.z0) / CHUNK) * cw + Math.floor((x - field.x0) / CHUNK)
     let b = chunks.get(key)
     if (!b) chunks.set(key, (b = new Bake()))
     return b
@@ -109,7 +145,7 @@ export function buildProps(ctx: Ctx, field: Field, th: Theme, h: (x: number, z: 
         const px = x + (r() - 0.5) * spacing * 0.9
         const pz = z + (r() - 0.5) * spacing * 0.9
         const s = field.sdAt(px, pz)
-        if (s <= 0.25 || s >= reach) continue
+        if (s <= 0.25 || s >= reach || clear(px, pz)) continue
         const p = spot(px, pz)
         if (accept(p)) out.push(p)
       }
@@ -464,19 +500,8 @@ export function buildProps(ctx: Ctx, field: Field, th: Theme, h: (x: number, z: 
     accentShards(5)
   }
 
-  const mat = patch(new T.MeshStandardMaterial({ roughness: 0.8, metalness: 0 }), ctx, {
-    uniforms: { uAccent: { value: th.accent } },
-    vertexHead: AUX_VERT_HEAD,
-    vertex: PROP_VERTEX,
-    fragHead: AUX_FRAG_HEAD,
-    pre: PROP_PRE,
-    roughness: 'roughnessFactor = rr;',
-    metalness: 'metalnessFactor = mm;',
-    normal: 'normal = bumpN(normal, hh, .35);',
-    emissive: 'totalEmissiveRadiance += em;',
-  })
-  for (const b of chunks.values()) {
-    if (!b.vertexCount) continue
+  for (const [key, b] of chunks) {
+    if (!b.vertexCount || key < 0) continue
     const m = new T.Mesh(b.build(), mat)
     m.castShadow = ctx.high
     m.receiveShadow = true

@@ -3,6 +3,7 @@
 // step its own simulation with `commands`, exactly like the server does.
 // Returning the resulting view lets the client compare it with the server's
 // checksum and report a desynchronized game.
+import { isChip } from '../chips.ts'
 import type { Biome, Command, Controls, Loadout, Run, View } from '../game.ts'
 import { checksum } from './checksum.ts'
 import {
@@ -304,11 +305,13 @@ const validMission = (mission: number | undefined): mission is number =>
 
 /** Keeps the guns only when they form a valid set: otherwise the server would refuse the join. */
 function sanitizeLoadout(loadout: Loadout): Loadout {
-  const { role, armor, legs, guns } = loadout
+  const { role, armor, legs, guns, chip } = loadout
   const valid =
     Array.isArray(guns) &&
     guns.length === gunSlots &&
     new Set(guns).size === gunSlots &&
     guns.every((gun) => Number.isInteger(gun) && gun >= 0 && gun < gunCount)
-  return valid ? { role, armor, legs, guns: [...guns] } : { role, armor, legs }
+  const base: Loadout = valid ? { role, armor, legs, guns: [...guns] } : { role, armor, legs }
+  if (isChip(chip) && chip !== 'none') base.chip = chip
+  return base
 }

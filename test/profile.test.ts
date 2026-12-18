@@ -88,7 +88,7 @@ test('profiles saved before the campaign migrate without losing anything', () =>
   assert.deepEqual(readProfile(), {
     ...old,
     zoom: 110,
-    loadout: { ...old.loadout, guns: [0, 1, 2, 3] },
+    loadout: { ...old.loadout, guns: [0, 1, 2, 3], chip: 'none' },
     mission: 1,
     completed: [],
   })

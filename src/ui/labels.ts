@@ -29,7 +29,7 @@ export const modules = {
   role: { assault: 'Assalto', ghost: 'Spettro', engineer: 'Tecnico' },
   legs: { biped: 'Bipede', tracks: 'Cingoli', spider: 'Aracnide' },
   armor: { light: 'Leggera', medium: 'Media', heavy: 'Pesante' },
-} satisfies { [K in Exclude<keyof Loadout, 'guns'>]: Record<Loadout[K], string> }
+} satisfies { [K in Exclude<keyof Loadout, 'guns' | 'chip'>]: Record<Loadout[K], string> }
 export const traits = {
   assault: 'Danni e cadenza di tiro maggiori. Due pallini extra per ogni colpo a pompa.',
   ghost: 'Scatto più frequente e più a lungo invulnerabile. Sfiorare i colpi genera più carica.',

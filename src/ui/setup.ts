@@ -10,6 +10,7 @@ import { codeLength, parseCode } from '../net/protocol.ts'
 import { button, el, icon, notify } from './elements.ts'
 import { action, openPanel } from './panel.ts'
 import { modules, sectors, traits } from './labels.ts'
+import { chipLabel, chipPicker } from './chips.ts'
 
 export function mapSelect(
   profile: Profile,
@@ -102,9 +103,11 @@ export function mapSelect(
   show(selectedMission(profile) === 0 ? 1 : 0)
 
   const bottom = el('div', 'actions campaign-actions')
-  const { role, legs: drive, armor } = profile.loadout
+  const { role, legs: drive, armor, chip } = profile.loadout
   const gear = button(
-    modules.role[role] + ' · ' + modules.legs[drive] + ' · ' + modules.armor[armor],
+    [modules.role[role], modules.legs[drive], modules.armor[armor], chipLabel(chip)]
+      .filter(Boolean)
+      .join(' · '),
     hangar,
     'flat',
     'box',
@@ -154,6 +157,8 @@ export function garage(
   const values = el('div', 'summary')
   const render = () => {
     const s = stats(profile.loadout)
+    if (profile.mission && profile.loadout.chip === 'hull') s.hp += 15
+    if (profile.mission && profile.loadout.chip === 'sprint') s.cooldown *= 0.88
     info.textContent = traits[profile.loadout.role]
     values.replaceChildren()
     for (const [key, value] of [
@@ -168,7 +173,7 @@ export function garage(
     }
     update(startingGun(profile))
   }
-  function field<K extends Exclude<keyof Loadout, 'guns'>>(
+  function field<K extends Exclude<keyof Loadout, 'guns' | 'chip'>>(
     label: string,
     key: K,
     options: readonly Loadout[K][],
@@ -201,8 +206,10 @@ export function garage(
   form.append(info)
   field('Armatura', 'armor', armors, modules.armor)
   field('Locomozione', 'legs', legs, modules.legs)
+  const rig = el('div', 'pilot-rig')
+  rig.append(showcase, chipPicker(profile, render))
   form.append(values, armory(profile, update), button('Conferma', done, 'row primary', 'check'))
-  split.append(showcase, form)
+  split.append(rig, form)
   section.append(split)
   render()
 }

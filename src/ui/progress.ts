@@ -1,3 +1,7 @@
+import { evolutions, evolved, rarity } from '../sim/evolution.ts'
+import { chipInfo } from '../chips.ts'
+import { defaultGuns, type Chip } from '../game.ts'
+import { arsenal } from './labels.ts'
 import { button, el, get, icon, type Icon } from './elements.ts'
 import { openPanel } from './panel.ts'
 import { getMission, missions } from '../campaign.ts'
@@ -51,8 +55,30 @@ export function draft(
     const upgrade = upgrades[key]
     const card = button('', () => pick(i), 'upgrade')
     const shortcut = el('div', 'actions')
-    shortcut.append(icon(icons[key]), el('kbd', '', String(i + 1)))
+    const tier = rarity(key)
+    card.dataset.tier = String(tier)
+    shortcut.append(
+      icon(icons[key]),
+      el('span', 'meta', ['Comune', 'Raro', 'Epico'][tier]),
+      el('kbd', '', String(i + 1)),
+    )
     card.append(shortcut, el('h3', '', upgrade.name), el('p', 'muted', upgrade.description))
+    const combos = el('span', 'combos')
+    if (!p.upgrades.includes(key))
+      for (const gun of p.loadout.guns ?? defaultGuns) {
+        const evo = evolutions[gun]!
+        if (!evo.pair.some((id) => id === key)) continue
+        const other = evo.pair.find((id) => id !== key)!
+        const ready = p.upgrades.includes(other)
+        const hint = el(
+          'span',
+          ready ? 'recipe ready' : 'recipe',
+          ready ? arsenal[gun] + ' → ' + evo.name : arsenal[gun] + ' · Abbina ' + upgrades[other].name,
+        )
+        if (ready) hint.append(el('span', 'perk', evo.effect))
+        combos.append(hint)
+      }
+    card.append(combos)
     if (level) {
       card.disabled = !affordable(i)
       card.append(
@@ -89,6 +115,7 @@ export function outcome(
   exit: () => void,
   online: boolean,
   next: () => void,
+  unlocked: Chip[] = [],
 ) {
   const exp = view.expedition
   const won = view.phase === 'won'
@@ -111,6 +138,24 @@ export function outcome(
     summary.append(cell)
   }
   sheet.append(summary)
+  for (const chip of unlocked) {
+    const info = chipInfo[chip]
+    sheet.append(
+      el('p', 'hint', 'Nuovo chip · ' + info.name + ' — ' + info.description + ' Equipaggialo nell’hangar.'),
+    )
+  }
+  if (exp) {
+    const vault = exp.props?.some((prop) => prop.kind === 'vault' && prop.hp === 0)
+    const extras = [
+      exp.incident?.state === 'won' ? 'Evento completato' : '',
+      vault ? 'Deposito segreto aperto' : '',
+    ].filter(Boolean)
+    if (extras.length) sheet.append(el('p', 'meta', extras.join('  /  ')))
+  }
+  const names = (p.loadout.guns ?? defaultGuns)
+    .filter((g) => evolved(g, p.upgrades))
+    .map((g) => evolutions[g]!.name)
+  if (names.length) sheet.append(el('p', 'recipe ready', 'Evoluzioni · ' + names.join(' / ')))
   if (!won)
     sheet.append(
       el(

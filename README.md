@@ -51,6 +51,20 @@ Puoi portare un solo strumento alla volta. Avvicinati per raccoglierlo e premi *
 | Torretta   | Spara per 24 secondi contro i nemici visibili.                                                                                         |
 | Estintore  | Spegne le braci, annulla i fulmini in arrivo e i proiettili ostili, cura il veleno e blocca per 3 s i nemici comuni entro 10 m.        |
 
+## Fuori dal percorso
+
+Ogni spedizione nasconde un deposito dorato e offre una sfida facoltativa. Il seme della partita determina dove trovarli e quale evento affrontare. Sul radar, **?** indica la sfida. Per avviarla fermati per un secondo nel cerchio. In co-op basta un pilota.
+
+| Evento                   | Obiettivo                                                            |
+| ------------------------ | -------------------------------------------------------------------- |
+| Ripristina il ripetitore | Rimani nel cerchio per 6 secondi complessivi entro 18 secondi.       |
+| Assorbi la tempesta      | Accumula 8 secondi nel cerchio entro 18 secondi, evitando i fulmini. |
+| Intercetta la scorta     | Abbatti 5 nemici entro 16 metri dal carico in 25 secondi.            |
+
+Un successo dà a ciascun pilota 30 CR. La squadra riceve anche uno strumento e 50 XP fino al livello massimo. Un fallimento lascia proseguire la missione. L’arrivo del guardiano chiude la sfida.
+
+Cerca il **deposito segreto** nelle nicchie fuori dal percorso. Spara alle crepe dorate per ottenere 45 CR a testa, una torretta e 35 XP prima dello scontro finale. Le casse contengono crediti o un medikit. I barili rossi esplodono anche in catena e danneggiano solo i nemici. Muri e cancelli chiusi fermano le esplosioni.
+
 ## Come sopravvivere
 
 Il primo impulso di **Breccia** è già carico. Aspetta che una raffica rosa si avvicini e premi **E**. I colpi nel raggio diventano verdi e inseguono i nemici. Sfiorare i proiettili ed eliminare ostili ricarica l’impulso. Lo scatto concede un breve intervallo di invulnerabilità.
@@ -72,6 +86,23 @@ Nell’**Hangar** trascina il cyborg per ruotarlo. Per iniziare prova Tecnico, a
 
 La minigun accelera con il fuoco continuo, il criocannone congela i nemici comuni, il Tesla scarica archi su altri tre bersagli e il lanciamissili insegue il nemico visibile più vicino. Completano l’arsenale fucile, pompa, railgun perforante e plasma ad area.
 
+## Evoluzioni e chip
+
+In campagna a ogni livello scegli fra moduli comuni, rari ed epici. La prima opzione è sempre gratuita. In Arena sono tutte gratuite. Le carte indicano quale altro modulo abbinare e mostrano in verde le trasformazioni pronte. Basta ottenere entrambi i moduli in qualsiasi ordine per evolvere l’arma equipaggiata fino alla fine della partita.
+
+| Arma          | Moduli                         | Evoluzione                                                      |
+| ------------- | ------------------------------ | --------------------------------------------------------------- |
+| Fucile        | Fase fantasma + Traccianti     | Ago fantasma attraversa il primo bersaglio.                     |
+| Pompa         | Servomotori + Canna gemella    | Ariete aggiunge un colpo centrale perforante.                   |
+| Railgun       | Rasoio + Calibro pesante       | Fulcro scarica un arco elettrico a ogni impatto.                |
+| Plasma        | Breccia ampia + Frammentazione | Supernova libera otto schegge radiali.                          |
+| Minigun       | Propulsori + Overclock         | Vulcano spara munizioni esplosive a pieno regime.               |
+| Criocannone   | Fase fantasma + Condensatore   | Permafrost congela anche i nemici comuni vicini.                |
+| Tesla         | Rasoio + Breccia ampia         | Tempesta raggiunge sei bersagli aggiuntivi entro 9 m per salto. |
+| Lanciamissili | Servomotori + Traccianti       | Idra affianca due micromissili al colpo principale.             |
+
+In **Hangar → Chip pilota** puoi installare un chip permanente, attivo solo in campagna. Le vittorie su missioni diverse sbloccano Riserva (1), Corazza (3), Scatto (6), Impulso (10), Magnete (15), Medico (20), Sovraccarico (25) e Fenice (30). Le vittorie già registrate contano. In co-op il server convalida il tipo di chip e si affida al profilo locale per gli sblocchi.
+
 ## Settori e guardiani
 
 La campagna combina quattro ambientazioni con 15 elementi. Ogni elemento cambia le regole della missione e la raffica emessa dal guardiano al cambio di fase. Per una partita classica scegli **Arena**. Qui affronti tre ondate, intervallate da potenziamenti gratuiti, e un guardiano.
@@ -82,6 +113,8 @@ La campagna combina quattro ambientazioni con 15 elementi. Ogni elemento cambia 
 | Caldera      | Vulcan    | Anelli che accelerano allontanandosi dal centro |
 | Selva Zero   | Silvano   | Spore a ricerca tra le radici                   |
 | Fossa Nera   | Leviatano | Attrazione verso il nucleo e linee rotanti      |
+
+I finali dei sei atti hanno due guardiani speciali con modelli 3D procedurali e attacchi dedicati. **Eclisse** (5, 15, 30) alterna spirali e doppie girandole. **Forgia** (10, 20, 25) incrocia le raffiche dei cannoni e spara a ventaglio. Alla fine della carica il guardiano blocca la mira. Spostati di lato per uscire dalla traiettoria.
 
 ![Arconte scatena una spirale di proiettili nell’arena del Distretto 09](docs/distretto-09.jpg)
 
@@ -99,7 +132,7 @@ pnpm start
 La porta predefinita è 8080. Puoi impostare `HOST` e `PORT`. Per limitare l’ascolto alla macchina locale usa `HOST=127.0.0.1 pnpm start` su una shell POSIX. In LAN ogni partecipante apre lo stesso indirizzo, per esempio `http://192.168.1.25:8080`, sostituendo l’IP con quello del computer che ospita la partita.
 
 1. Un pilota seleziona **Co-op → Crea stanza**, sceglie la missione o l’arena e comunica il codice di sei caratteri.
-2. Gli altri inseriscono il codice in **Co-op**. In stanza tutti possono leggere il briefing, vedere la mappa e scegliere **Modifica equipaggiamento**. Puoi cambiare classe, armatura, locomozione e armi, compreso lo slot iniziale. **Conferma** salva nel profilo e aggiorna la squadra. **Annulla** o **Esc** scarta i cambiamenti.
+2. Gli altri inseriscono il codice in **Co-op**. In stanza tutti possono leggere il briefing, vedere la mappa e scegliere **Modifica equipaggiamento**. Puoi cambiare classe, armatura, locomozione, chip e armi, compreso lo slot iniziale. **Conferma** salva nel profilo e aggiorna la squadra. **Annulla** o **Esc** scarta i cambiamenti.
 3. Per partire servono almeno due piloti. L’host può avviare la partita quando tutti sono pronti. Se vedi **In armeria** o **Risultati** accanto a un nome, aspetta che quel pilota torni in stanza.
 4. Per rianimare un compagno, rimani accanto a lui per tre secondi. Attivando due Brecce vicine entro un secondo, la seconda guadagna il 50% di raggio.
 5. Avete 15 secondi per scegliere il modulo al passaggio di livello o tra le ondate. Allo scadere il gioco installa la prima opzione gratuita per chi non ha scelto. Dopo una vittoria scegliete **Prossima missione** per continuare insieme con lo stesso codice. Prima di ripartire potete cambiare equipaggiamento. Dopo una sconfitta, nell’ultima missione o in Arena, **Rivincita** ripropone lo stesso livello.

@@ -2,7 +2,7 @@
 
 ## Un’unica simulazione
 
-Il contratto in [game.ts](../src/game.ts) definisce la configurazione iniziale, i comandi e la vista di un tick. [Ritmo](../src/sim/index.ts) esegue a 60 Hz sette sistemi in ordine fisso. Avanza il tempo, applica gli ingressi, aggiorna i piloti, gestisce la missione o l’ondata, muove i nemici, risolve i proiettili e verifica l’esito. I comandi sono ordinati per ID e l’unico generatore casuale della simulazione riceve il seed della missione. La casualità delle particelle e delle varianti audio resta locale.
+Il contratto in [game.ts](../src/game.ts) definisce la configurazione iniziale, i comandi e la vista di un tick. [Ritmo](../src/sim/index.ts) esegue a 60 Hz sette sistemi in ordine fisso. Avanza il tempo, applica gli ingressi, aggiorna i piloti, gestisce la missione o l’ondata, muove i nemici, risolve i proiettili e verifica l’esito. I comandi sono ordinati per ID. La simulazione riceve il seme della partita e ne deriva un secondo per [distribuire oggetti ed eventi](../src/sim/salvage.ts). In questo modo il posizionamento degli oggetti lascia invariata la sequenza casuale del combattimento. La casualità delle particelle e delle varianti audio resta locale.
 
 Lo stato di [Battle](../src/sim/battle.ts) è una risorsa transitoria. Questa scelta permette di condividere le stesse regole tra Node e browser e di testarle senza grafica. Gli snapshot Ritmo non includono il contenuto della risorsa. Per introdurre rollback o ripristino a metà partita occorrerà rendere serializzabile anche lo stato del combattimento, compresi timer, potenziamenti, proiettili e selezioni in corso.
 
@@ -17,6 +17,10 @@ Il [catalogo delle missioni](../src/campaign.ts) descrive livelli statici. La gr
 [Terrain](../src/sim/terrain.ts) risolve il movimento a sotto-passi e verifica la linea di tiro contro muri e cancelli. I nemici seguono campi di distanza memorizzati per destinazione e raggio, invalidati alla rottura di un cancello. Per il pilota i cancelli si possono distruggere, quindi il [percorso suggerito](../src/route.ts) li considera attraversabili. Il radar calcola i percorsi a ogni cambio di cella. Il renderer divide la geometria in blocchi da 32 metri per escludere quelli fuori campo.
 
 Il livello è condiviso fino a un massimo di 10. Il numero di nemici aumenta in co-op e i premi per le eliminazioni sono normalizzati rispetto alla dimensione iniziale della squadra. Il server valida il prezzo di ogni scelta. La prima opzione è sempre gratuita, anche in caso di timeout. Una scelta in attesa lascia finire lo scontro per un massimo di otto secondi. Durante la scelta la simulazione di combattimento si ferma e il timer di rete continua. Le partite in Arena mantengono le regole tra ondate.
+
+Le [evoluzioni](../src/sim/evolution.ts) dipendono dalla coppia di moduli installati e dall’ID dell’arma. La simulazione e l’interfaccia le calcolano dalla stessa tabella. I [chip](../src/chips.ts) si sbloccano contando le missioni distinte completate nel profilo locale. Il protocollo verifica l’ID del chip scelto dal pilota. Il server si affida al client per lo sblocco.
+
+Gli oggetti distruttibili intercettano i colpi e si possono attraversare. Ogni esplosione controlla la linea di vista verso i bersagli. Una coda propaga le esplosioni ai barili vicini, segnando come distrutto ciascun oggetto alla prima visita. La spinta sui nemici passa attraverso le collisioni della simulazione. Rinculo del cyborg e detriti sono animazioni locali.
 
 ## Sincronizzazione
 

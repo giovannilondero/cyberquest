@@ -205,7 +205,7 @@ export const upgrades = {
   condensatore: { name: 'Condensatore', description: 'La Breccia si ricarica da sola del 3% al secondo.' },
   traccianti: {
     name: 'Traccianti',
-    description: 'Fucile, minigun e plasma curvano verso il nemico più vicino.',
+    description: 'Guida fucile, minigun e plasma. I missili virano più in fretta.',
   },
 } as const satisfies Record<string, { name: string; description: string }>
 

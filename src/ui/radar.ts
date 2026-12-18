@@ -151,6 +151,9 @@ export function radar(parent: HTMLElement) {
       ctx.lineTo(px(drop.x) - s, pz(drop.z))
       ctx.fill()
     }
+    const site = e.incident
+    if (site && e.stage !== 'boss' && (site.state === 'active' || site.state === 'waiting'))
+      glyph(site.x, site.z, '#ba9bff', '?', false, site.state === 'active' ? pulse : 0)
     for (const t of e.turrets) {
       ctx.fillStyle = lootColor
       ctx.fillRect(px(t.x) - 2, pz(t.z) - 2, 4, 4)

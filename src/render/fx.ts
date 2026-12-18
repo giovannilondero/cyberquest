@@ -44,6 +44,8 @@ const ARC: Rgb = [0.5, 0.32, 1.0]
 const ARC_HOT: Rgb = [0.86, 0.82, 1.0]
 const MISSILE: Rgb = [1.0, 0.36, 0.08]
 const EXHAUST: Rgb = [1.0, 0.72, 0.34]
+const CHIP: Rgb = [0.62, 0.66, 0.74]
+const CHIP_DARK: Rgb = [0.12, 0.12, 0.15]
 const GOLD: Rgb = [1.0, 0.78, 0.2]
 const GOLD_HOT: Rgb = [1.0, 0.95, 0.7]
 const MEDKIT: Rgb = [0.2, 1.0, 0.45]
@@ -168,6 +170,7 @@ export function createEffects(
   const frozen = new Map<number, number>()
   /** Full kill explosions this emit; a mass swarm death falls back to pops. */
   let blasts = 0
+  let hits = 0
   let last: View | undefined
   let now = 0
   let frame = 0
@@ -701,14 +704,39 @@ export function createEffects(
     else hostileMuzzle(ev.x, BULLET_Y, ev.z, 0, 0)
   }
 
-  const impact = (x: number, z: number, damage: number): void => {
+  const impact = (ev: GameEvent): void => {
+    const x = ev.x
+    const z = ev.z
+    const damage = Number.isFinite(ev.value) ? ev.value : 1
     const y = BULLET_Y
+    // Hit weight: light taps stay crisp, heavy rounds read as a clear thump.
     const s = clamp(Math.sqrt(Math.max(damage, 1)) / 4, 0.5, 2.2)
+    const heavy = clamp((s - 0.9) / 1.1, 0, 1)
+    // Many hits in one frame (shotgun, minigun, splash) share a budget.
+    hits++
+    const share = hits > 12 ? 0.25 : hits > 6 ? 0.55 : 1
+    // Impact direction (attacker → target). Ricochets kick back toward the
+    // shooter and fan out sideways; exit spray continues through.
+    let dx = 0
+    let dz = 0
+    const tx = ev.tx
+    const tz = ev.tz
+    if (tx !== undefined && tz !== undefined && Number.isFinite(tx) && Number.isFinite(tz)) {
+      const l = Math.hypot(tx, tz)
+      if (l > 1e-3) {
+        dx = tx / l
+        dz = tz / l
+      }
+    }
+    const aimed = dx !== 0 || dz !== 0
+    // Surface point nudged back toward the shooter so sparks start on the hull.
+    const hx = x - dx * 0.25
+    const hz = z - dz * 0.25
     sparks.add({
-      x,
+      x: hx,
       y,
-      z,
-      life: 0.07,
+      z: hz,
+      life: 0.06 + 0.03 * heavy,
       size: 0.34 * s,
       size1: 0.12,
       c: WHITE,
@@ -717,39 +745,119 @@ export function createEffects(
       shape: S.flare,
       fade: 1,
     })
-    const n = Math.round((5 + 5 * s) * q)
-    for (let i = 0; i < n; i++) {
-      const a = rnd(0, TAU)
-      const sp = rnd(4, 11)
+    if (heavy > 0.3)
       sparks.add({
-        x,
+        x: hx,
         y,
-        z,
-        vx: Math.sin(a) * sp,
-        vy: rnd(-1, 5),
-        vz: Math.cos(a) * sp,
-        life: rnd(0.18, 0.45),
-        size: rnd(0.02, 0.032),
+        z: hz,
+        life: 0.12,
+        size: 0.5 * s,
+        size1: 0.9 * s,
         c: SPARK_HOT,
-        c1: CYAN,
+        c1: FIRE,
+        a: 0.5 * heavy,
+        shape: S.soft,
+        fade: 1,
+      })
+    // Ricochet sparks: a cone back off the armour, biased by the incoming angle.
+    const n = Math.round((5 + 5 * s) * q * share)
+    for (let i = 0; i < n; i++) {
+      let vx: number
+      let vz: number
+      const sp = rnd(5, 12) * (0.85 + 0.25 * heavy)
+      if (aimed) {
+        // Reflect off a jittered normal: mostly back and to the sides.
+        const back = rnd(0.15, 0.85)
+        const side = rnd(-1, 1)
+        vx = -dx * back + dz * side
+        vz = -dz * back - dx * side
+        const l = Math.hypot(vx, vz) || 1
+        vx = (vx / l) * sp
+        vz = (vz / l) * sp
+      } else {
+        const a = rnd(0, TAU)
+        vx = Math.sin(a) * sp
+        vz = Math.cos(a) * sp
+      }
+      sparks.add({
+        x: hx,
+        y,
+        z: hz,
+        vx,
+        vy: rnd(0, 5),
+        vz,
+        life: rnd(0.16, 0.4),
+        size: rnd(0.018, 0.03),
+        c: SPARK_HOT,
+        c1: i & 1 ? CYAN : FIRE,
         a: 1.5,
         shape: S.spark,
-        stretch: 0.03,
-        grav: -16,
+        stretch: 0.035,
+        grav: -18,
         bounce: 0.35,
-        drag: 2.5,
+        drag: 2.6,
       })
     }
-    for (let i = 0; i < Math.round(3 * s * q); i++) {
+    // Through-spray: a short, tight streak continuing along the shot line.
+    if (aimed) {
+      const m = Math.round((2 + 3 * heavy) * q * share)
+      for (let i = 0; i < m; i++) {
+        const sp = rnd(7, 13)
+        const side = rnd(-0.3, 0.3)
+        sparks.add({
+          x,
+          y,
+          z,
+          vx: (dx + dz * side) * sp,
+          vy: rnd(-0.5, 2),
+          vz: (dz - dx * side) * sp,
+          life: rnd(0.08, 0.16),
+          size: 0.022,
+          c: WHITE,
+          c1: CYAN,
+          a: 1.2,
+          shape: S.spark,
+          stretch: 0.045,
+          drag: 5,
+        })
+      }
+    }
+    // Metal chips: tumbling, dim flakes that bounce and settle — weight, not glow.
+    const chips = Math.round((1 + 3 * s) * q * share)
+    for (let i = 0; i < chips; i++) {
+      const sp = rnd(1.5, 4.5) * (0.8 + 0.4 * heavy)
+      const a = rnd(0, TAU)
+      const bx = aimed ? -dx * 0.6 : 0
+      const bz = aimed ? -dz * 0.6 : 0
+      sparks.add({
+        x: hx,
+        y,
+        z: hz,
+        vx: (Math.sin(a) + bx) * sp,
+        vy: rnd(2, 5),
+        vz: (Math.cos(a) + bz) * sp,
+        life: rnd(0.4, 0.75),
+        size: rnd(0.026, 0.045) * (0.8 + 0.4 * heavy),
+        c: CHIP,
+        c1: CHIP_DARK,
+        a: 0.9,
+        shape: S.orb,
+        grav: -20,
+        bounce: 0.3,
+        drag: 1.2,
+      })
+    }
+    // A couple of hostile-coloured fragments sell what was hit.
+    for (let i = 0; i < Math.round(2 * s * q * share); i++) {
       const a = rnd(0, TAU)
       const sp = rnd(2, 5)
       sparks.add({
         x,
         y,
         z,
-        vx: Math.sin(a) * sp,
+        vx: Math.sin(a) * sp + dx * 2,
         vy: rnd(1, 4),
-        vz: Math.cos(a) * sp,
+        vz: Math.cos(a) * sp + dz * 2,
         life: rnd(0.25, 0.4),
         size: rnd(0.04, 0.06),
         c: HOSTILE_HOT,
@@ -760,8 +868,21 @@ export function createEffects(
         drag: 2,
       })
     }
-    rings.add({ x, z, r0: 0.9 * s, life: 0.12, c: CYAN_HOT, a: 0.45, shape: G.pool })
-    rings.add({ x, z, r0: 0.1, r1: 0.8 * s, life: 0.18, c: CYAN_HOT, a: 0.6, th: 0.035 })
+    if (share < 1 && heavy < 0.3) return
+    rings.add({ x: hx, z: hz, r0: 0.9 * s, life: 0.12, c: CYAN_HOT, a: 0.45, shape: G.pool })
+    rings.add({ x: hx, z: hz, r0: 0.1, r1: 0.8 * s, life: 0.18, c: CYAN_HOT, a: 0.6, th: 0.035 })
+    if (heavy > 0.5)
+      rings.add({
+        x: hx,
+        z: hz,
+        r0: 0.2,
+        r1: 1.3 * s,
+        life: 0.22,
+        c: FIRE,
+        a: 0.35 * heavy,
+        th: 0.05,
+        ease: 4,
+      })
   }
 
   const hurt = (ev: GameEvent, localId: number): void => {
@@ -1019,6 +1140,29 @@ export function createEffects(
     })
     rings.add({ x: ev.x, z: ev.z, r0: radius * 1.05, life: 0.3, c: hot, a: 0.55, shape: G.pool })
     explode(ev.x, ev.z, clamp(radius * 0.35, 0.8, 2.4), !friendly)
+    // Shrapnel: tumbling metal chips thrown wide, scaled by blast size and bounded.
+    const chips = Math.round(clamp(radius * 3, 4, 14) * q * (blasts > 4 ? 0.4 : 1))
+    for (let i = 0; i < chips; i++) {
+      const a = rnd(0, TAU)
+      const sp = rnd(3, 7) * clamp(radius / 3, 0.7, 1.6)
+      sparks.add({
+        x: ev.x,
+        y: 0.4,
+        z: ev.z,
+        vx: Math.sin(a) * sp,
+        vy: rnd(4, 9),
+        vz: Math.cos(a) * sp,
+        life: rnd(0.6, 1),
+        size: rnd(0.035, 0.06),
+        c: CHIP,
+        c1: CHIP_DARK,
+        a: 0.85,
+        shape: S.orb,
+        grav: -22,
+        bounce: 0.3,
+        drag: 0.9,
+      })
+    }
   }
 
   const dash = (ev: GameEvent): void => {
@@ -2166,13 +2310,14 @@ export function createEffects(
   return {
     emit(view, localId) {
       blasts = 0
+      hits = 0
       for (const ev of view.events) {
         switch (ev.kind) {
           case 'shot':
             shot(ev, localId, view)
             break
           case 'hit':
-            impact(ev.x, ev.z, ev.value)
+            impact(ev)
             break
           case 'hurt':
             hurt(ev, localId)

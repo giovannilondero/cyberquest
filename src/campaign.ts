@@ -341,7 +341,7 @@ export const missions: readonly Mission[] = [
     id: 10,
     name: 'Torre dei Venti',
     brief:
-      "Il primo atto finisce alla torre dei venti. Difendi la scala, hackera l'anemometro, abbatti l'antenna e il guardiano che chiama gli sciami.",
+      "Forgia sorveglia la torre dei venti. Difendi la scala, hackera l'anemometro, abbatti l'antenna e neutralizza i suoi cannoni.",
     map: 'rain',
     element: 'wind',
     grid: [

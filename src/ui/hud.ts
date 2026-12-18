@@ -1,3 +1,5 @@
+import { guardian as specialGuardian, guardianNames } from '../sim/guardians.ts'
+import { evolved, evolutions } from '../sim/evolution.ts'
 import { weaponIcon } from './weapon.ts'
 import { el, button, icon } from './elements.ts'
 import { arsenal, sectors } from './labels.ts'
@@ -8,6 +10,12 @@ import type { Expedition, Gear, Mission, Objective } from '../mission.ts'
 import { elements, getMission } from '../campaign.ts'
 import { lootColor, objectiveColor, radar } from './radar.ts'
 
+const events = {
+  relay: 'Ripristina il ripetitore',
+  storm: 'Assorbi la tempesta',
+  convoy: 'Intercetta la scorta',
+}
+const eventColor = '#ba9bff'
 const gearNames: Record<Gear, string> = {
   medkit: 'Kit medico',
   welder: 'Saldatrice',
@@ -73,14 +81,18 @@ export function hud(
   const slots = [0, 1, 2, 3].map((i) => {
     const slot = button('', () => controls.weapon(i), 'slot')
     const name = el('span')
-    let gun = -1
+    let gun = -1,
+      upgraded = false
     slot.append(el('kbd', '', String(i + 1)), weaponIcon(i), name)
     guns.append(slot)
-    return (id: number, active: boolean) => {
+    return (id: number, active: boolean, evo: boolean) => {
       slot.classList.toggle('active', active)
-      if (id === gun) return
+      if (id === gun && upgraded === evo) return
+      upgraded = evo
+      slot.classList.toggle('evolved', evo)
+      slot.title = evo ? evolutions[id]!.effect : ''
       gun = id
-      const label = arsenal[id] ?? 'Arma ' + (id + 1)
+      const label = evo ? evolutions[id]!.name : (arsenal[id] ?? 'Arma ' + (id + 1))
       slot.querySelector('svg')?.replaceWith(weaponIcon(id))
       text(name, label)
       slot.ariaLabel = i + 1 + ' ' + label
@@ -207,6 +219,22 @@ export function hud(
     return s.x > 8 && s.x < w - 8 && s.y > 8 && s.y < h - 8
   }
   function missionMarks(e: Expedition, view: View, p: Player, w: number, h: number) {
+    const site = e.incident
+    if (site && e.stage !== 'boss' && (site.state === 'active' || site.state === 'waiting')) {
+      const s = world.project(site.x, 3.8, site.z)
+      if (onScreen(s, w, h)) {
+        caption(events[site.kind], s.x, s.y - 10, eventColor, 16)
+        if (site.state === 'active') meter(s.x, s.y, 80, site.progress, eventColor)
+      } else if (site.state === 'active') guide(s.x, s.y, w, h, eventColor, '?', near(site, p))
+    }
+    for (const prop of e.props ?? []) {
+      if (prop.hp <= 0 || near(prop, p) > 10) continue
+      const s = world.project(prop.x, prop.kind === 'vault' ? 2.8 : 1.55, prop.z)
+      if (!onScreen(s, w, h)) continue
+      if (prop.kind === 'vault') caption('Deposito segreto · spara', s.x, s.y - 8, '#ffcc78')
+      if (prop.hp < prop.maxHp)
+        meter(s.x, s.y, 36, prop.hp / prop.maxHp, prop.kind === 'barrel' ? '#ff6028' : '#ffcc78')
+    }
     for (const zone of e.hazards) {
       if (zone.kind !== 'storm') continue
       const s = world.project(zone.x, 0, zone.z - zone.radius)
@@ -332,6 +360,26 @@ export function hud(
     const zone = e.hazards.find((h) => near(h, p) < h.radius)
     if (zone)
       return zone.kind === 'storm' ? 'Fulmine in arrivo  ·  esci dal cerchio' : 'Incendio  ·  lascia la zona'
+    const site = e.incident
+    if (site && e.stage !== 'boss') {
+      const inside = near(site, p) <= 4
+      if (site.state === 'waiting' && near(site, p) < 10)
+        return inside ? 'Fermati 1 s per attivare l’evento' : 'Evento facoltativo · entra nel cerchio'
+      if (site.state === 'active') {
+        const task =
+          site.kind === 'convoy'
+            ? Math.round(site.progress * 5) + '/5 KO entro 16 m'
+            : (inside
+                ? site.kind === 'storm'
+                  ? 'Schiva i fulmini'
+                  : 'Mantieni la posizione'
+                : 'Torna nel cerchio') +
+              ' · ' +
+              Math.floor(site.progress * 100) +
+              '%'
+        return task + ' · ' + site.seconds + ' s'
+      }
+    }
     if (p.poison) return 'Veleno  ·  ' + p.poison + ' s' + (p.gear === 'medkit' ? '  ·  F per curarti' : '')
     for (const o of e.objectives) {
       if (o.progress >= 1) continue
@@ -348,7 +396,11 @@ export function hud(
   }
   return (view: View, p: Player) => {
     const e = view.expedition
-    if (e && mission?.id !== e.mission) mission = getMission(e.mission)
+    if (e && mission?.id !== e.mission) {
+      mission = getMission(e.mission)
+      const kind = specialGuardian(mission.id)
+      if (kind) text(boss.querySelector('span')!, guardianNames[kind])
+    }
     const active = e ? mission : undefined
     const campaign = !!active
     brief.hidden = xp.hidden = chart.hidden = gadget.hidden = !campaign
@@ -410,7 +462,10 @@ export function hud(
     hp(p.hp / p.maxHp)
     dash(p.dash)
     breach(p.breach)
-    slots.forEach((update, i) => update(gunAt(p.loadout, i), p.weapon === i))
+    slots.forEach((update, i) => {
+      const gun = gunAt(p.loadout, i)
+      update(gun, p.weapon === i, evolved(gun, p.upgrades))
+    })
     alert.style.opacity = String(Math.max(p.flash * 0.9, p.hp < p.maxHp * 0.25 ? 0.23 : 0))
     const guardian = view.enemies.find((e) => e.kind === 'boss')
     boss.hidden = !guardian

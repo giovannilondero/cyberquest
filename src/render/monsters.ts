@@ -17,6 +17,8 @@ import {
   Vector3,
   type Scene,
 } from 'three'
+import { guardian } from '../sim/guardians.ts'
+import { forgeRig, eclipseRig } from './monsters/special.ts'
 import { bossRig } from './monsters/bosses.ts'
 import { bruteRig } from './monsters/brute.ts'
 import { crawlerRig } from './monsters/crawler.ts'
@@ -211,11 +213,19 @@ function wrapAngle(a: number): number {
 
 // ----------------------------------------------------------------- facade ---
 
-export function createMonsters(scene: Scene, map: MonsterMap, models?: Models): Monsters {
+export function createMonsters(scene: Scene, map: MonsterMap, models?: Models, mission?: number): Monsters {
+  const special = guardian(mission)
   const batches = new Map<MonsterKind, Batch>()
   const glow = new Map<MonsterKind, Color>()
   for (const kind of KINDS) {
-    const rig = kind === 'boss' ? bossRig(map, models) : mobRigs[kind](models)
+    const rig =
+      kind === 'boss'
+        ? special === 'forge'
+          ? forgeRig()
+          : special === 'eclipse'
+            ? eclipseRig()
+            : bossRig(map, models)
+        : mobRigs[kind](models)
     const mat = createMonsterMaterial(map, kind, rig.detail)
     batches.set(kind, new Batch(scene, rig, mat, kind === 'boss' ? BOSS_CAP : MOB_CAP, kind))
     glow.set(kind, new Color(PALETTES[map].glow[kind]))
@@ -227,7 +237,7 @@ export function createMonsters(scene: Scene, map: MonsterMap, models?: Models): 
   const scaleV = new Vector3()
   let anchorX = 0
   let anchorZ = 0
-  const hovers = map === 'abyss'
+  const hovers = special ? special === 'eclipse' : map === 'abyss'
   const ctx: PoseCtx = {
     t: 0,
     dt: 0,

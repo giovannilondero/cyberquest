@@ -37,6 +37,10 @@ export class Fields {
     p.poison = 0
   }
 
+  strike({ x, z }: Point, radius: number) {
+    this.zones.push({ x, z, kind: 'storm', radius, progress: 0, age: 0 })
+  }
+
   advance(b: Battle, random: Random.Random) {
     this.tick++
     if (this.element === 'undead') {
@@ -53,7 +57,7 @@ export class Fields {
       const alive = b.players.filter((p) => !p.downed)
       if (alive.length) {
         const { x, z } = alive[random.integer(0, alive.length)]!
-        this.zones.push({ x, z, kind: 'storm', radius: 4, progress: 0, age: 0 })
+        this.strike({ x, z }, 4)
       }
     }
     if (!this.zones.length) return

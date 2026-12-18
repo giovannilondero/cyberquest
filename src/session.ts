@@ -1,3 +1,6 @@
+import { chipsUnlockedBy } from './chips.ts'
+import { evolved, evolutions } from './sim/evolution.ts'
+import { defaultGuns } from './game.ts'
 import type { Models } from './render/baku.ts'
 import { neutral, type Run, type Command } from './game.ts'
 import { getMission, missions } from './campaign.ts'
@@ -53,6 +56,7 @@ export function startSession({
   let frame = 0,
     last = 0,
     elapsed = 0
+  let beforeDraft: readonly string[] = []
   let progress: ReturnType<typeof draft> | undefined
   const local = () => view.players.find((p) => p.id === id)!
   function resume() {
@@ -91,6 +95,7 @@ export function startSession({
     controls.clear()
     paused = false
     if (view.phase === 'draft') {
+      beforeDraft = local().upgrades
       audio.ui('draft')
       progress = draft(local(), view.wave, controls.choose, exit, view.expedition?.level)
     } else if (view.phase === 'fight') {
@@ -100,6 +105,7 @@ export function startSession({
     } else {
       finished = true
       const player = local()
+      const completed = profile.completed.length
       if (run.mission && view.phase === 'won') {
         if (!profile.completed.includes(run.mission)) profile.completed.push(run.mission)
         if (online && run.mission === profile.mission && run.mission < missions.length) {
@@ -114,7 +120,16 @@ export function startSession({
       changed()
       audio.track('off')
       audio.ui(view.phase)
-      outcome(view, player, run.map, retry, exit, !!online, next)
+      outcome(
+        view,
+        player,
+        run.map,
+        retry,
+        exit,
+        !!online,
+        next,
+        chipsUnlockedBy(completed, profile.completed.length),
+      )
     }
   }
   function advance(commands: Command[], removed: number[]) {
@@ -124,8 +139,26 @@ export function startSession({
       if (player) notify(player.name + ' ha lasciato la partita')
       simulation.remove(removedId)
     }
+    const previous = view
     const phase = view.phase
     view = simulation.step(commands)
+    const exp = view.expedition
+    if (exp?.incident && previous.expedition?.incident?.state !== exp.incident.state) {
+      if (exp.incident.state === 'won') notify('Evento completato · +30 CR e rifornimenti')
+      if (exp.incident.state === 'lost') notify('Segnale perso · Evento terminato')
+    }
+    if (
+      exp?.props?.some((p) => p.kind === 'vault' && p.hp === 0) &&
+      previous.expedition?.props?.some((p) => p.kind === 'vault' && p.hp > 0)
+    )
+      notify('Deposito segreto · +45 CR e torretta')
+    if (phase === 'draft' && view.phase === 'fight') {
+      const player = local()
+      const acquired = (player.loadout.guns ?? defaultGuns).filter(
+        (g) => evolved(g, player.upgrades) && !evolved(g, beforeDraft),
+      )
+      if (acquired.length) notify('Evoluzione · ' + acquired.map((g) => evolutions[g]!.name).join(' / '))
+    }
     if (view.events.length) {
       audio.play(view.events, id)
       if (view.expedition && view.events.some((e) => e.kind === 'wave' && e.value === 4)) audio.track('boss')

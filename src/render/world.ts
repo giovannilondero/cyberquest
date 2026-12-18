@@ -8,6 +8,7 @@ import { getMission } from '../campaign.ts'
 import { AutoResolution, renderSize } from './resolution.ts'
 import { pitch, cameraScale } from './framing.ts'
 import { gunAt } from '../game.ts'
+import { createSalvage } from './salvage.ts'
 import { createObjects } from './objects.ts'
 import { createTerrain } from './terrain.ts'
 import { createArena } from './arena.ts'
@@ -65,6 +66,7 @@ export function createWorld(
   const disposeEnv = environment(renderer, scene, high)
   const mission = run.mission ? getMission(run.mission) : undefined
   const arena = mission ? createTerrain(scene, mission, high) : createArena(scene, run.map, high)
+  const salvage = mission ? createSalvage(scene, run.map, high) : undefined
   const objects = mission ? createObjects(scene, high) : undefined
   if (run.map === 'rain') {
     if (!mission) scene.add(new T.HemisphereLight(0xc9e5ff, 0x899bd1, 0.64))
@@ -74,7 +76,7 @@ export function createWorld(
     scene.environmentIntensity = 0.15
     if (!mission && scene.fog instanceof T.FogExp2) scene.fog.color.setRGB(0.1, 0.18, 0.15)
   }
-  const monsters = createMonsters(scene, run.map, models)
+  const monsters = createMonsters(scene, run.map, models, run.mission)
   const mechs = new Map<number, ReturnType<typeof createMech>>()
   for (const [i, p] of run.pilots.entries()) {
     const m = createMech(p.loadout.legs, p.loadout.armor, accents[i] ?? 0xff561c, models)
@@ -176,6 +178,7 @@ export function createWorld(
       cz += ((mission ? focusZ : T.MathUtils.clamp(focusZ, -12, 12)) - cz) * ease
       position()
       arena.update(time, p.x, p.z)
+      salvage?.update(view.expedition, time)
       if (view.expedition) objects?.update(view.expedition, time, p)
       for (const [key, mech] of mechs) {
         const player = view.players.find((v) => v.id === key)
@@ -197,6 +200,7 @@ export function createWorld(
       fx.dispose()
       monsters.dispose()
       objects?.dispose()
+      salvage?.dispose()
       arena.dispose()
       disposeEnv()
       for (const pass of composer?.passes ?? []) pass.dispose()

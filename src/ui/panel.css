@@ -433,7 +433,7 @@
     .hangar-grid .stack {
       gap: clamp(7px, 1.25vh, 14px);
     }
-    .hangar-grid fieldset:not(.armory) legend {
+    .hangar-grid fieldset:not(.armory, .pilot-chips) legend {
       float: left;
       width: 23%;
       margin: 0;
@@ -495,5 +495,51 @@
     .hangar-grid .muted {
       font-size: 14px;
     }
+  }
+}
+@layer components {
+  .recipe {
+    display: block;
+    font-size: 14px;
+    line-height: 1.25;
+    color: #77dbfc;
+    font-weight: 600;
+    letter-spacing: normal;
+  }
+  .armory-detail .recipe {
+    margin-top: 5px;
+    font-size: 13px;
+  }
+  .recipe.ready {
+    color: #81ffce;
+  }
+  .perk {
+    display: block;
+    color: var(--text);
+    font-weight: 400;
+    margin-top: 3px;
+  }
+  .upgrade {
+    --tier: #c8dfef;
+    border-top: 3px solid var(--tier);
+    gap: 14px;
+    grid-template-rows: auto auto 1fr auto auto;
+  }
+  .upgrade[data-tier='1'] {
+    --tier: #59e2ff;
+  }
+  .upgrade[data-tier='2'] {
+    --tier: #d69aff;
+  }
+  .upgrade .actions .meta,
+  .upgrade .actions svg {
+    color: var(--tier);
+  }
+  .upgrade .combos {
+    display: grid;
+    gap: 6px;
+  }
+  .upgrade .cost {
+    margin: 0;
   }
 }

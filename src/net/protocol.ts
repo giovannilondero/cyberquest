@@ -11,11 +11,11 @@
 // `rematch` gets the lobby again, and the host can start a new run once every
 // remaining pilot is ready.
 import { Option, Schema } from 'effect'
-import { armors, classes, legs, maps } from '../game.ts'
+import { armors, chips, classes, legs, maps } from '../game.ts'
 import type { Controls } from '../game.ts'
 
 /** Bumped whenever the wire format or the lockstep contract changes. */
-export const version = 5
+export const version = 6
 export const path = '/coop'
 export const tickRate = 60
 export const tickMs = 1000 / tickRate
@@ -88,6 +88,8 @@ const LoadoutSchema = Schema.Struct({
   role: Schema.Literals(classes),
   armor: Schema.Literals(armors),
   legs: Schema.Literals(legs),
+  /** Pilot chip id; unlocks are checked by each client against its own profile. */
+  chip: Schema.optionalKey(Schema.Literals(chips)),
 })
 const BiomeSchema = Schema.Literals(maps)
 const PilotSchema = Schema.Struct({ id: Id, name: Text(maxName), loadout: LoadoutSchema })

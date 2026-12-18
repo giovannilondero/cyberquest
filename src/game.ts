@@ -4,7 +4,20 @@ export const classes = ['assault', 'ghost', 'engineer'] as const
 export const armors = ['light', 'medium', 'heavy'] as const
 export const legs = ['biped', 'tracks', 'spider'] as const
 export type Biome = (typeof maps)[number]
+export const chips = [
+  'none',
+  'reserve',
+  'hull',
+  'sprint',
+  'pulse',
+  'magnet',
+  'medic',
+  'surge',
+  'phoenix',
+] as const
+export type Chip = (typeof chips)[number]
 export interface Loadout {
+  chip?: Chip
   guns?: number[]
   role: (typeof classes)[number]
   armor: (typeof armors)[number]

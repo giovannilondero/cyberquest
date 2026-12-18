@@ -58,7 +58,21 @@ export interface Hazard extends Point {
   radius: number
   progress: number
 }
+export interface Prop extends Point {
+  id: number
+  kind: 'barrel' | 'crate' | 'vault'
+  hp: number
+  maxHp: number
+}
+export interface Incident extends Point {
+  kind: 'relay' | 'storm' | 'convoy'
+  state: 'waiting' | 'active' | 'won' | 'lost'
+  progress: number
+  seconds: number
+}
 export interface Expedition {
+  props?: Prop[]
+  incident?: Incident
   hazards: Hazard[]
   mission: number
   objectives: Objective[]

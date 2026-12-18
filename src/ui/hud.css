@@ -551,3 +551,11 @@
     }
   }
 }
+@layer components {
+  .guns .slot.evolved {
+    box-shadow: inset 0 -3px #79ffcb;
+  }
+  .guns .slot.evolved:not(.active) .weapon {
+    color: #79ffcb;
+  }
+}
