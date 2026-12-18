@@ -18,5 +18,5 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "test", "audio-source", "e2e", "*.config.ts"]
+  "include": ["src", "test", "audio-source", "e2e", "*.config.ts", "alchemy.run.ts"]
 }

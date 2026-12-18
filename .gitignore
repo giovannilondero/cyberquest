@@ -7,3 +7,7 @@ test-results/
 .DS_Store
 .local/
 audio-source/out/
+
+.alchemy/
+.wrangler/
+.dev.vars*
