@@ -1,3 +1,4 @@
+import { playStory } from './story.ts'
 import { guardian, guardianNames } from '../sim/guardians.ts'
 import { maps } from '../game.ts'
 import { elements, getMission, missions } from '../campaign.ts'
@@ -234,6 +235,11 @@ export function campaignPicker(profile: Profile, picked: () => void = () => {}) 
     }
     nodes.get(id)?.scrollIntoView({ block: 'nearest' })
     briefing(brief, getMission(id), done.has(id) ? 'done' : id === next ? 'next' : 'open')
+    const clips = el('div', 'story-clips')
+    clips.append(button('Introduzione', () => playStory(id, 'intro', profile, 'archive'), '', 'play'))
+    if (done.has(id))
+      clips.append(button('Epilogo', () => playStory(id, 'victory', profile, 'archive'), '', 'play'))
+    brief.querySelector('.campaign-hero')!.prepend(clips)
     if (user) picked()
   }
   root.append(route, brief)

@@ -45,7 +45,7 @@ test('a failed download offers a working retry even before the UI mounts', async
 })
 
 // Replay real commands through a browser while controlling the server clock.
-async function replay(page: Page, missionId: number, seed: number) {
+async function replay(page: Page, missionId: number, seed: number, early = false) {
   const mission = getMission(missionId)
   const pilots = [1, 2].map((id) => ({ id, name: 'Bot ' + id, loadout: botLoadout }))
   const run: Run = { mission: missionId, map: mission.map, seed, pilots }
@@ -72,7 +72,10 @@ async function replay(page: Page, missionId: number, seed: number) {
           }),
         )
       }
-      if (msg?._tag === 'start') socket.send(encode({ _tag: 'start', run, id: 1 }))
+      if (msg?._tag === 'start') {
+        socket.send(encode({ _tag: 'start', run, id: 1 }))
+        if (early) ready.resolve(socket)
+      }
       if (msg?._tag === 'loaded') ready.resolve(socket)
       if (msg?._tag === 'input') {
         if (msg.controls.choice >= 0) choices.push(msg.controls.choice)
@@ -89,6 +92,8 @@ async function replay(page: Page, missionId: number, seed: number) {
   await button(/crea stanza/i).click()
   await button(/crea stanza/i).click()
   await button(/avvia missione/i).click()
+  await expect(page.locator('.story')).toBeVisible()
+  if (!early) await button(/Salta scena/).click()
   const socket = await ready.promise
   function step(playing = false, choice = -1, swap?: Controls) {
     const commands = pilots.map(({ id }, i) => (playing ? bots[i]!(view, id) : { ...neutral, id, choice }))
@@ -164,4 +169,35 @@ test('a dash cannot buy a module or skip the defeat sequence', async ({ page }) 
   await page.keyboard.up('Space')
   await page.keyboard.press('Space')
   await expect(button(/Rivincita/i)).toBeVisible()
+})
+
+test('an authoritative frame interrupts a late introduction without losing its tick', async ({ page }) => {
+  const { step } = await replay(page, 1, 7, true)
+  step(true)
+  await expect(page.locator('.story')).toHaveCount(0)
+  await expect(page.locator('.story-wait')).toHaveCount(0)
+  await expect(page.locator('.radar-map')).toBeVisible()
+  for (let i = 0; i < 65; i++) step(true)
+  await expect(page.locator('.zone .meta')).toHaveText('00:01')
+})
+
+test('the last guardian unlocks the ending after the explosion and before the report', async ({ page }) => {
+  test.setTimeout(90000)
+  const { step, view, socket, button } = await replay(page, 30, 7)
+  for (let i = 0; i < 30000 && view().phase !== 'lost' && view().phase !== 'won'; i++) step(true)
+  expect(view().phase).toBe('won')
+  socket.send(encode({ _tag: 'end' }))
+  await expect(page.locator('.interlude')).toContainText('Vittoria', { timeout: 45000 })
+  const scene = page.locator('.story')
+  await expect(scene).toContainText('Cessato allarme')
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('cyberquest.pilot.v1')!))
+  expect(stored.completed).toEqual([30])
+  expect(stored.wins).toBe(1)
+  await expect(page.locator('.report')).toHaveCount(0)
+  await button(/^Pausa scena/).click()
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight')
+  await expect(scene).toContainText('Ho portato i semi')
+  await button(/^Risultati$/).click()
+  await expect(page.locator('.report.won')).toBeVisible()
+  await expect(button(/^Prossima missione/)).toHaveCount(0)
 })

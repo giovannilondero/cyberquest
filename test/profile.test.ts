@@ -24,6 +24,8 @@ test('persist the loadout and local records independently of the defaults', () =
   const profile = readProfile()
   profile.loadout.legs = 'spider'
   assert.equal(profile.weapon, 0)
+  profile.scenes = false
+  profile.introduced = [1, 4]
   profile.zoom = 125
   profile.wins = 2
   assert.equal(save(profile), true)
@@ -90,6 +92,8 @@ test('profiles saved before the campaign migrate without losing anything', () =>
     ...old,
     weapon: 0,
     zoom: 110,
+    scenes: true,
+    introduced: [],
     loadout: { ...old.loadout, guns: [2], chip: 'none' },
     mission: 1,
     completed: [],

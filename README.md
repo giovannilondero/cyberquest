@@ -27,6 +27,14 @@ Il gioco usa i modelli Baku di serie. Puoi [tornare agli originali](http://local
 
 Il comando `pnpm models:bench` confronta le due versioni sul computer locale. Consulta [misure e metodo](docs/modelli.md) e [generazione dei GLB](model-source/CONTRACT.md).
 
+## Tre colpi
+
+Dodici anni fa il Diluvio ha sommerso Portovecchio. Il Custode ha sigillato i rifugi e cancellato gli abitanti dai registri. Una notte senti sul tubo due colpi rapidi, una pausa e un terzo colpo. Tu e tua sorella Ada usavate quel segnale da bambini. Per cercarla hai preso il controllo di CQ-07, un cyborg di soccorso finito nelle pattuglie del Custode.
+
+Segui le missioni dalla 01 alla 30 per leggere i sei atti in ordine. Alla prima partenza di ogni missione vedrai un’introduzione illustrata. Dopo l’esplosione del guardiano arriverà l’epilogo. La vittoria è già salvata. Dalla scheda della missione puoi rivedere l’introduzione e, dopo aver vinto, l’epilogo.
+
+Usa **Avanti** o **→** per passare alla battuta successiva, **←** per tornare indietro, **Spazio** per la pausa e **Esc** per saltare la scena. In co-op la squadra parte insieme. Durante l’introduzione puoi avanzare o saltare, senza fermare il conto alla rovescia degli altri. In **Impostazioni** puoi disattivare le **Scene della campagna**. L’Arena resta sempre senza scene.
+
 ## La prima spedizione
 
 Scegli una missione a piacere. L’anteprima mostra il percorso, le risorse e la regola dell’elemento attivo. Nell’armeria scegli **una delle otto armi**. Parti con quell’arma in mano e tre slot liberi, due sulle spalle e uno sul dorso. Tutte le armi montate sparano insieme nella direzione del mirino. La barra sotto ciascuno slot indica la ricarica. L’arma in mano infligge più danni e spara più in fretta rispetto alla stessa arma montata su un supporto.

@@ -116,7 +116,7 @@ export const missions: readonly Mission[] = [
     id: 2,
     name: 'La Fornace di San Lorenzo',
     brief:
-      'Il disturbatore è nato in questa fornace. Difendi la valvola di raffreddamento, distruggi il crogiolo nella cella chiusa e sfonda la sala del boss.',
+      'Il disturbatore è nato in questa fornace. Difendi la valvola di raffreddamento, distruggi il crogiolo nella cella chiusa e raggiungi Vulcan.',
     map: 'lava',
     element: 'fire',
     grid: [
@@ -227,7 +227,7 @@ export const missions: readonly Mission[] = [
     id: 6,
     name: 'Chiostro della Luce',
     brief:
-      'Un custode corrotto occupa il chiostro. Distruggi il suo archivio, hackera lo scriptorium, difendi il pozzo e prendi la corte interna.',
+      'Un guardiano dello sciame occupa il chiostro. Distruggi il suo archivio, hackera lo scriptorium, difendi il pozzo e prendi la corte interna.',
     map: 'forest',
     element: 'holy',
     grid: [
@@ -646,7 +646,7 @@ export const missions: readonly Mission[] = [
     id: 20,
     name: 'Santuario Spezzato',
     brief:
-      "Il custode è tornato nell'abside dell'ultimo rifugio della valle. Hackera la navata, difendi la cripta e distruggi il falso altare.",
+      'Forgia sorveglia l’abside del rifugio della valle. Hackera la navata, difendi la cripta e distruggi il falso altare.',
     map: 'forest',
     element: 'holy',
     grid: [
@@ -678,7 +678,7 @@ export const missions: readonly Mission[] = [
     id: 21,
     name: 'Catacombe del Duca',
     brief:
-      'Le catacombe del Duca brulicano di morti inquieti. Hackera i due registri, difendi la scala, distruggi la campana che li sveglia e affronta il Duca.',
+      'Le catacombe del Duca brulicano di morti inquieti. Hackera i due registri, difendi la scala, distruggi la campana che li sveglia e affronta Leviatano.',
     map: 'abyss',
     element: 'undead',
     grid: [
@@ -711,7 +711,7 @@ export const missions: readonly Mission[] = [
     id: 22,
     name: "Specchi d'Ombra",
     brief:
-      'Nella vecchia vetreria gli specchi generano ombre. Frantuma i due specchi, hackera il prisma centrale e sfonda la sala del signore delle ombre.',
+      'Nella vecchia vetreria gli specchi replicano le voci. Frantuma i due specchi, hackera il prisma centrale e raggiungi Vulcan nella sala degli specchi.',
     map: 'lava',
     element: 'dark',
     grid: [
@@ -741,7 +741,7 @@ export const missions: readonly Mission[] = [
     id: 23,
     name: 'Lago Ghiacciato',
     brief:
-      'Il lago gelato nasconde la riserva dello sciame. Difendi la pompa sul ghiaccio, hackera la rimessa, distruggi il congelatore e scendi nella tana.',
+      'Il lago gelato nasconde un deposito di unità CQ. Difendi la pompa sul ghiaccio, hackera la rimessa, distruggi il congelatore e scendi nella tana.',
     map: 'forest',
     element: 'ice',
     grid: [
@@ -835,7 +835,7 @@ export const missions: readonly Mission[] = [
     id: 26,
     name: 'Serra Avvelenata',
     brief:
-      'La serra sul colle produce veleno a tonnellate. Hackera la banca dei semi, difendi la cisterna, brucia le due torri di spore e abbatti il custode.',
+      'La serra sul colle produce veleno a tonnellate. Hackera la banca dei semi, difendi la cisterna, brucia le due torri di spore e abbatti Arconte.',
     map: 'rain',
     element: 'toxin',
     grid: [
@@ -932,7 +932,7 @@ export const missions: readonly Mission[] = [
     id: 29,
     name: 'Fonderia delle Campane',
     brief:
-      'La fonderia getta la campana che aprirà il vuoto. Distruggi i due stampi, hackera il campanile, difendi la fossa di colata e ferma il fonditore.',
+      'La fonderia prepara la campana che sigillerà i rifugi. Distruggi i due stampi, hackera il campanile, difendi la fossa di colata e ferma Arconte.',
     map: 'rain',
     element: 'metal',
     grid: [
@@ -966,7 +966,7 @@ export const missions: readonly Mission[] = [
     id: 30,
     name: 'Il Cuore del Nulla',
     brief:
-      "Nel cuore del vuoto finisce ogni pista. Hackera la cripta nord, difendi l'ancora sud, distruggi i due sigilli e affronta il Nulla nel nucleo.",
+      'Nel Nulla si nasconde il Custode. Hackera la cripta nord, difendi l’ancora sud, distruggi i due sigilli e affronta Eclisse nel nucleo.',
     map: 'abyss',
     element: 'void',
     grid: [

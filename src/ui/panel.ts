@@ -131,10 +131,20 @@ export function settings(profile: Profile, changed: () => void, back: () => void
     changed()
   }
   shake.append(toggle)
+  const scenes = el('label', 'option', 'Scene della campagna')
+  const play = el('input')
+  play.type = 'checkbox'
+  play.checked = profile.scenes
+  play.onchange = () => {
+    profile.scenes = play.checked
+    changed()
+  }
+  scenes.append(play)
   section.append(
     quality,
     view,
     shake,
+    scenes,
     el('p', 'muted', 'La qualità grafica si applica alla prossima partita.'),
     button('Fatto', back, 'row primary', 'check'),
   )

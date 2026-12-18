@@ -52,6 +52,7 @@ test('Baku comparison draws both variants, then enters a real mission', async ({
   await page.getByRole('button', { name: 'Conferma' }).click()
   await page.click('#solo')
   await page.getByRole('button', { name: /avvia missione/i }).click()
+  await page.getByRole('button', { name: 'Salta scena' }).click()
   await expect(page.locator('.radar-map')).toBeVisible()
   expect(errors).toEqual([])
 })

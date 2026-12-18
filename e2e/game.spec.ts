@@ -58,6 +58,7 @@ async function prepare(page: Page) {
   await page.goto('/')
   await action(page, /impostazioni/i).click()
   await page.getByRole('combobox').selectOption('low')
+  await page.getByLabel('Scene della campagna').uncheck()
   await action(page, /Fatto/i).click()
 }
 test('configure a cyborg, play, hack, select a mount and pause', async ({ page }) => {
@@ -100,6 +101,9 @@ test('two browsers enter one room and both see combat', async ({ page, browser }
   const messages = [errors(page), errors(guest)]
   try {
     await Promise.all([prepare(page), prepare(guest)])
+    await action(guest, /impostazioni/i).click()
+    await guest.getByLabel('Scene della campagna').check()
+    await action(guest, /Fatto/i).click()
     await action(page, /co-op/i).click()
     await action(page, /crea stanza/i).click()
     await action(page, /crea stanza/i).click()
@@ -109,6 +113,11 @@ test('two browsers enter one room and both see combat', async ({ page, browser }
     await guest.getByLabel('Codice stanza').fill(code!)
     await action(guest, /entra nella stanza/i).click()
     await action(page, /avvia missione/i).click()
+    await expect(guest.locator('.story')).toBeVisible()
+    await expect(page.locator('.story-wait')).toBeVisible()
+    await expect(guest.locator('.story-wait')).toHaveCount(0)
+    await action(guest, 'Salta scena').click()
+    await expect(page.locator('.story-wait')).toHaveCount(0)
     await Promise.all(
       [page, guest].map(async (client) => {
         await expect(client.locator('.status')).toContainText(/Completa gli obiettivi/i)
@@ -381,6 +390,8 @@ test('destroy a crate, mount the drop on the back and promote it without changin
   await expect(slots.last()).toContainText('Railgun')
   await page.setViewportSize({ width: 1024, height: 690 })
   await page.keyboard.press('i')
+  // The simulation opens inventory on the next tick. Send 4 to the dialog, not the HUD.
+  await expect(page.locator('.inventory')).toBeVisible()
   await page.keyboard.press('4')
   // Confirm and pause before a single simulation tick can consume the exchange.
   await action(page, /^Impugna Railgun/).evaluate((node) => {

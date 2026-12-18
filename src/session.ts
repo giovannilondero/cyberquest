@@ -1,3 +1,4 @@
+import { playStory } from './ui/story.ts'
 import { chipsUnlockedBy } from './chips.ts'
 import { evolved, evolutions } from './sim/evolution.ts'
 import { inventory } from './ui/inventory.ts'
@@ -52,6 +53,8 @@ export function startSession({
   controls.weapon(profile.weapon)
   const display = hud(overlay, world, controls, run.map, pause, !!online, openInventory)
   let firstDraw = true
+  let stopStory: (() => void) | undefined
+  let waiting: HTMLElement | undefined
   let view = simulation.view()
   let paused = false,
     finished = false,
@@ -69,7 +72,7 @@ export function startSession({
   let bag: ReturnType<typeof inventory> | undefined
   let fitting: { weapon: number; swap: number } | undefined
   function openInventory() {
-    if (view.phase !== 'fight' || finished || local().hp <= 0) return
+    if (view.phase !== 'fight' || finished || waiting || local().hp <= 0) return
     paused = true
     controls.clear()
     online?.send({ ...neutral, weapon: local().weapon })
@@ -109,6 +112,7 @@ export function startSession({
     )
   }
   function blur() {
+    if (stopStory || waiting) return
     // Preserve a draft selection until the next sample, even when focus moves away.
     if (view.phase !== 'fight' || finished) return
     controls.clear()
@@ -173,6 +177,17 @@ export function startSession({
   }
   function advance(commands: Command[], removed: number[]) {
     if (disposed || finished) return
+    // A slow client may outlive the server's loading window. The first
+    // authoritative frame always takes precedence over local playback.
+    if (stopStory) {
+      stopStory()
+      beginFight()
+    }
+    if (waiting) {
+      waiting.remove()
+      waiting = undefined
+      controls.clear()
+    }
     for (const removedId of removed) {
       const player = view.players.find((p) => p.id === removedId)
       if (player) notify(player.name + ' ha lasciato la partita')
@@ -238,10 +253,19 @@ export function startSession({
   }
   function render(now: number) {
     if (disposed) return
+    if (stopStory) {
+      // Warm the actual world exactly once. Leave the simulation on tick 0.
+      if (firstDraw) {
+        world.draw(view, local(), 0)
+        firstDraw = false
+      }
+      frame = requestAnimationFrame(render)
+      return
+    }
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
     last = now
     if (bag) controls.menu(bag.navigate)
-    if (!paused && !finished) {
+    if (!paused && !finished && !waiting) {
       if (!online) elapsed += dt * HZ
       // Consume pressed edges only when the simulation can accept them.
       if (online || elapsed >= 1) {
@@ -290,30 +314,74 @@ export function startSession({
       }
       if (ending && seconds >= FINALE_SECONDS) {
         dismiss()
-        showReport?.()
+        if (run.mission && profile.scenes && view.phase === 'won') {
+          audio.track('menu')
+          stopStory = playStory(
+            run.mission,
+            'victory',
+            profile,
+            online ? 'squad' : 'solo',
+            () => {
+              stopStory = undefined
+              audio.track('off')
+              showReport?.()
+            },
+            controls,
+          )
+        } else showReport?.()
         return
       }
-      if (firstDraw && online) {
+      if (firstDraw && online && !view.tick) {
         firstDraw = false
         // Give the browser a chance to present the arena before allowing tick 1.
         requestAnimationFrame(() => {
-          if (!disposed) online.loaded()
+          if (!disposed && !view.tick) online.loaded()
         })
       }
     }
     frame = requestAnimationFrame(render)
   }
   canvas.tabIndex = -1
-  canvas.hidden = overlay.hidden = false
+  canvas.hidden = false
   window.addEventListener('blur', blur)
-  resume()
-  audio.ui('start')
-  audio.track('battle')
+  function beginFight() {
+    stopStory = undefined
+    overlay.hidden = false
+    resume()
+    audio.ui('start')
+    audio.track('battle')
+    // Even if the intro was skipped immediately, draw before signalling ready.
+    firstDraw = true
+    if (online && view.tick === 0) {
+      waiting = el('div', 'story-wait', 'In attesa della squadra…')
+      waiting.setAttribute('role', 'status')
+      overlay.after(waiting)
+    }
+  }
+  const mission = run.mission
+  if (mission && profile.scenes && !profile.introduced.includes(mission)) {
+    closePanel()
+    overlay.hidden = true
+    stopStory = playStory(
+      mission,
+      'intro',
+      profile,
+      online ? 'squad' : 'solo',
+      () => {
+        profile.introduced.push(mission)
+        changed()
+        beginFight()
+      },
+      controls,
+    )
+  } else beginFight()
   frame = requestAnimationFrame(render)
   return {
     advance,
     dispose() {
       disposed = true
+      stopStory?.()
+      waiting?.remove()
       dismiss()
       cancelAnimationFrame(frame)
       window.removeEventListener('blur', blur)
