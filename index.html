@@ -9,6 +9,9 @@
     <meta name="theme-color" content="#0b1014" />
     <!-- Critical boot styles: paint the brand frame before app CSS/JS arrive. -->
     <style>
+      /* Register priorities before any split stylesheet can create a layer. */
+      @layer reset, base, layout, components, utilities;
+
       html:not(.booted),
       html:not(.booted) body {
         margin: 0;
@@ -89,8 +92,8 @@
         color: #090f13;
       }
       #boot button:focus-visible {
-        outline: 2px solid #5df6cb;
-        outline-offset: 3px;
+        outline: 0;
+        box-shadow: inset 4px 0 #5df6cb;
       }
       #boot [hidden] {
         display: none;

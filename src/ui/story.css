@@ -208,10 +208,6 @@
     background: #fff;
     color: var(--ink);
   }
-  .story button:focus-visible {
-    outline-color: white;
-    outline-offset: 3px;
-  }
   @media (max-aspect-ratio: 1/1) {
     .story-stage {
       top: 37%;

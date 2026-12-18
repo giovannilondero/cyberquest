@@ -35,6 +35,32 @@ test('keyboard menu, profile persistence, sector selection and accessibility', a
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toBeHidden()
 })
+test('button surfaces survive CSS chunk ordering and keyboard focus stays inside the game', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const solo = page.locator('#solo')
+  const coop = page.locator('#coop')
+  // The story stylesheet can load before the reset in production. A bare
+  // text button still passes visibility and accessibility checks.
+  await expect(solo).toHaveCSS('background-color', 'rgb(255, 89, 38)')
+  await expect(solo).toHaveCSS('font-family', /Barlow Condensed/)
+  await expect(coop).toHaveCSS('background-image', /linear-gradient/)
+  await expect(coop).toHaveCSS('border-left-width', '1px')
+  await solo.focus()
+  await page.keyboard.press('Tab')
+  await expect(coop).toBeFocused()
+  await expect(coop).toHaveCSS('outline-style', 'none')
+  await expect(coop).toHaveCSS('box-shadow', /inset/)
+  await solo.click()
+  await expect(page.locator('.campaign-actions .primary')).toHaveCSS('background-color', 'rgb(255, 89, 38)')
+  await expect(page.locator('.armory-gun').first()).toHaveCSS('border-top-width', '1px')
+  await expect(page.locator('.sheet-head button')).toHaveCSS('outline-style', 'none')
+  await page.getByRole('button', { name: 'Introduzione' }).click()
+  await expect(page.locator('.story-next')).toHaveCSS('background-color', 'rgb(255, 89, 38)')
+  await expect(page.locator('.story-next')).toHaveCSS('outline-style', 'none')
+})
+
 test('on a phone the title and every sector remain reachable', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 720 })
   await page.goto('/')
@@ -73,6 +99,8 @@ test('configure a cyborg, play, hack, select a mount and pause', async ({ page }
   await expect(action(page, /cingoli/i)).toBeVisible()
   await action(page, /avvia missione/i).click()
   await expect(page.locator('#world')).toBeVisible()
+  await page.keyboard.press('w')
+  await expect(page.locator('#world')).toHaveCSS('outline-style', 'none')
   await page.mouse.move(650, 270)
   await expect(page.locator('.reticle')).toBeVisible()
   await expect(page.locator('.radar-map')).toBeVisible()
