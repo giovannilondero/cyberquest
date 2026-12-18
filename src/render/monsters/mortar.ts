@@ -1,3 +1,4 @@
+import type { Models } from '../baku.ts'
 // Mortar: living siege artillery. A squat, heavily plated beetle-tortoise
 // on six stocky legs, carrying a fleshy, ringed launch chimney on its back
 // and a cluster of three glowing ordnance pods. On charge it plants its
@@ -6,7 +7,7 @@
 // and the spent pods deflate.
 
 import { LatheGeometry, Matrix4, SphereGeometry, Vector2 } from 'three'
-import { Kit, blob, horn, limb, plate, ring, roughen } from './geometry.ts'
+import { anatomy, Kit, blob, horn, limb, plate, ring, roughen } from './geometry.ts'
 import {
   at,
   bodyMatrix,
@@ -136,9 +137,9 @@ function pod(): Kit {
   return k
 }
 
-export function mortarRig(): Rig {
+export function mortarRig(models?: Models): Rig {
   const parts = [
-    { geometry: shell().build(), count: 1 },
+    { geometry: anatomy(models, 'mortar', shell).build(), count: 1 },
     { geometry: head().build(), count: 1 },
     { geometry: tube().build(), count: 1 },
     { geometry: pod().build(), count: 3 },

@@ -1,3 +1,4 @@
+import type { Models } from '../baku.ts'
 // Swarm: small, fast biting flier. A wasp-waisted hornet-thing with a
 // glowing, segmented abdomen, oversized compound eyes, hooked mandibles and
 // two pairs of blurred membrane wings. It weaves and banks in flight,
@@ -5,7 +6,7 @@
 // strafing dive with jaws flared.
 
 import { Matrix4, SphereGeometry } from 'three'
-import { Kit, blob, horn, limb, warp } from './geometry.ts'
+import { anatomy, Kit, blob, horn, limb, warp } from './geometry.ts'
 import { at, child, clamp01, trs, type PoseCtx, type Rig } from './rig.ts'
 
 const HOVER = 0.85
@@ -66,12 +67,12 @@ function wing(): Kit {
   return k
 }
 
-export function swarmRig(): Rig {
+export function swarmRig(models?: Models): Rig {
   const mandible = new Kit()
     .add(limb(0.1, 0.02, 0.008, { claw: 0.6, seed: 101, seg: 5 }), { shell: 1, rot: [0, 0, -Math.PI / 2] })
     .build()
   const parts = [
-    { geometry: body().build(), count: 1 },
+    { geometry: anatomy(models, 'swarm', body).build(), count: 1 },
     { geometry: abdomen().build(), count: 1 },
     { geometry: wing().build(), count: 4 },
     { geometry: mandible, count: 2 },

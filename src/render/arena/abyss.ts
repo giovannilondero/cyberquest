@@ -310,7 +310,7 @@ float cs = caus(vW.xz) * smoothstep(-.1, .8, vWN.y);`,
       roughness: 'roughnessFactor = kind == 2. || kind == 3. ? .35 : .8;',
       normal: 'normal = bumpN(normal, bh, 1.);',
       emissive: /* glsl */ `
-totalEmissiveRadiance += c * vec3(.5, .9, 1.) * cs * 1.3;
+totalEmissiveRadiance += c * vec3(.5, .9, 1.) * cs * .87;
 totalEmissiveRadiance += c * glow * (.6 + .4 * sin(uTime * 1.5 + vAux.w * 30.));`,
     },
   )
@@ -409,7 +409,7 @@ float cs = min(caus(p), 1.4) * smoothstep(-25., -2., vW.y) * smoothstep(.2, .7, 
       roughness: 'roughnessFactor = mix(.95, .75, inA * (1. - sanded));',
       normal: /* glsl */ `normal = bumpN(normal, rip * .04 * (1. - inA * (1. - sanded)) + n2 * .015 - (joint + tcrack * .6 + glyph * .5) * (1. - sanded) * .03, 1.);`,
       emissive: /* glsl */ `
-totalEmissiveRadiance += diffuseColor.rgb * vec3(.55, .95, 1.) * cs * 1.6;
+totalEmissiveRadiance += diffuseColor.rgb * vec3(.55, .95, 1.) * cs * .84;
 // bioluminescent border runes
 float edge = 1. - smoothstep(0., .08, abs(sd + .1));
 float run = .5 + .5 * sin((p.x + p.y) * .5 - uTime * 1.6);

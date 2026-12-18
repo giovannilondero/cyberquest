@@ -24,6 +24,7 @@ test('persist the loadout, weapon and local records independently of the default
   const profile = readProfile()
   profile.loadout.legs = 'spider'
   profile.weapon = 3
+  profile.zoom = 125
   profile.wins = 2
   assert.equal(save(profile), true)
   assert.deepEqual(readProfile(), profile)
@@ -86,6 +87,7 @@ test('profiles saved before the campaign migrate without losing anything', () =>
   storage(JSON.stringify(old))
   assert.deepEqual(readProfile(), {
     ...old,
+    zoom: 110,
     loadout: { ...old.loadout, guns: [0, 1, 2, 3] },
     mission: 1,
     completed: [],

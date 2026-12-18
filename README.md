@@ -15,11 +15,13 @@ pnpm dev
 
 Apri l’indirizzo indicato da Vite, di solito [localhost sulla porta 5173](http://localhost:5173). Scegli **Gioca in solo → Campagna**, prepara le armi e premi **Avvia missione**. Se il computer fatica, seleziona **Impostazioni → Grafica → Prestazioni** prima di entrare.
 
+Regola **Impostazioni → Zoom di gioco** dal 90% al 130%, anche in pausa. Il valore iniziale è 110%. Durante gli scontri con i guardiani la visuale si allarga automaticamente per mostrare le raffiche.
+
 ## Confronta i modelli
 
-Nell’[Officina 3D](http://localhost:5173/models.html) puoi ruotare insieme le due versioni del cyborg, provare le otto armi e osservare i quattro guardiani in carica. **Dall’alto** imposta l’inclinazione della telecamera di gioco. Per confrontare le sagome usa **Pausa**, poi trascina o usa la rotella per ingrandire.
+Nell’[Officina 3D](http://localhost:5173/models.html) puoi ruotare insieme le due versioni del cyborg, provare le otto armi, osservare i quattro guardiani in carica e studiare gli otto nemici comuni. Scegli **Orda** per vederne 64 insieme. **Dall’alto** imposta l’inclinazione della telecamera di gioco. Per confrontare le sagome usa **Pausa**, poi trascina o usa la rotella per ingrandire.
 
-[Avvia la variante Baku](http://localhost:5173/?models=baku) oppure limita la prova al [cyborg](http://localhost:5173/?models=cyborg), alle [armi](http://localhost:5173/?models=weapons) o ai [boss](http://localhost:5173/?models=bosses). L’indirizzo normale mantiene i modelli originali. I giocatori nella stessa stanza possono usare varianti diverse.
+Il gioco usa i modelli Baku di serie. Puoi [tornare agli originali](http://localhost:5173/?models=original) oppure limitare la prova al [cyborg](http://localhost:5173/?models=cyborg), alle [armi](http://localhost:5173/?models=weapons), ai [nemici comuni](http://localhost:5173/?models=enemies) o ai [boss](http://localhost:5173/?models=bosses). I giocatori nella stessa stanza possono usare varianti diverse.
 
 Il comando `pnpm models:bench` confronta le due versioni sul computer locale. Consulta [misure e metodo](docs/modelli.md) e [generazione dei GLB](model-source/CONTRACT.md).
 

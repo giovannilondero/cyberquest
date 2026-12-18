@@ -62,7 +62,7 @@ float heat = .55 + .45 * sin(uTime * 1.3 + sdd * 40. + vW.x * .7);
 vec3 lavaC = mix(vec3(1., .3, .04), uAccent, .3);
 if (kd < .5 || (kd > 12.5 && kd < 13.5)) {
   // worn paint / hazard chevrons: worn through in patches, scuffed edges
-  float w = fbm(vW.xz * 1.9 + sdd * 31.) + fbm3(vW.xz * 11.) * .25;
+  float w = fbm(vW.xz * 1.9 + sdd * 31.) + vnoise(vW.xz * 3.) * .25;
   if (w < .44) discard;
   if (kd > 12.5) c = mix(vec3(.025), vec3(.92, .6, .07), step(.5, fract((vW.x + vW.z) * 1.4)));
   c *= (.72 + .32 * pn) * mix(.6, 1., smoothstep(.44, .58, w));
@@ -70,20 +70,20 @@ if (kd < .5 || (kd > 12.5 && kd < 13.5)) {
 } else if (kd < 1.5) {
   int d = int(floor(sdd * 10.));
   if (glyph(uv - .5, d) > 0.) discard;
-  if (fbm(vW.xz * 2.4 + sdd * 9.) + fbm3(vW.xz * 13.) * .2 < .4) discard;
+  if (fbm(vW.xz * 2.4 + sdd * 9.) + vnoise(vW.xz * 3.5) * .2 < .4) discard;
   c *= .7 + .35 * pn; rr = .5;
 } else if (kd < 2.5) {
   // inset LED strip: dark housing, segmented diodes with a travelling pulse
-  float core = smoothstep(.42, .2, abs(uv.y - .5));
+  float core = 1. - smoothstep(.2, .42, abs(uv.y - .5));
   float dio = smoothstep(.15, .35, abs(fract((vW.x + vW.z) * 4.) - .5));
   float pulse = pow(.5 + .5 * sin(uTime * 2.6 - (vW.x + vW.z) * 1.2 + sdd * 6.), 3.);
   c = mix(vec3(.04, .045, .05), uAccent * .4, core);
-  em += uAccent * core * dio * (.7 + 2.4 * pulse);
+  em += uAccent * core * dio * (.34 + .8 * pulse);
   rr = .25; mm = .5;
 } else if (kd < 3.5) {
   // floor grate: frame + slots over a faintly lit sump
   float frame = max(step(.43, abs(uv.x - .5)), step(.38, abs(uv.y - .5)));
-  float slot = step(.42, fract(uv.x * 11.));
+  float slot = mix(.58, step(.42, fract(uv.x * 11.)), 1. - smoothstep(.2,.48,fwidth(uv.x)*11.));
   float solid = max(frame, slot);
   c = mix(vec3(.012), vec3(.2, .21, .23) * (.8 + .4 * pn), solid);
   em += uAccent * (1. - solid) * .12 * (.6 + .4 * sin(uTime * 1.7 + sdd * 9.));
@@ -129,7 +129,7 @@ if (kd < .5 || (kd > 12.5 && kd < 13.5)) {
   float edge = .45 + n * .6;
   al = smoothstep(edge, edge - .3, d) * .85;
   if (al < .01) discard;
-  c *= .55 + .75 * fbm3(vW.xz * 9. + 3.); hh = n * .8; rr = .95;
+  c *= .55 + .75 * vnoise(vW.xz * 3. + 3.); hh = n * .8; rr = .95;
 } else if (kd < 11.5) {
   float rib = .5 + .5 * sin(uv.x * 70.);
   c *= .78 + .3 * rib;
@@ -155,7 +155,9 @@ if (kd < .5 || (kd > 12.5 && kd < 13.5)) {
   if (m < .5 || fbm(vW.xz * 1.9 + 4.) < .38) discard;
   c *= .75 + .3 * pn; rr = .5;
 }
-rr *= uWet;
+// Paint belongs to the road. Keep objective colours and white for live signals.
+if (kd < 1.5 || kd > 14.5 || (kd > 12.5 && kd < 13.5)) al *= .25;
+rr = max(.38, rr * uWet);
 diffuseColor.rgb = c;
 diffuseColor.a = al;
 `
@@ -183,7 +185,7 @@ function material(ctx: Ctx, accent: T.Color, hot: number, wet: number, glow: num
     pre: PRE,
     roughness: 'roughnessFactor = rr;',
     metalness: 'metalnessFactor = mm;',
-    normal: 'normal = bumpN(normal, hh, .3);',
+    normal: 'normal = bumpN(normal, hh, .09);',
     emissive: 'totalEmissiveRadiance += em;',
   })
 }

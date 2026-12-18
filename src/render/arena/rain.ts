@@ -352,7 +352,7 @@ pcol = mix(pcol, vec3(.85, .8, .7), chev); paint = max(paint, chev * .85);
 vec2 kb = vec2(abs(p.x) - 18.2, p.y + 11.3 * sign(p.x));
 float kbox = step(rectSd(kb, vec2(1.6, 1.4)), 0.) * (1. - step(rectSd(kb, vec2(1.42, 1.22)), 0.)) + step(rectSd(kb, vec2(1.42, 1.22)), 0.) * step(.72, fract((kb.x - kb.y) * 1.4));
 pcol = mix(pcol, vec3(.95, .62, .05), kbox); paint = max(paint, clamp(kbox, 0., 1.));
-paint *= wear * (1. - outside);
+paint *= wear * (1. - outside) * .63;
 alb = mix(alb, pcol * (.85 + .15 * n2), paint);
 // wetness / puddles
 float puddle = smoothstep(.56, .64, fbm(p * .16 + 3.) + .22 * vnoise(p * .8) + seam * .12 + strip * .1);
@@ -360,12 +360,12 @@ puddle = max(puddle, (1. - smoothstep(0., 1.2, min(min(p.x - ${RX0}., ${RX1}. - 
 alb *= mix(.6, .18, puddle);
 diffuseColor.rgb = alb;
 `,
-      roughness: /* glsl */ `roughnessFactor = mix(mix(.38, .3, paint) + n2 * .1 - bolt * .2 + skid * .1, .035, puddle);`,
+      roughness: /* glsl */ `roughnessFactor = mix(mix(.38, .3, paint) + n2 * .1 - bolt * .2 + skid * .1, .24, puddle);`,
       metalness: 'metalnessFactor = bolt * .8;',
       normal: /* glsl */ `
 float hgt = n2 * .006 - seam * .02 + paint * .002 - hair * .006 + bolt * .015;
 float rp = ripple(p * 1.7, uTime) + ripple(p * 1.7 + vec2(.5, .37), uTime * 1.13 + .5) + .5 * ripple(p * 2.6 + 9., uTime * 1.3);
-hgt = mix(hgt, rp * .0045, puddle);
+hgt = mix(hgt, rp * .002, puddle);
 normal = bumpN(normal, hgt, 1.);
 `,
       emissive: /* glsl */ `
@@ -381,7 +381,7 @@ vec3 bt = vec3(sx.x, .78, -${HZ + 0.7}); vec3 bb = vec3(sx.x, .78, ${HZ + 0.7});
 vec3 bl = vec3(-${HX + 0.7}, .78, sz.y); vec3 br = vec3(${HX + 0.7}, .78, sz.y);
 refl += beaconRefl(vW, R, bt, chase(bt.xz, uTime)) + beaconRefl(vW, R, bb, chase(bb.xz, uTime));
 refl += beaconRefl(vW, R, bl, chase(bl.xz, uTime)) + beaconRefl(vW, R, br, chase(br.xz, uTime));
-totalEmissiveRadiance += refl * fres * mix(.25, 1.2, puddle);
+totalEmissiveRadiance += refl * fres * mix(.19, .8, puddle);
 // rotating corner beacon sweeps on the floor
 for (int i = 0; i < 4; i++) {
   vec2 c = vec2(i == 0 || i == 2 ? -${HX + 0.9} : ${HX + 0.9}, i < 2 ? -${HZ + 0.9} : ${HZ + 0.9});
@@ -840,7 +840,7 @@ totalEmissiveRadiance += vec3(1., .05, .02) * bl * 12.;
     vel: new THREE.Vector3(2.2, -24, 1.2),
     size: new THREE.Vector2(0.022, 1.0),
     color: new THREE.Color(0.55, 0.65, 0.85),
-    opacity: 0.42,
+    opacity: 0.2,
     mode: 'streak',
   })
   particles(ctx, {
@@ -850,7 +850,7 @@ totalEmissiveRadiance += vec3(1., .05, .02) * bl * 12.;
     vel: new THREE.Vector3(),
     size: new THREE.Vector2(0.22, 0.22),
     color: new THREE.Color(0.55, 0.62, 0.8),
-    opacity: 0.55,
+    opacity: 0.26,
     mode: 'splash',
     rate: 1.7,
     mask: new THREE.Vector4(RX0 + 0.4, RZ0 + 0.4, RX1 - 0.4, RZ1 - 0.4),

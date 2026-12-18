@@ -7,7 +7,7 @@ import { join } from 'node:path'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const bundled = join(root, '.local/bin/ba')
 const cli = process.env.BAKU_CLI || (existsSync(bundled) ? bundled : 'ba')
-const families = ['cyborg', 'weapons', 'bosses']
+const families = ['cyborg', 'weapons', 'bosses', 'enemies']
 const check = process.argv.includes('--check')
 const requested = process.argv.slice(2).filter((arg) => arg !== '--check')
 const out = join(root, 'public/models')

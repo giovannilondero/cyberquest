@@ -24,7 +24,7 @@ export async function decodeModels(family: Family, data: ArrayBuffer): Promise<M
   return parts
 }
 
-export async function loadModels(families: Family[] = ['cyborg', 'weapons', 'bosses']): Promise<Models> {
+export async function loadModels(families: Family[] = Object.keys(groups) as Family[]): Promise<Models> {
   const files = await Promise.all(
     families.map(async (family) => {
       const response = await fetch('/models/' + family + '.glb', { signal: AbortSignal.timeout(12000) })

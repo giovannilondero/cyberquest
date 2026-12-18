@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { Mesh, Vector3 } from 'three'
-import { groups, type Family, type Models } from '../src/render/baku.ts'
+import { mobRigs } from '../src/render/monsters.ts'
+import { mobNames, groups, type Family, type Models } from '../src/render/baku.ts'
 import { decodeModels } from '../src/render/load-models.ts'
 import { createMech } from '../src/render/mech.ts'
 import { WEAPONS } from '../src/render/mech/weapons.ts'
@@ -25,7 +26,7 @@ test('rig contracts reject a GLB in the wrong slot', async () => {
 })
 
 test('baked meshes stay finite, indexed, correctly scaled and within budget', () => {
-  assert.equal(models.size, 17)
+  assert.equal(models.size, 25)
   for (const [name, pieces] of models) {
     let triangles = 0
     for (const { geometry } of pieces) {
@@ -93,10 +94,14 @@ test('both blueprint caches coexist, survive swaps and share only identical vari
   }
 })
 
-for (const map of maps)
-  test('boss replacement keeps animated sockets and materials for ' + map, () => {
-    const a = bossRig(map),
-      b = bossRig(map, models)
+for (const map of [...maps, ...mobNames] as const)
+  test('Baku keeps animated sockets and materials for ' + map, () => {
+    const make = (assets?: Models) =>
+      map === 'rain' || map === 'forest' || map === 'abyss' || map === 'lava'
+        ? bossRig(map, assets)
+        : mobRigs[map](assets)
+    const a = make(),
+      b = make(models)
     try {
       assert.deepEqual(
         a.parts.map((p) => p.count),

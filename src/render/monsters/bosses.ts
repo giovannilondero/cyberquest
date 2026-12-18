@@ -1,4 +1,4 @@
-import { tissue, type Models } from '../baku.ts'
+import type { Models } from '../baku.ts'
 // Biome bosses. Each is a distinct rig at hit radius 2.45:
 //  rain   — Tidecaller: storm siege-crab, tesla spine array, scythe pincers
 //  lava   — Magma Colossus: obsidian-plated quadruped, molten seams, vents
@@ -14,7 +14,7 @@ import {
   Vector3,
   type BufferGeometry,
 } from 'three'
-import { Kit, blob, horn, limb, plate, ring, warp } from './geometry.ts'
+import { anatomy, Kit, blob, horn, limb, plate, ring, warp } from './geometry.ts'
 import type { MapId } from './material.ts'
 import {
   at,
@@ -39,14 +39,6 @@ function hornZ(len: number, r: number, curve = 0.3, flat = 1, seg = 8): BufferGe
 const eyeGeo = (): SphereGeometry => new SphereGeometry(1, 10, 8)
 
 // ===================================================================== rain
-
-function anatomy(models: Models | undefined, part: string, original: () => Kit): Kit {
-  const pieces = models?.get(part)
-  if (!pieces) return original()
-  const kit = new Kit()
-  for (const { geometry, finish } of pieces) kit.add(geometry.clone(), tissue[finish])
-  return kit
-}
 
 function tidecaller(models?: Models): Rig {
   const H = 1.25

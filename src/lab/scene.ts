@@ -3,11 +3,11 @@ import { enemyStats } from '../sim/catalog.ts'
 import { createMech, type Mech, type MechLegs, type MechArmor } from '../render/mech.ts'
 import { createMonsters, type EnemyView, type MonsterMap } from '../render/monsters.ts'
 import { environment } from '../render/studio.ts'
-import type { Models } from '../render/baku.ts'
+import { mobNames as mobs, type Models } from '../render/baku.ts'
 
 export const maps: MonsterMap[] = ['rain', 'lava', 'forest', 'abyss']
 export type Spec = {
-  kind: 'cyborg' | 'gun' | 'rack' | 'boss' | 'squad'
+  kind: 'cyborg' | 'gun' | 'rack' | 'boss' | 'squad' | 'mob' | 'horde'
   index: number
   legs?: MechLegs
   armor?: MechArmor
@@ -37,12 +37,23 @@ export function exhibit(spec: Spec, models: Models | undefined, env: T.Texture |
   scene.environment = env
   scene.environmentIntensity = 0.38
   const { kind, index } = spec
+  const crowd = kind === 'horde'
   const squad = kind === 'squad',
     boss = kind === 'boss',
     gun = kind === 'gun',
     rack = kind === 'rack'
-  const span = squad ? 32 : boss ? 9 : rack ? 4.7 : gun ? 1.95 : 2.9
-  const focus = squad ? 0 : boss ? 1.65 : gun ? 0.07 : rack ? 0 : 1.16
+  const mob = kind === 'mob' ? mobs[index] : undefined
+  const size = mob ? enemyStats[mob].radius : 0
+  const framing = {
+    horde: [30, 0],
+    squad: [32, 0],
+    boss: [9, 1.65],
+    rack: [4.7, 0],
+    gun: [1.95, 0.07],
+    cyborg: [2.9, 1.16],
+    mob: [4.7 * size, mob === 'wisp' || mob === 'swarm' ? 0.95 : size * 0.95],
+  } as const satisfies Record<Spec['kind'], readonly [number, number]>
+  const [span, focus] = framing[kind]
   const fog = new T.Fog(0x121921, 1, 2)
   scene.fog = fog
   const camera = new T.PerspectiveCamera(29, 1, 0.04, 400)
@@ -76,23 +87,40 @@ export function exhibit(spec: Spec, models: Models | undefined, env: T.Texture |
   if (!gun && !rack) scene.add(floor)
   const mechs: Mech[] = []
   const enemies: EnemyView[] = []
-  const horde = boss || squad ? createMonsters(scene, maps[index] ?? 'rain', models) : undefined
+  const horde =
+    boss || squad || mob || crowd ? createMonsters(scene, boss ? maps[index]! : 'rain', models) : undefined
   if (horde) {
-    enemies.push({
-      kind: 'boss',
-      id: 1,
-      x: 0,
-      z: squad ? -4 : 0,
-      yaw: 0,
-      radius: enemyStats.boss.radius,
-      flash: 0,
-      charge: 0,
-    })
+    if (crowd) {
+      // Same number of each species. Order, animation seed and distance match across both views.
+      for (let row = 0; row < 8; row++)
+        for (const [col, kind] of mobs.entries()) {
+          enemies.push({
+            kind,
+            id: row * 8 + col + 1,
+            x: (col - 3.5) * 3.1,
+            z: (row - 3.5) * 3.1,
+            yaw: row * 0.8,
+            radius: enemyStats[kind].radius,
+            flash: 0,
+            charge: 0,
+          })
+        }
+    } else if (mob) enemies.push({ kind: mob, id: 1, x: 0, z: 0, yaw: 0, radius: size, flash: 0, charge: 0 })
+    else
+      enemies.push({
+        kind: 'boss',
+        id: 1,
+        x: 0,
+        z: squad ? -4 : 0,
+        yaw: 0,
+        radius: enemyStats.boss.radius,
+        flash: 0,
+        charge: 0,
+      })
     if (squad) {
-      const kinds = ['crawler', 'spitter', 'brute', 'wisp', 'reaper', 'mortar', 'sniper', 'swarm'] as const
       for (let i = 0; i < 32; i++) {
         const angle = (i * Math.PI) / 16
-        const kind = kinds[i % kinds.length]!
+        const kind = mobs[i % mobs.length]!
         enemies.push({
           kind,
           id: i + 2,
@@ -106,7 +134,7 @@ export function exhibit(spec: Spec, models: Models | undefined, env: T.Texture |
       }
     }
   }
-  for (let i = 0; i < (boss ? 0 : squad ? 4 : 1); i++) {
+  for (let i = 0; i < (boss || mob || crowd ? 0 : squad ? 4 : 1); i++) {
     const mech = createMech(
       spec.legs ?? (['biped', 'tracks', 'spider', 'biped'] as const)[i],
       spec.armor ?? 'medium',
@@ -134,7 +162,9 @@ export function exhibit(spec: Spec, models: Models | undefined, env: T.Texture |
     if (!gun && !rack)
       mechs.forEach((mech, i) => mech.update(time, action ? 0.8 : 0, 0, squad ? i * 2 : index))
     if (horde) {
-      enemies[0]!.charge = action ? 0.5 + 0.48 * Math.sin(2 * time) : 0
+      const charge = action ? 0.5 + 0.48 * Math.sin(2 * time) : 0
+      if (crowd) for (const enemy of enemies) enemy.charge = charge
+      else enemies[0]!.charge = charge
       horde.update(enemies, time)
     }
   }

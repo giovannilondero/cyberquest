@@ -8,12 +8,12 @@ I modelli inclusi funzionano senza installare Blender. Per modificarli serve [Ba
 
 ```sh
 pnpm models:build cyborg
-pnpm models:build weapons bosses
+pnpm models:build weapons enemies bosses
 pnpm models:build --check
 node --test test/baku.test.ts
 ```
 
-Senza argomenti il primo comando rigenera tutti e tre i file. Ogni sessione parte da una scena vuota. Prima della sostituzione lo script controlla triangoli degeneri e bordi non manifold. Con `--check` confronta il risultato byte per byte con i file presenti, senza sovrascriverli. Una versione diversa di Blender potrebbe produrre byte diversi anche per una geometria equivalente.
+Senza argomenti il primo comando rigenera tutti e quattro i file. Per i nemici comuni [enemies.js](enemies.js) unisce le ricette di [predators.js](predators.js) e [ranged.js](ranged.js). Ogni sessione parte da una scena vuota. Prima della sostituzione lo script controlla triangoli degeneri e bordi non manifold. Con `--check` confronta il risultato byte per byte con i file presenti, senza sovrascriverli. Una versione diversa di Blender potrebbe produrre byte diversi anche per una geometria equivalente.
 
 ## Scrivere una parte
 
@@ -26,6 +26,6 @@ Ogni ricetta è un modulo Psychoscript con `export default function build(kit)`.
 - `rod(finitura, da, a, raggio, raggioFinale, segmenti, smusso)` collega due estremi con raggi positivi.
 - `mesh(finitura, vertici, facce, smusso)` richiede facce antiorarie viste dall’esterno.
 
-Ogni nodo esportato ha nome `parte__finitura__indice`. I materiali del GLB servono per l’anteprima. In gioco il caricatore risolve la finitura nella [palette del pilota](../src/render/mech/rig.ts) o nei tre canali del materiale dei boss, che governano emissione, corazza e crepe. Per aggiungere una bocca da fuoco si parte dagli ancoraggi in [weapons.ts](../src/render/mech/weapons.ts).
+Ogni nodo esportato ha nome `parte__finitura__indice`. I materiali del GLB servono per l’anteprima. In gioco il caricatore risolve la finitura nella [palette del pilota](../src/render/mech/rig.ts) o nei tre canali del materiale di nemici e boss, che governano emissione, corazza e crepe. Per aggiungere una bocca da fuoco si parte dagli ancoraggi in [weapons.ts](../src/render/mech/weapons.ts).
 
 Per misure e limiti del confronto vedi [i benchmark](../docs/modelli.md).

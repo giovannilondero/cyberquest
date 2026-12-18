@@ -68,7 +68,7 @@ try {
     const url = new URL(route.request().url())
     if (url.pathname === '/')
       return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Lab</title>' })
-    if (/^\/models\/(cyborg|weapons|bosses)\.glb$/.test(url.pathname))
+    if (/^\/models\/(cyborg|weapons|bosses|enemies)\.glb$/.test(url.pathname))
       return route.fulfill({ path: resolve('public' + url.pathname) })
     return route.abort()
   })

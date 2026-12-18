@@ -1,3 +1,5 @@
+import { createObjects } from '../src/render/objects.ts'
+import { cameraScale } from '../src/render/framing.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { InstancedMesh, Scene, Vector3 } from 'three'
@@ -108,5 +110,41 @@ test('a turret firing on its last tick never flashes the pilot’s gun', () => {
     assert.deepEqual(shots, [4])
   } finally {
     fx.dispose()
+  }
+})
+
+test('zoom changes exploration scale but always leaves the boss volley in view', () => {
+  const wide = cameraScale(90, false)
+  const close = cameraScale(130, false)
+  assert.ok(close < 1 && wide > 1)
+  assert.equal(cameraScale(130, true), cameraScale(90, true))
+  assert.ok(cameraScale(130, true) > wide)
+})
+
+test('crossing a terminal retracts it locally without changing objective progress or radius', () => {
+  const scene = new Scene()
+  const objects = createObjects(scene, true)
+  const ex = createSimulation({
+    map: 'rain',
+    mission: 1,
+    seed: 1,
+    pilots: [{ id: 1, name: 'Test', loadout: standard }],
+  }).view().expedition!
+  const marker = ex.objectives.find((o) => o.kind === 'hack')!
+  marker.progress = 0.4
+  const snapshot = structuredClone(ex)
+  try {
+    objects.update(ex, 0)
+    const group = scene.getObjectByName('objective:hack')!
+    const scale = group.scale.clone()
+    objects.update(ex, 0.1, marker)
+    assert.equal(group.scale.x, scale.x)
+    assert.equal(group.scale.z, scale.z)
+    assert.ok(group.scale.y < scale.y * 0.25)
+    objects.update(ex, 0.2, { x: marker.x + 5, z: marker.z })
+    assert.deepEqual(group.scale, scale)
+    assert.deepEqual(ex, snapshot)
+  } finally {
+    objects.dispose()
   }
 })

@@ -3,9 +3,20 @@ import { C, glowColor, clothColor, type Config } from './mech/rig.ts'
 import type { Kit } from './mech/kit.ts'
 import type { Place } from './monsters/geometry.ts'
 
+export const mobNames = [
+  'crawler',
+  'spitter',
+  'brute',
+  'wisp',
+  'reaper',
+  'mortar',
+  'sniper',
+  'swarm',
+] as const
 export const groups = {
   cyborg: ['head', 'chest', 'pauldron'],
   weapons: Array.from({ length: 8 }, (_, i) => 'weapon' + i),
+  enemies: Array.from<string>(mobNames),
   bosses: ['rain0', 'lava0', 'forest0', 'forest1', 'abyss0', 'abyss1'],
 }
 export type Family = keyof typeof groups
@@ -22,7 +33,7 @@ export const tissue: Record<string, Place> = {
   rim: { shell: 1, glow: 0.18, crack: 0.4 },
 }
 export function knownFinish(group: Family, finish: string) {
-  return group === 'bosses'
+  return group === 'bosses' || group === 'enemies'
     ? Object.hasOwn(tissue, finish)
     : Object.hasOwn(C, finish) ||
         Object.hasOwn(lights, finish) ||

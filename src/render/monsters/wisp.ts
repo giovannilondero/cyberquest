@@ -1,9 +1,10 @@
+import type { Models } from '../baku.ts'
 // Wisp: hovering bio-drone. A naked plasma nucleus held in a chitin cage,
 // four orbiting carapace petals that bloom open as it charges, a counter-
 // rotating spined halo and trailing luminous tendrils.
 
 import { Matrix4, SphereGeometry } from 'three'
-import { Kit, blob, horn, limb, ring, warp } from './geometry.ts'
+import { anatomy, Kit, blob, horn, limb, ring, warp } from './geometry.ts'
 import { at, child, trs, type PoseCtx, type Rig } from './rig.ts'
 
 const HOVER = 1.0
@@ -64,7 +65,7 @@ function halo(): Kit {
   return k
 }
 
-export function wispRig(): Rig {
+export function wispRig(models?: Models): Rig {
   const seg = new Kit()
     .add(limb(SEG_LEN, 0.035, 0.022, { seed: 21, seg: 6 }), { crack: 1, glow: 0.15 })
     .build()
@@ -73,7 +74,7 @@ export function wispRig(): Rig {
     .add(new SphereGeometry(1, 6, 4), { glow: 1, at: [0, 0, SEG_LEN * 0.55], scale: 0.025 })
     .build()
   const parts = [
-    { geometry: core().build(), count: 1 },
+    { geometry: anatomy(models, 'wisp', core).build(), count: 1 },
     { geometry: petal().build(), count: 4 },
     { geometry: halo().build(), count: 1 },
     { geometry: seg, count: TENDRILS * (SEGS - 1) },

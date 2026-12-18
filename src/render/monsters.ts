@@ -1,4 +1,4 @@
-import type { Models } from './baku.ts'
+import { mobNames, type Models } from './baku.ts'
 // Biomechanical alien monsters for the top-down arena.
 //
 // Every kind is a procedural rig of a few rigid parts (carapace, limbs,
@@ -54,22 +54,24 @@ export interface EnemyView {
   charge: number
 }
 
+type GroundPositions = readonly { x: number; z: number }[]
+
 export interface Monsters {
-  update(enemies: readonly EnemyView[], time: number): void
+  update(enemies: readonly EnemyView[], time: number, pilots?: GroundPositions): void
   dispose(): void
 }
 
-const KINDS: readonly MonsterKind[] = [
-  'crawler',
-  'spitter',
-  'brute',
-  'wisp',
-  'boss',
-  'reaper',
-  'sniper',
-  'mortar',
-  'swarm',
-]
+export const mobRigs = {
+  crawler: crawlerRig,
+  spitter: spitterRig,
+  brute: bruteRig,
+  wisp: wispRig,
+  reaper: reaperRig,
+  sniper: sniperRig,
+  mortar: mortarRig,
+  swarm: swarmRig,
+} satisfies Record<Exclude<MonsterKind, 'boss'>, (models?: Models) => Rig>
+const KINDS: readonly MonsterKind[] = [...mobNames, 'boss']
 /** Kinds that fly: soft, small shadows and a stronger lean into turns. */
 const FLIERS: ReadonlySet<MonsterKind> = new Set(['wisp', 'swarm'])
 const SPAWN_TIME = 0.4
@@ -210,21 +212,10 @@ function wrapAngle(a: number): number {
 // ----------------------------------------------------------------- facade ---
 
 export function createMonsters(scene: Scene, map: MonsterMap, models?: Models): Monsters {
-  const rigs: Record<MonsterKind, () => Rig> = {
-    crawler: crawlerRig,
-    spitter: spitterRig,
-    brute: bruteRig,
-    wisp: wispRig,
-    boss: () => bossRig(map, models),
-    reaper: reaperRig,
-    sniper: sniperRig,
-    mortar: mortarRig,
-    swarm: swarmRig,
-  }
   const batches = new Map<MonsterKind, Batch>()
   const glow = new Map<MonsterKind, Color>()
   for (const kind of KINDS) {
-    const rig = rigs[kind]()
+    const rig = kind === 'boss' ? bossRig(map, models) : mobRigs[kind](models)
     const mat = createMonsterMaterial(map, kind, rig.detail)
     batches.set(kind, new Batch(scene, rig, mat, kind === 'boss' ? BOSS_CAP : MOB_CAP, kind))
     glow.set(kind, new Color(PALETTES[map].glow[kind]))
@@ -328,7 +319,7 @@ export function createMonsters(scene: Scene, map: MonsterMap, models?: Models): 
     tr.stamp = frame
   }
 
-  function update(enemies: readonly EnemyView[], time: number): void {
+  function update(enemies: readonly EnemyView[], time: number, pilots?: GroundPositions): void {
     if (disposed) return
     if (Number.isNaN(last)) last = time
     if (time < last) {
@@ -440,6 +431,7 @@ export function createMonsters(scene: Scene, map: MonsterMap, models?: Models): 
     }
 
     for (const b of batches.values()) b.end(time, anchorX, anchorZ)
+    if (pilots) for (const pilot of pilots) ground.shadowAt(pilot.x, pilot.z, 1.55, 1.3)
     ground.end()
   }
 

@@ -1,10 +1,11 @@
+import type { Models } from '../baku.ts'
 // Spitter: artillery organism. A swollen, rib-caged acid sac on four
 // digitigrade legs, a segmented neck carrying a lamprey skull whose four
 // lip-petals peel open as the shot builds. Rears back on charge and snaps
 // forward on release.
 
 import { Matrix4, SphereGeometry, TorusGeometry } from 'three'
-import { Kit, blob, horn, limb, plate, ring } from './geometry.ts'
+import { anatomy, Kit, blob, horn, limb, plate, ring } from './geometry.ts'
 import { at, bodyMatrix, bothSides, child, poseLegs, type LegSpec, type PoseCtx, type Rig } from './rig.ts'
 
 const H = 0.56
@@ -80,14 +81,14 @@ function head(): Kit {
   return k
 }
 
-export function spitterRig(): Rig {
+export function spitterRig(models?: Models): Rig {
   const neck = new Kit()
     .add(limb(NECK_LEN, 0.1, 0.085, { spurs: 1, spurLen: 0.1, seed: 4 }), { shell: 0.6 })
     .build()
   // lip petal: hooked blade pointing forward, hooking inward (toward -Y)
   const petal = new Kit().add(limb(0.2, 0.05, 0.015, { claw: 0.5, seed: 6 }), { shell: 1 }).build()
   const parts = [
-    { geometry: thorax().build(), count: 1 },
+    { geometry: anatomy(models, 'spitter', thorax).build(), count: 1 },
     { geometry: sac().build(), count: 1 },
     { geometry: neck, count: NECK },
     { geometry: head().build(), count: 1 },

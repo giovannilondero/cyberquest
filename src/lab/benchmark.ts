@@ -1,3 +1,4 @@
+import { pitch as gameplayPitch } from '../render/framing.ts'
 import { createWorld } from '../render/world.ts'
 import { readProfile } from '../profile.ts'
 import type { Run, View } from '../game.ts'
@@ -11,6 +12,7 @@ const specs: Spec[] = [
   { kind: 'cyborg', index: 0 },
   { kind: 'rack', index: 0 },
   ...maps.map((_, index) => ({ kind: 'boss' as const, index })),
+  { kind: 'horde', index: 0 },
   { kind: 'squad', index: 0 },
 ]
 const warmup = 24
@@ -90,8 +92,9 @@ export async function benchmark(high: boolean, samples: number) {
         spec.kind === 'cyborg' ? new Map([...models].filter(([id]) => groups.cyborg.includes(id))) : models
       const make = (assets: Models | undefined) => {
         const view = exhibit(spec, assets, env)
-        const pitch = spec.kind === 'squad' ? 1.082 : spec.kind === 'boss' ? 0.63 : 0.19
-        view.frame(width / height, spec.kind === 'rack' || spec.kind === 'squad' ? 0 : -0.48, pitch, 1)
+        const overhead = spec.kind === 'squad' || spec.kind === 'horde'
+        const pitch = overhead ? gameplayPitch : spec.kind === 'boss' ? 0.63 : 0.19
+        view.frame(width / height, spec.kind === 'rack' || overhead ? 0 : -0.48, pitch, 1)
         return { view, ms: [] as number[], triangles: 0, calls: 0 }
       }
       const a = make(undefined),

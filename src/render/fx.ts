@@ -1340,9 +1340,9 @@ export function createEffects(
           1,
           seed,
         )
-        glow.push(x, y, z, 0, 0, 0, HOSTILE[0], HOSTILE[1], HOSTILE[2], 0.21, hw * 2.1, S.soft, 0, seed)
+        glow.push(x, y, z, 0, 0, 0, HOSTILE[0], HOSTILE[1], HOSTILE[2], 0.14, hw * 1.7, S.soft, 0, seed)
         glow.push(x, y, z, 0, 0, 0, HOSTILE[0], HOSTILE[1], HOSTILE[2], 1.25, hw, S.orb, 0, seed)
-        ground.push(x, 0.03, z, HOSTILE[0], HOSTILE[1], HOSTILE[2], 0.17, hw * 2.8, G.pool, 0, 0)
+        ground.push(x, 0.03, z, HOSTILE[0], HOSTILE[1], HOSTILE[2], 0.12, hw * 2.15, G.pool, 0, 0)
         break
       }
       case 'rifle': {
@@ -1482,9 +1482,24 @@ export function createEffects(
           1,
           seed,
         )
-        glow.push(x, y, z, 0, 0, 0, GREEN[0], GREEN[1], GREEN[2], 1.6 * flick, hw, S.orb, 0, seed)
-        glow.push(x, y, z, 0, 0, 0, GREEN_HOT[0], GREEN_HOT[1], GREEN_HOT[2], 1.1, hw * 2, S.ring, 0, seed)
-        ground.push(x, 0.03, z, GREEN[0], GREEN[1], GREEN[2], 0.32, hw * 3, G.pool, 0, 0)
+        glow.push(x, y, z, 0, 0, 0, GREEN[0], GREEN[1], GREEN[2], 1.18 * flick, hw * 0.82, S.orb, 0, seed)
+        glow.push(
+          x,
+          y,
+          z,
+          0,
+          0,
+          0,
+          GREEN_HOT[0],
+          GREEN_HOT[1],
+          GREEN_HOT[2],
+          0.56,
+          hw * 1.46,
+          S.ring,
+          0,
+          seed,
+        )
+        ground.push(x, 0.03, z, GREEN[0], GREEN[1], GREEN[2], 0.16, hw * 2.2, G.pool, 0, 0)
         if (Math.random() < dt * 12 * q) {
           sparks.add({
             x: x + rnd(-0.25, 0.25),

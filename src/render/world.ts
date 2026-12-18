@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { getMission } from '../campaign.ts'
+import { pitch, cameraScale } from './framing.ts'
 import { gunAt } from '../game.ts'
 import { createObjects } from './objects.ts'
 import { createTerrain } from './terrain.ts'
@@ -17,11 +18,18 @@ import type { Run, View, Player } from '../game.ts'
 import type { Profile } from '../profile.ts'
 
 const accents = [0xff561c, 0x33dfff, 0x91fd42, 0xc17aff]
-const pitch = T.MathUtils.degToRad(62)
 function postprocess(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera) {
-  const composer = new EffectComposer(renderer)
+  // The scene is drawn into the composer, not the canvas. Request samples
+  // on the actual HDR target and respect the driver's per-format limit.
+  const gl = renderer.getContext() as WebGL2RenderingContext
+  const supported: Int32Array = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) ?? []
+  const samples = Math.max(0, ...Array.from(supported).filter((n) => n <= 4))
+  const composer = new EffectComposer(
+    renderer,
+    new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples }),
+  )
   composer.addPass(new RenderPass(scene, camera))
-  composer.addPass(new UnrealBloomPass(new T.Vector2(1, 1), 0.2, 0.22, 1.15))
+  composer.addPass(new UnrealBloomPass(new T.Vector2(1, 1), 0.135, 0.15, 1.3))
   composer.addPass(new OutputPass())
   return composer
 }
@@ -38,7 +46,7 @@ export function createWorld(
     (profile.quality === 'auto' &&
       navigator.hardwareConcurrency >= 6 &&
       !matchMedia('(pointer:coarse)').matches)
-  const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance', antialias: high })
+  const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = run.map === 'forest' ? 0.78 : run.map === 'abyss' ? 0.95 : 1.13
   renderer.shadowMap.enabled = high
@@ -65,7 +73,7 @@ export function createWorld(
     mechs.set(p.id, m)
   }
   const composer = high ? postprocess(renderer, scene, camera) : null
-  let quality = high ? 1 : 0.9,
+  let quality = 1,
     slow = 0,
     frames = 0
   let distance = 34,
@@ -73,7 +81,7 @@ export function createWorld(
   function resize() {
     const w = Math.max(1, innerWidth),
       h = Math.max(1, innerHeight)
-    const dpr = Math.min(devicePixelRatio, Math.sqrt((high ? 2_600_000 : 1_300_000) / (w * h)), 1.6) * quality
+    const dpr = Math.min(devicePixelRatio, Math.sqrt((high ? 3_800_000 : 1_300_000) / (w * h)), 1.6) * quality
     renderer.setPixelRatio(dpr)
     renderer.setSize(w, h, false)
     composer?.setPixelRatio(dpr)
@@ -141,12 +149,14 @@ export function createWorld(
       const limitX = Math.min(7, camera.aspect * 6)
       const focusX = boss ? p.x + T.MathUtils.clamp((boss.x - p.x) * 0.45, -limitX, limitX) : p.x
       const focusZ = boss ? p.z + T.MathUtils.clamp((boss.z - p.z) * 0.46, -5.5, 5.5) : p.z
-      framing += ((boss ? 1.19 : 1) - framing) * (frames ? 1 - Math.exp(-3 * dt) : 1)
+      // Preserve the full boss pattern even at the closest exploration zoom.
+      const targetFraming = cameraScale(profile.zoom, !!boss)
+      framing += (targetFraming - framing) * (frames ? 1 - Math.exp(-3 * dt) : 1)
       cx += ((mission ? focusX : T.MathUtils.clamp(focusX, -16, 16)) - cx) * ease
       cz += ((mission ? focusZ : T.MathUtils.clamp(focusZ, -12, 12)) - cz) * ease
       position()
       arena.update(time, p.x, p.z)
-      if (view.expedition) objects?.update(view.expedition, time)
+      if (view.expedition) objects?.update(view.expedition, time, p)
       for (const [key, mech] of mechs) {
         const player = view.players.find((v) => v.id === key)
         mech.root.visible = !!player
@@ -155,7 +165,7 @@ export function createWorld(
         mech.root.rotation.set(0, player.yaw, player.hp <= 0 ? 1.27 : 0, 'YXZ')
         mech.update(time, 0, player.recoil, gunAt(player.loadout, player.weapon), player)
       }
-      monsters.update(view.enemies, time)
+      monsters.update(view.enemies, time, view.players)
       fx.update(view, dt, id)
       if (composer) composer.render(dt)
       else renderer.render(scene, camera)

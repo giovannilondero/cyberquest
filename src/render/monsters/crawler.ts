@@ -1,9 +1,10 @@
+import type { Models } from '../baku.ts'
 // Crawler: low, fast six-legged hunter. Overlapping dorsal plates with a
 // spined keel, glowing spiracle weak spots along the flanks, snapping
 // mandibles and a raised stinger tail. Rears and flares when charging.
 
 import { Matrix4, SphereGeometry } from 'three'
-import { Kit, blob, horn, limb, plate } from './geometry.ts'
+import { anatomy, Kit, blob, horn, limb, plate } from './geometry.ts'
 import { at, bodyMatrix, bothSides, child, poseLegs, type LegSpec, type PoseCtx, type Rig } from './rig.ts'
 
 const H = 0.34
@@ -73,12 +74,12 @@ function tail(): Kit {
   return k
 }
 
-export function crawlerRig(): Rig {
+export function crawlerRig(models?: Models): Rig {
   const mandible = new Kit()
     .add(limb(0.24, 0.045, 0.018, { claw: 0.55, seed: 3 }), { shell: 1, rot: [0, 0, -Math.PI / 2] })
     .build()
   const parts = [
-    { geometry: body().build(), count: 1 },
+    { geometry: anatomy(models, 'crawler', body).build(), count: 1 },
     { geometry: tail().build(), count: 1 },
     { geometry: mandible, count: 2 },
     {

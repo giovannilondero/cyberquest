@@ -25,6 +25,7 @@ const Stored = Schema.Struct({
   music: volume,
   sfx: volume,
   muted: Schema.Boolean,
+  zoom: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 90, maximum: 130 }))),
   quality: Schema.Literals(['auto', 'high', 'low']),
   shake: Schema.Boolean,
   kills: record,
@@ -50,6 +51,7 @@ const fresh = (): Profile => ({
   music: 0.35,
   sfx: 0.55,
   muted: false,
+  zoom: 110,
   quality: 'auto',
   shake: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
   kills: 0,
@@ -63,6 +65,7 @@ function migrate(stored: typeof Stored.Type): Profile {
   const { loadout, mission, completed, ...rest } = stored
   return {
     ...rest,
+    zoom: stored.zoom ?? 110,
     loadout: { ...loadout, guns: [...(loadout.guns ?? defaultGuns)] },
     mission: mission ?? 1,
     completed: [...(completed ?? [])],

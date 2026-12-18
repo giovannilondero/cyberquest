@@ -1,10 +1,11 @@
+import type { Models } from '../baku.ts'
 // Brute: hunched siege beast. A massive spined dorsal shell and horned
 // pauldrons over a glowing reactor-heart caged by ribs, knuckle-walking on
 // two hammer-fisted arms with short stocky hind legs. Raises both fists
 // overhead while charging and slams them down on release.
 
 import { Matrix4, SphereGeometry, Vector3 } from 'three'
-import { Kit, blob, horn, limb, plate } from './geometry.ts'
+import { anatomy, Kit, blob, horn, limb, plate } from './geometry.ts'
 import {
   at,
   bodyMatrix,
@@ -134,9 +135,9 @@ function forearm(): Kit {
   return k
 }
 
-export function bruteRig(): Rig {
+export function bruteRig(models?: Models): Rig {
   const parts = [
-    { geometry: torso().build(), count: 1 },
+    { geometry: anatomy(models, 'brute', torso).build(), count: 1 },
     {
       geometry: new Kit()
         .add(limb(ARM_A, 0.17, 0.14, { spurs: 1, spurLen: 0.18, seed: 15 }), { shell: 0.7 })

@@ -6,7 +6,7 @@ import type { World } from '../render/world.ts'
 import type { Input } from '../input.ts'
 import type { Expedition, Gear, Mission, Objective } from '../mission.ts'
 import { elements, getMission } from '../campaign.ts'
-import { creditColor, lootColor, objectiveColor, radar } from './radar.ts'
+import { lootColor, objectiveColor, radar } from './radar.ts'
 
 const gearNames: Record<Gear, string> = {
   medkit: 'Kit medico',
@@ -25,7 +25,7 @@ const stages = {
   boss: 'Abbatti il boss',
 } as const
 /** Distance at which loot gets an on-screen label. */
-const lootRange = 14
+const lootRange = 7
 const near = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 
 function text(node: HTMLElement, value: string) {
@@ -181,30 +181,6 @@ export function hud(
     ctx.fillStyle = color
     ctx.fillRect(x - width / 2, y, width * Math.min(1, Math.max(0, value)), 4)
   }
-  // Ground ring of an objective's activation radius, solid when the pilot is inside.
-  function ring(x: number, z: number, radius: number, color: string, inside: boolean, tick: number) {
-    if (!ctx || radius <= 0) return
-    ctx.beginPath()
-    for (let i = 0; i <= 40; i++) {
-      const a = (i / 40) * Math.PI * 2
-      const s = world.project(x + Math.cos(a) * radius, 0.05, z + Math.sin(a) * radius)
-      if (i) ctx.lineTo(s.x, s.y)
-      else ctx.moveTo(s.x, s.y)
-    }
-    ctx.setLineDash(inside ? [] : [10, 7])
-    ctx.lineDashOffset = -tick / 2
-    ctx.lineWidth = 5
-    ctx.strokeStyle = '#000000b0'
-    ctx.stroke()
-    ctx.lineWidth = 2.5
-    ctx.strokeStyle = color
-    ctx.stroke()
-    if (inside) {
-      ctx.fillStyle = color + '22'
-      ctx.fill()
-    }
-    ctx.setLineDash([])
-  }
   // Big offscreen arrow with the distance, for mission targets.
   function guide(x: number, y: number, w: number, h: number, color: string, glyph: string, metres: number) {
     if (!ctx) return
@@ -241,8 +217,9 @@ export function hud(
       if (o.progress >= 1) continue
       const goal = goals[o.kind]
       const color = objectiveColor[o.kind]
-      const inside = near(o, p) <= goal.radius
-      if (near(o, p) < 38) ring(o.x, o.z, goal.radius, color, inside, view.tick)
+      // The ground shader already marks the exact radius. Inside it, the
+      // contextual hint shows progress without covering the pilot.
+      if (goal.radius && near(o, p) <= goal.radius) continue
       const s = world.project(o.x, 2.4, o.z)
       const letter = o.kind === 'hack' ? 'H' : o.kind === 'defend' ? 'D' : 'X'
       if (!onScreen(s, w, h)) {
@@ -260,18 +237,16 @@ export function hud(
       meter(s.x, s.y - 4, 64, gate.hp / gate.maxHp, '#ff9d2e')
     }
     for (const drop of e.drops) {
-      if (near(drop, p) > lootRange) continue
+      if (drop.kind === 'credits' || near(drop, p) > lootRange) continue
       const s = world.project(drop.x, 1.4, drop.z)
       if (!onScreen(s, w, h)) continue
-      if (drop.kind === 'credits') caption('+' + drop.value + ' crediti', s.x, s.y, creditColor, 14)
-      else
-        caption(
-          gearNames[drop.kind] + (p.gear ? ' · slot pieno, usa F' : ' · raccogli'),
-          s.x,
-          s.y,
-          p.gear ? '#b9c7cf' : lootColor,
-          14,
-        )
+      caption(
+        gearNames[drop.kind] + (p.gear ? ' · slot pieno, usa F' : ' · raccogli'),
+        s.x,
+        s.y,
+        p.gear ? '#b9c7cf' : lootColor,
+        14,
+      )
     }
     if (e.stage === 'hunt' && !view.enemies.some((b) => b.kind === 'boss')) {
       const s = world.project(e.boss.x, 2.5, e.boss.z)

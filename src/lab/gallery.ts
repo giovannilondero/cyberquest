@@ -1,7 +1,9 @@
+import { pitch as gameplayPitch } from '../render/framing.ts'
 import '@fontsource/barlow/latin-500.css'
 import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './gallery.css'
+import { mobNames } from '../render/baku.ts'
 import { arsenal, modules, sectors } from '../ui/labels.ts'
 import { loadModels } from '../render/load-models.ts'
 import { exhibit, lights, maps, type Spec } from './scene.ts'
@@ -21,11 +23,23 @@ function select(id: string, values: Record<string, string>) {
   return select
 }
 const guns = Object.fromEntries(arsenal.map((name, i) => ['gun' + i, name]))
+const enemyLabels = {
+  crawler: 'Predatore',
+  spitter: 'Sputatore',
+  brute: 'Colosso',
+  wisp: 'Fuoco fatuo',
+  reaper: 'Mietitore',
+  mortar: 'Mortaio',
+  sniper: 'Cecchino',
+  swarm: 'Sciame',
+}
 const target = select('target', {
   cyborg: 'Cyborg',
   ...guns,
   rack: 'Arsenale',
   ...Object.fromEntries(maps.map((id, i) => ['boss' + i, sectors[id].boss])),
+  ...Object.fromEntries(mobNames.map((id, i) => ['mob' + i, enemyLabels[id]])),
+  horde: 'Orda',
   squad: 'Squadra',
 })
 const chassis = select('chassis', modules.legs)
@@ -48,10 +62,11 @@ async function init() {
   function resetView() {
     cameraDirty = true
     const value = target.value
-    yaw = value.startsWith('gun') ? 0.24 : value === 'rack' || value === 'squad' ? 0 : -0.48
-    pitch = value === 'squad' ? 1.082 : value.startsWith('boss') ? 0.63 : 0.19
+    const overhead = value === 'squad' || value === 'horde'
+    yaw = value.startsWith('gun') ? 0.24 : value === 'rack' || overhead ? 0 : -0.48
+    pitch = overhead ? gameplayPitch : value.startsWith('boss') || value.startsWith('mob') ? 0.63 : 0.19
     zoom = 1
-    top.ariaPressed = String(value === 'squad')
+    top.ariaPressed = String(overhead)
   }
   function rebuild() {
     const value = target.value
@@ -86,7 +101,7 @@ async function init() {
   top.onclick = () => {
     cameraDirty = true
     toggle(top)
-    pitch = top.ariaPressed === 'true' ? (Math.PI * 62) / 180 : 0.2
+    pitch = top.ariaPressed === 'true' ? gameplayPitch : 0.2
   }
   canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId)
   canvas.onpointermove = (e) => {

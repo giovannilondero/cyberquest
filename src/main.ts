@@ -27,9 +27,12 @@ let session: ReturnType<typeof startSession> | undefined
 let connection: Connection | undefined
 let loading = 0
 const variant = new URLSearchParams(location.search).get('models')
-const family = variant === 'cyborg' || variant === 'weapons' || variant === 'bosses' ? variant : undefined
+const family =
+  variant === 'cyborg' || variant === 'weapons' || variant === 'bosses' || variant === 'enemies'
+    ? variant
+    : undefined
 const assets =
-  variant === 'baku' || family
+  variant === null || variant === 'baku' || family
     ? import('./render/load-models.ts')
         .then((m) => m.loadModels(family ? [family] : undefined))
         .catch((error) => {
@@ -38,6 +41,23 @@ const assets =
           return undefined
         })
     : undefined
+
+// A slow model download must not hold up the lobby. Finish it in the
+// background, then use the new rig at the next scene boundary.
+async function sceneModels() {
+  if (!assets || variant !== null) return assets
+  let timer: number | undefined
+  try {
+    return await Promise.race([
+      assets,
+      new Promise<undefined>((resolve) => {
+        timer = window.setTimeout(() => resolve(undefined), 1500)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 function sync() {
   get('alias').textContent = profile.name
@@ -80,7 +100,7 @@ async function hangar(done: () => void) {
   const request = ++loading
   openPanel('Caricamento…', 'Hangar', done)
   try {
-    const [{ studio }, models] = await Promise.all([import('./render/studio.ts'), assets])
+    const [{ studio }, models] = await Promise.all([import('./render/studio.ts'), sceneModels()])
     if (request !== loading) return
     const canvas = el('canvas')
     const preview = studio(canvas, profile.quality !== 'low', models)
@@ -140,7 +160,7 @@ async function solo() {
   changed()
   openPanel('Connessione…', 'In solo', home)
   try {
-    const [{ startSession }, models] = await Promise.all([import('./session.ts'), assets])
+    const [{ startSession }, models] = await Promise.all([import('./session.ts'), sceneModels()])
     if (request !== loading) return
     start(
       startSession,
@@ -163,7 +183,7 @@ async function lobby(code: string) {
   changed()
   updateLobby = room(coop, () => connection?.start())
   try {
-    const [{ startSession }, models] = await Promise.all([import('./session.ts'), assets])
+    const [{ startSession }, models] = await Promise.all([import('./session.ts'), sceneModels()])
     if (request !== loading) return
     connection = connect(
       {

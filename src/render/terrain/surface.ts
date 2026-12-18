@@ -52,7 +52,10 @@ float sd = vSd;
 vec3 colF; vec3 colW; float rF; float rW; float hF = 0.; float hW = 0.; float mF = 0.; float mW = 0.;
 vec3 emi = vec3(0.);
 float n1 = fbm(P * .35);
-float n2 = fbm3(P * 2.3 + 7.);
+// Retain broad material variation, suppress microrelief below a few pixels.
+float footprint = max(length(dFdx(P)), length(dFdy(P)));
+float detail = 1. - smoothstep(.018, .06, footprint);
+float n2 = .44 + (fbm3(P * 1.35 + 7.) - .44) * (.36 + .42 * detail);
 #if defined(B_RAIN)
   // ---- wet industrial plaza: poured panels, drains, hazard paint, puddles with rain rings
   vec2 q = P + 4.;
@@ -61,21 +64,21 @@ float n2 = fbm3(P * 2.3 + 7.);
   float hc = hash12(cell);
   float seam = smoothstep(-.07, -.02, rectSd(f, vec2(1.98)));
   colF = mix(vec3(.085, .09, .1), vec3(.16, .16, .17), hc * .6 + n1 * .5) * (.85 + n2 * .3);
-  colF *= 1. - seam * .55;
+  colF *= 1. - seam * .4;
   rF = .72 + n2 * .2;
-  hF = -seam * .6 + n2 * .08;
+  hF = -seam * .09 + n2 * .035;
   // bolted steel plates on a quarter of the panels
   float plate = step(.78, hc);
   float tread = abs(fract((f.x + f.y) * 2.6) - .5) * abs(fract((f.x - f.y) * 2.6) - .5);
   colF = mix(colF, vec3(.2, .21, .23) * (.8 + n2 * .4), plate * (1. - seam));
-  hF += plate * smoothstep(.02, .06, tread) * .25;
-  mF = plate * .75;
+  hF += plate * smoothstep(.02, .06, tread) * .067 * detail;
+  mF = plate * .48;
   // drain grates
   float dr = length(f - vec2(.9, -.8));
   float grate = step(.88, fract(hc * 13.7)) * fade(.5, .46, dr);
   float slots = step(.5, fract(f.x * 7.));
   colF = mix(colF, vec3(.03) + slots * .05, grate);
-  hF -= grate * (1. - slots) * .6;
+  hF -= grate * (1. - slots) * .09;
   mF = max(mF, grate * .8);
   // painted tile codes + hazard chevrons along the barrier foot
   vec2 tc = mod(P + 4., 8.) - 4.;
@@ -85,15 +88,15 @@ float n2 = fbm3(P * 2.3 + 7.);
   float wear = smoothstep(.25, .6, fbm(P * 1.7 + 3.));
   vec3 paint = mix(vec3(.02), vec3(.95, .62, .06), chev);
   colF = mix(colF, paint * .8, band * wear);
-  colF = mix(colF, vec3(.65, .67, .7), ring * wear * .6);
+  colF = mix(colF, vec3(.65, .67, .7), ring * wear * .18);
   // puddles (glossy, dark) with animated rain rings
   float pud = smoothstep(.56, .62, fbm3(P * .11) + .12 * n2) * (1. - seam * .7);
   vec2 g = floor(P * 1.4); vec2 lf = fract(P * 1.4) - .5 - (hash22(g) - .5) * .5;
   float ph = fract(uTime * .85 + hash12(g));
   float rr = fade(.035, 0., abs(length(lf) - ph * .48)) * (1. - ph);
   colF = mix(colF, colF * .45, pud);
-  rF = mix(rF, .05, pud);
-  hF = mix(hF, rr * .21, pud);
+  rF = mix(rF, .31, pud);
+  hF = mix(hF, rr * .018 * detail, pud);
   // accent guide light at the foot of every barrier
   emi += uAccent * fade(.1, 0., abs(sd + .32)) * (1.6 + .6 * sin(uTime * 2.3 - (P.x + P.y) * .35));
   // walls: board-formed concrete with rain streaks and an inset light strip
@@ -111,15 +114,15 @@ float n2 = fbm3(P * 2.3 + 7.);
   vec3 v = voronoi(P * .32 + fbm3(P * .4) * .8);
   float crack = fade(.07, .0, v.y);
   float fine = fade(.035, 0., voronoi(P * 1.4 + 3.).y) * smoothstep(.4, .6, n1);
-  colF = mix(vec3(.07, .062, .06), vec3(.19, .17, .155), v.z * .5 + n2 * .3 + n1 * .3);
+  colF = mix(vec3(.07, .062, .06), vec3(.19, .17, .155), v.z * .27 + n2 * .3 + n1 * .3);
   colF = mix(colF, vec3(.36, .34, .32), smoothstep(.6, .85, fbm3(P * .17 - 3.)) * .7);
-  colF = mix(colF, vec3(.02, .015, .015), max(crack * .85, fine * .5));
+  colF = mix(colF, vec3(.02, .015, .015), max(crack * .85, fine * .27));
   rF = .86 - v.z * .15;
   hF = -crack * .7 - fine * .25 + n2 * .2 + v.x * .15;
   float heat = .55 + .45 * sin(uTime * 1.3 + v.z * 30. + n1 * 6.);
   float hot = smoothstep(.55, .72, fbm3(P * .09 + 4.));
   vec3 lavaC = mix(vec3(1., .3, .04), uAccent, .3);
-  emi += lavaC * crack * heat * hot * 1.8 + lavaC * crack * .05;
+  emi += lavaC * crack * heat * hot * .45 + lavaC * crack * .05;
   emi += lavaC * fade(.3, 0., abs(sd + .2)) * .6 * (.6 + .4 * heat);
   float strata = sin(vW.y * 5. + fbm(vec2(dot(P, vec2(.6, .8)) * .7, vW.y)) * 5.);
   colW = mix(vec3(.025, .022, .024), vec3(.09, .065, .055), .5 + .5 * strata) * (.7 + n2 * .5);
@@ -148,8 +151,8 @@ float n2 = fbm3(P * 2.3 + 7.);
   vec3 st = voronoi(P * .75);
   float path = fade(-2.4, -3.6, sd + n1 * 1.2);
   float stone = smoothstep(.05, .16, st.y) * path;
-  colF = mix(colF, vec3(.22, .23, .2) * (.7 + st.z * .5) * (.8 + n2 * .3), stone);
-  hF += stone * (.5 + n2 * .3);
+  colF = mix(colF, vec3(.22, .23, .2) * (.7 + st.z * .32) * (.8 + n2 * .3), stone);
+  hF += stone * (.26 + n2 * .18);
   rF = mix(rF, .7, stone);
   float rock = fbm(vW.xz * .9 + vW.y * .7);
   colW = mix(vec3(.13, .13, .12), vec3(.25, .25, .22), rock) * (.8 + n2 * .3);
@@ -169,7 +172,7 @@ float n2 = fbm3(P * 2.3 + 7.);
   rF = .92;
   vec3 sh = voronoi(P * 1.6);
   float shell = step(.9, sh.z) * fade(.22, .12, sh.x);
-  colF = mix(colF, vec3(.55, .48, .42), shell);
+  colF = mix(colF, vec3(.55, .48, .42), shell * .35);
   vec3 rv = voronoi(vec2(dot(P, vec2(.7071)) * 1.3, vW.y * 1.3) + P * .3);
   colW = mix(vec3(.06, .1, .11), vec3(.16, .2, .18), fbm(P * .8 + vW.y)) * (.8 + n2 * .3);
   colW = mix(colW, vec3(.03, .05, .06), fade(.2, .05, rv.x) * .7);
@@ -182,7 +185,7 @@ float n2 = fbm3(P * 2.3 + 7.);
   colW = mix(colW, vec3(.0, .01, .02), trench);
   emi += uAccent * trench * smoothstep(.85, 1., voronoi(P * 3.).z) * .5;
   float cst = min(caustic(mod(P * .3, 6.2831) - 250., uTime * .55), 2.) * (.5 + .5 * up);
-  emi += vec3(.25, .65, .75) * cst * .45;
+  emi += vec3(.25, .65, .75) * cst * .16;
   emi += uAccent * fade(.14, 0., abs(sd + .25)) * .55;
 #endif
 // Ambient occlusion at wall feet and mottled large-scale lighting.
@@ -195,8 +198,8 @@ float cloud = fbm3(P * .09 + vec2(uTime * .021, 0.));
   vec2 mirror = P + vec2(.4, .55) * (n2 + rr) + cloud * 1.5;
   float signage = pow(max(0.,cos(mirror.x*.87+sin(mirror.y*.3))),12.);
   vec3 neon = mix(vec3(.032,.27,.54),vec3(.69,.14,.026),smoothstep(.4,.65,cloud));
-  emi += neon * wet * signage * (.12+.55*n1) * smoothstep(.3,.55,n2) * fl;
-  colF *= vec3(.54,.62,.75) * (.6+.55*cloud);
+  emi += neon * wet * signage * (.08+.27*n1) * smoothstep(.3,.55,n2) * fl;
+  colF *= vec3(.43,.5,.61) * (.6+.55*cloud);
   // Hairline rubber scuffs and stippled runoff collect between plates.
   float rubber = fade(.12,.03,abs(fract(dot(P,vec2(.14,.08))+cloud*.19)-.5)-.04);
   colF *= 1.-rubber*.38*smoothstep(.35,.58,n2);
@@ -204,22 +207,22 @@ float cloud = fbm3(P * .09 + vec2(uTime * .021, 0.));
   vec3 moltenEdge=vec3(1.,.125,.009);
   float fissure=fade(.067,.0,v.y);
   float heatMap=smoothstep(.18,.67,n1+cloud*.3);
-  emi += moltenEdge*fl*heatMap*(.12*fade(.3,.03,v.y)+fissure*(.48+heat*1.35));
+  emi += moltenEdge*fl*heatMap*(.048*fade(.3,.03,v.y)+fissure*(.095+heat*.26));
   colF *= vec3(.5,.4,.36)*(.65+.45*cloud);
 #elif defined(B_FOREST)
   // Irregular clearings break up the stone path. Dappled sunlight drifts
   // independently of the moss and the specular leaf litter.
   float clearing=smoothstep(.32,.68,fbm3(P*.21 + n2*.28));
-  float sunfleck=smoothstep(.37,.58,fbm3(P*.45+cloud+uTime*.019)+.22*(n2-.5));
+  float sunfleck=smoothstep(.37,.58,fbm3(P*.28+cloud+uTime*.019)+.22*(n2-.5));
   colF=mix(colF,mix(soil*.6,moss,n2),clearing*.91);
-  colF *= mix(vec3(.34,.48,.42),vec3(1.48,1.26,.84),sunfleck);
+  colF *= mix(vec3(.34,.48,.42),vec3(1.04,1.01,.76),sunfleck);
   hF += n2*clearing*.4;
 #else
   // Two moving refracted light networks across rippled sand.
   vec2 bent=P*.43+vec2(n1,cloud)+vec2(.24,-.17)*sin(P.yx*.9+uTime*.48);
   float braid=voronoi(bent+uTime*.044).y;
   float caustics=fade(.14,.0,braid)*(.3+.7*cloud);
-  emi += vec3(.085,.29,.26)*caustics*fl;
+  emi += vec3(.038,.093,.092)*caustics*fl;
   colF *= mix(vec3(.23,.48,.54),vec3(.62,.95,.93),smoothstep(.22,.67,cloud+n1*.12));
 #endif
 vec3 alb = mix(colW, colF, fl)*shade;
@@ -241,7 +244,7 @@ export function buildSurface(ctx: Ctx, field: Field, th: Theme): void {
     pre: PRE,
     roughness: 'roughnessFactor = tRough;',
     metalness: 'metalnessFactor = tMetal;',
-    normal: 'normal = bumpN(normal, tH, .55);',
+    normal: 'normal = bumpN(normal, tH, mix(.21, .102, fl));',
     emissive: 'totalEmissiveRadiance += emi;',
   })
   mat.defines = { ...mat.defines, ...defines }

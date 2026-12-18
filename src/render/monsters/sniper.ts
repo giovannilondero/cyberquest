@@ -1,3 +1,4 @@
+import type { Models } from '../baku.ts'
 // Sniper: stilt-legged marksman. A compact armoured sensor body on four long
 // spindly legs carries a turreted head fused to a segmented bone spike — a
 // living rifle with a glowing bore channel. While idle the head sweeps and
@@ -7,7 +8,7 @@
 // flares, then collapses.
 
 import { CylinderGeometry, LatheGeometry, Matrix4, SphereGeometry, Vector2 } from 'three'
-import { Kit, blob, horn, limb, plate, ring, roughen } from './geometry.ts'
+import { anatomy, Kit, blob, horn, limb, plate, ring, roughen } from './geometry.ts'
 import {
   at,
   bodyMatrix,
@@ -104,11 +105,11 @@ function vane(): Kit {
   return k
 }
 
-export function sniperRig(): Rig {
+export function sniperRig(models?: Models): Rig {
   const ray = new CylinderGeometry(0.014, 0.014, 1, 6, 1, true)
   ray.translate(0, 0.5, 0).rotateX(Math.PI / 2)
   const parts = [
-    { geometry: body().build(), count: 1 },
+    { geometry: anatomy(models, 'sniper', body).build(), count: 1 },
     { geometry: head().build(), count: 1 },
     { geometry: new Kit().add(ray, { glow: 1 }).build(), count: 1, shadow: false },
     { geometry: vane().build(), count: 2 },

@@ -101,6 +101,21 @@ export function settings(profile: Profile, changed: () => void, back: () => void
     changed()
   }
   quality.append(select)
+  const view = el('label', 'option', 'Zoom di gioco')
+  const zoom = el('input')
+  zoom.type = 'range'
+  zoom.min = '90'
+  zoom.max = '130'
+  zoom.step = '5'
+  zoom.value = String(profile.zoom)
+  zoom.setAttribute('aria-label', 'Zoom di gioco')
+  const scale = el('span', 'meta', zoom.value + '%')
+  zoom.oninput = () => {
+    profile.zoom = zoom.valueAsNumber
+    scale.textContent = zoom.value + '%'
+    changed()
+  }
+  view.append(zoom, scale)
   const shake = el('label', 'option', 'Vibrazione camera')
   const toggle = el('input')
   toggle.type = 'checkbox'
@@ -112,6 +127,7 @@ export function settings(profile: Profile, changed: () => void, back: () => void
   shake.append(toggle)
   section.append(
     quality,
+    view,
     shake,
     el('p', 'muted', 'La qualità grafica si applica alla prossima partita.'),
     button('Fatto', back, 'row primary', 'check'),

@@ -1,3 +1,4 @@
+import type { Models } from '../baku.ts'
 // Reaper: gaunt scythe assassin. A hunched, hooded thorax on two backward-
 // jointed raptor legs, a pale eye-slit under a horned cowl, tattered membrane
 // mantle that streams behind it, and two mantis forelimbs ending in long
@@ -6,7 +7,7 @@
 // down through the target on release.
 
 import { Matrix4, SphereGeometry, TorusGeometry } from 'three'
-import { Kit, blob, horn, limb, plate, warp } from './geometry.ts'
+import { anatomy, Kit, blob, horn, limb, plate, warp } from './geometry.ts'
 import {
   at,
   bodyMatrix,
@@ -139,9 +140,9 @@ function scythe(): Kit {
   return k
 }
 
-export function reaperRig(): Rig {
+export function reaperRig(models?: Models): Rig {
   const parts = [
-    { geometry: torso().build(), count: 1 },
+    { geometry: anatomy(models, 'reaper', torso).build(), count: 1 },
     { geometry: mantle().build(), count: 2 },
     {
       geometry: new Kit()

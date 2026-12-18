@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { Drop, Expedition, Gate, Objective, ObjectiveKind } from '../mission.ts'
+import type { Drop, Expedition, Gate, Objective, ObjectiveKind, Point } from '../mission.ts'
 import { Bars, Decals, RING, screenMaterial, setMat } from './objects/kit.ts'
 import {
   beaconModel,
@@ -19,7 +19,7 @@ import {
 
 /** Mission interactables: gates, objectives, pickups, deployed turrets and the boss beacon. */
 export interface Objects {
-  update(expedition: Expedition | undefined, time: number): void
+  update(expedition: Expedition | undefined, time: number, pilot?: Point): void
   dispose(): void
 }
 
@@ -324,11 +324,11 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
         holo.position.set(0, 2.9 + Math.sin(time * 2) * 0.08, 0)
         holo.rotation.set(0.3 * Math.sin(time), time * (1.2 + o.progress * 4), 0)
         const s = 1 + o.progress * 0.25 + (done > 0 ? 0.15 * Math.sin(time * 4) : 0)
-        holo.scale.setScalar(s)
+        holo.scale.setScalar(s * T.MathUtils.smoothstep(group.scale.y, 0.35, 1))
         uplink.color.copy(tint)
-        uplink.opacity = o.progress > 0 && done < 1 ? 0.35 + 0.25 * Math.sin(time * 18) : done * 0.25
+        uplink.opacity = o.progress > 0 && done < 1 ? 0.24 + 0.09 * Math.sin(time * 9) : 0
         beam.scale.set(1, 2.5 + 2 * o.progress, 1)
-        beam.visible = uplink.opacity > 0.01
+        beam.visible = uplink.opacity > 0.01 && group.scale.y > 1
       }
     } else if (kind === 'defend') {
       add(genGeo.body, bodyMat)
@@ -454,7 +454,7 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
   let last = -1
   let disposed = false
 
-  function update(ex: Expedition | undefined, time: number) {
+  function update(ex: Expedition | undefined, time: number, pilot?: Point) {
     if (disposed) return
     const dt = last < 0 ? 0 : Math.min(0.1, Math.max(0, time - last))
     last = time
@@ -490,12 +490,21 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
       tmpM.compose(
         vP.set(d.x, 0.78 + Math.sin(time * 2.6 + ph) * 0.1, d.z),
         qR.setFromEuler(eR.set(0, time * (d.kind === 'credits' ? 2.4 : 1.4) + ph, 0)),
-        vS.setScalar(Math.max(0.001, s * 1.2)),
+        vS.setScalar(Math.max(0.001, s * (d.kind === 'credits' ? 0.92 : 1.2))),
       )
       set.body.setMatrixAt(set.n, tmpM)
       set.glow.setMatrixAt(set.n, tmpM)
       set.n++
-      decals.push(d.x, d.z, 0.85 * Math.min(1, pop), 0, RING.halo, C[d.kind], 1.3, d.id * 0.37)
+      decals.push(
+        d.x,
+        d.z,
+        (d.kind === 'credits' ? 0.52 : 0.85) * Math.min(1, pop),
+        0,
+        RING.halo,
+        C[d.kind],
+        d.kind === 'credits' ? 0.75 : 1.2,
+        d.id * 0.37,
+      )
     }
     for (const k of DROP_KINDS) {
       const set = dropMeshes[k]
@@ -536,9 +545,23 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
       const tint = tmpC.copy(C[o.kind]).lerp(C.complete, v.done)
       v.group.visible = true
       v.group.position.set(o.x, 0, o.z)
+      // Retract tall equipment while the local pilot crosses the platform.
+      const distance = pilot ? Math.hypot(pilot.x - o.x, pilot.z - o.z + 0.65) : Infinity
+      const clear = T.MathUtils.smoothstep(distance, 1.05, 2.7)
+      // Keep the entire footprint visible even when the top has folded down.
+      v.group.scale.y = v.group.scale.x * (0.17 + 0.83 * clear)
       v.update(o, time, dt, tint, v.done)
       const flash = v.done > 0 && v.done < 1 ? 1 + 1.5 * Math.sin(v.done * Math.PI) : 1
-      decals.push(o.x, o.z, ZONE[o.kind], clamp01(o.progress), RING.zone, tint, 1.25 * flash, i)
+      decals.push(
+        o.x,
+        o.z,
+        ZONE[o.kind],
+        clamp01(o.progress),
+        RING.zone,
+        tint,
+        (0.9 - v.done * 0.68) * flash,
+        i,
+      )
     }
     for (let i = objs.length; i < objViews.length; i++) objViews[i]!.dispose()
     objViews.length = objs.length

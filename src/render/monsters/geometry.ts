@@ -1,3 +1,4 @@
+import { tissue, type Models } from '../baku.ts'
 // Procedural geometry kit for the biomechanical monsters. Everything is built
 // from three.js primitives, displaced with value noise and tagged with a
 // per-vertex `aPart` attribute (x = emissive mask, y = chitin vs flesh,
@@ -315,4 +316,12 @@ export class Kit {
     g.computeBoundingSphere()
     return g
   }
+}
+
+export function anatomy(models: Models | undefined, part: string, original: () => Kit): Kit {
+  const pieces = models?.get(part)
+  if (!pieces) return original()
+  const kit = new Kit()
+  for (const { geometry, finish } of pieces) kit.add(geometry.clone(), tissue[finish])
+  return kit
 }

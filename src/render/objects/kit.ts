@@ -116,8 +116,8 @@ void main() {
   float a = 0.0;
   if (style > 4.5) {
     float flame = sin(u*TAU*13. + d*5. - uTime*7.) * sin(u*TAU*7. - d*4. - uTime*6.);
-    float embers = 0.5 + 0.5*sin(d*21. - uTime*5. + 3.*flame);
-    a = (1.-smoothstep(r-.55,r,d + .25*flame))*(.21 + .23*flame + .2*embers);
+    float embers = 0.5 + 0.5*sin(d*7. - uTime*3. + 2.*flame);
+    a = (1.-smoothstep(r-.55,r,d + .25*flame))*(.11 + .045*flame + .075*embers);
     a += band(d,r-.22+.12*flame,r-.08+.12*flame)*.8;
     a *= 1.-smoothstep(.85,1.,prog);
   } else if (style > 3.5) {
@@ -127,16 +127,12 @@ void main() {
     a += band(d,countdown-.09,countdown+.09)*1.5;
     a += step(d,r) * (.06+prog*prog*.21);
   } else if (style < 0.5) {
-    float rim = band(d, r - 0.07, r + 0.07);
-    float track = band(d, r + 0.2, r + 0.48);
+    float rim = band(d, r - 0.055, r + 0.055);
+    float track = band(d, r - 0.14, r + 0.055);
     float arc = track * step(u, prog);
     float head = track * (1.0 - smoothstep(0.0, 0.012, abs(u - prog))) * step(0.001, prog) * step(prog, 0.999);
-    float dash = band(d, r + 0.6, r + 0.68) * step(0.45, fract(u * 40.0 - uTime * 0.3));
-    float inside = 1.0 - step(r, d);
-    float fill = inside * (0.025 + 0.09 * smoothstep(r * 0.5, r, d));
-    float sweep = inside * pow(fract(u - uTime * 0.18), 14.0) * 0.16;
-    float ticks = band(d, r - 0.38, r - 0.16) * step(0.9, fract(u * 12.0));
-    a = rim * 0.95 + track * 0.16 + arc * 1.0 + head * 1.5 + dash * 0.6 + fill + sweep + ticks * 0.7;
+    float fill = (1.0 - step(r, d)) * smoothstep(r * 0.65, r, d) * .06;
+    a = rim * .68 + arc * .74 + head + fill;
   } else if (style < 1.5) {
     float pulse = 0.78 + 0.22 * sin(uTime * 4.0 + seed * 6.3);
     float rim = band(d, r - 0.045, r + 0.045);
