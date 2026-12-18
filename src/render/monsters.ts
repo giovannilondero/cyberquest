@@ -1,3 +1,4 @@
+import type { Models } from './baku.ts'
 // Biomechanical alien monsters for the top-down arena.
 //
 // Every kind is a procedural rig of a few rigid parts (carapace, limbs,
@@ -208,13 +209,13 @@ function wrapAngle(a: number): number {
 
 // ----------------------------------------------------------------- facade ---
 
-export function createMonsters(scene: Scene, map: MonsterMap): Monsters {
+export function createMonsters(scene: Scene, map: MonsterMap, models?: Models): Monsters {
   const rigs: Record<MonsterKind, () => Rig> = {
     crawler: crawlerRig,
     spitter: spitterRig,
     brute: bruteRig,
     wisp: wispRig,
-    boss: () => bossRig(map),
+    boss: () => bossRig(map, models),
     reaper: reaperRig,
     sniper: sniperRig,
     mortar: mortarRig,

@@ -1,0 +1,36 @@
+import { Mesh } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { groups, knownFinish, type Models, type Family, type Surface } from './baku.ts'
+
+export async function decodeModels(family: Family, data: ArrayBuffer): Promise<Models> {
+  const { scene } = await new GLTFLoader().parseAsync(data, '')
+  const parts = new Map<string, Surface[]>()
+  scene.updateMatrixWorld(true)
+  scene.traverse((node) => {
+    if (!(node instanceof Mesh)) return
+    const [part, finish] = node.name.split('__')
+    if (!part || !finish || !groups[family].includes(part) || !knownFinish(family, finish))
+      throw new Error('Invalid Baku mesh ' + node.name)
+    const geometry = node.geometry.clone().applyMatrix4(node.matrixWorld)
+    if (!geometry.index || !geometry.hasAttribute('normal') || !geometry.getAttribute('position').count)
+      throw new Error('Invalid Baku geometry ' + node.name)
+    const surfaces = parts.get(part) ?? []
+    surfaces.push({ geometry, finish })
+    parts.set(part, surfaces)
+    node.geometry.dispose()
+    node.material.dispose()
+  })
+  for (const name of groups[family]) if (!parts.has(name)) throw new Error('Missing Baku mesh ' + name)
+  return parts
+}
+
+export async function loadModels(families: Family[] = ['cyborg', 'weapons', 'bosses']): Promise<Models> {
+  const files = await Promise.all(
+    families.map(async (family) => {
+      const response = await fetch('/models/' + family + '.glb', { signal: AbortSignal.timeout(12000) })
+      if (!response.ok) throw new Error(family + ' HTTP ' + response.status)
+      return decodeModels(family, await response.arrayBuffer())
+    }),
+  )
+  return new Map(files.flatMap((parts) => [...parts]))
+}

@@ -26,6 +26,18 @@ const sound = get('sound'),
 let session: ReturnType<typeof startSession> | undefined
 let connection: Connection | undefined
 let loading = 0
+const variant = new URLSearchParams(location.search).get('models')
+const family = variant === 'cyborg' || variant === 'weapons' || variant === 'bosses' ? variant : undefined
+const assets =
+  variant === 'baku' || family
+    ? import('./render/load-models.ts')
+        .then((m) => m.loadModels(family ? [family] : undefined))
+        .catch((error) => {
+          console.warn(error)
+          notify('Modelli Baku non disponibili. Uso i modelli originali.')
+          return undefined
+        })
+    : undefined
 
 function sync() {
   get('alias').textContent = profile.name
@@ -68,10 +80,10 @@ async function hangar(done: () => void) {
   const request = ++loading
   openPanel('Caricamento…', 'Hangar', done)
   try {
-    const { studio } = await import('./render/studio.ts')
+    const [{ studio }, models] = await Promise.all([import('./render/studio.ts'), assets])
     if (request !== loading) return
     const canvas = el('canvas')
-    const preview = studio(canvas, profile.quality !== 'low')
+    const preview = studio(canvas, profile.quality !== 'low', models)
     garage(
       profile,
       canvas,
@@ -86,10 +98,11 @@ async function hangar(done: () => void) {
     if (request === loading) fail(e)
   }
 }
-function start(create: typeof startSession, run: Run, id: number) {
+function start(create: typeof startSession, models: Awaited<typeof assets>, run: Run, id: number) {
   title(false)
   try {
     session = create({
+      models,
       run,
       id,
       profile,
@@ -127,10 +140,11 @@ async function solo() {
   changed()
   openPanel('Connessione…', 'In solo', home)
   try {
-    const { startSession } = await import('./session.ts')
+    const [{ startSession }, models] = await Promise.all([import('./session.ts'), assets])
     if (request !== loading) return
     start(
       startSession,
+      models,
       {
         map: profile.mission ? getMission(profile.mission).map : profile.map,
         ...(profile.mission ? { mission: profile.mission } : {}),
@@ -149,7 +163,7 @@ async function lobby(code: string) {
   changed()
   updateLobby = room(coop, () => connection?.start())
   try {
-    const { startSession } = await import('./session.ts')
+    const [{ startSession }, models] = await Promise.all([import('./session.ts'), assets])
     if (request !== loading) return
     connection = connect(
       {
@@ -161,7 +175,7 @@ async function lobby(code: string) {
       },
       {
         lobby: (data) => updateLobby(data),
-        start: (run, id) => start(startSession, run, id),
+        start: (run, id) => start(startSession, models, run, id),
         frame: (commands, removed) => session?.advance(commands, removed),
         error: (message) => {
           home()

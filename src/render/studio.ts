@@ -1,3 +1,4 @@
+import type { Models } from './baku.ts'
 import * as T from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { createMech } from './mech.ts'
@@ -14,7 +15,7 @@ export function environment(renderer: T.WebGLRenderer, scene: T.Scene, high: boo
   return () => env.dispose()
 }
 
-export function studio(canvas: HTMLCanvasElement, high: boolean) {
+export function studio(canvas: HTMLCanvasElement, high: boolean, models?: Models) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: high, alpha: true })
   renderer.setPixelRatio(Math.min(2, devicePixelRatio))
   renderer.toneMapping = T.ACESFilmicToneMapping
@@ -131,7 +132,7 @@ export function studio(canvas: HTMLCanvasElement, high: boolean) {
       active = weapon
       if (model === armor + legs) return
       model = armor + legs
-      const next = createMech(legs, armor, 0xff561c)
+      const next = createMech(legs, armor, 0xff561c, models)
       if (mech) {
         scene.remove(mech.root)
         mech.dispose()

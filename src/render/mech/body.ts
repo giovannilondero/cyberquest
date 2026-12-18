@@ -280,6 +280,10 @@ export function chest(kit: Kit, cfg: Config): void {
       C.rubber,
     )
   })
+  collar(kit, cfg)
+}
+
+export function collar(kit: Kit, cfg: Config): void {
   const cloth = clothColor(cfg)
   // Scarf wrapped around the neck as a folded cowl, knotted at the back right.
   kit.add(cowl(0.15, 0.105, 0.11, 9, 0.11), 'cloth', cloth, { p: [0, 0.47, 0.005], r: [0.06, 0, 0.03] })

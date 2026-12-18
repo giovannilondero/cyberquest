@@ -1,3 +1,4 @@
+import type { Models } from './render/baku.ts'
 import { neutral, type Run, type Command } from './game.ts'
 import { getMission, missions } from './campaign.ts'
 import { createSimulation } from './sim/index.ts'
@@ -13,6 +14,7 @@ import type { Profile } from './profile.ts'
 import type { createAudio } from './audio/index.ts'
 
 interface SessionOptions {
+  models: Models | undefined
   run: Run
   id: number
   profile: Profile
@@ -25,6 +27,7 @@ interface SessionOptions {
 }
 
 export function startSession({
+  models,
   run,
   id,
   profile,
@@ -38,7 +41,7 @@ export function startSession({
   const canvas = get<HTMLCanvasElement>('world')
   const overlay = get('hud')
   const simulation = createSimulation(run)
-  const world = createWorld(canvas, run, id, profile)
+  const world = createWorld(canvas, run, id, profile, models)
   const controls = input(canvas, overlay, world)
   controls.weapon(profile.weapon)
   const display = hud(overlay, world, controls, run.map, pause, !!online)

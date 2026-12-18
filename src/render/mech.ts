@@ -1,3 +1,4 @@
+import { plate, type Models } from './baku.ts'
 // Player cyborg: an articulated, procedurally modelled hard-surface mech.
 //
 // Draw calls: every moving group carries one mesh per material it uses
@@ -7,7 +8,7 @@
 import * as THREE from 'three'
 import * as body from './mech/body.ts'
 import { solveTwoBone, twoBoneResult } from './mech/ik.ts'
-import { Kit, SLOTS, type Part, type Slot } from './mech/kit.ts'
+import { Kit, decal, SLOTS, type Part, type Slot } from './mech/kit.ts'
 import {
   coxa,
   femur,
@@ -47,7 +48,7 @@ export interface Mech {
    * @param time seconds (monotonic)
    * @param speed normalised locomotion speed 0..1
    * @param recoil normalised recoil impulse 0..1 (decayed by the caller)
-   * @param weapon 0 rifle, 1 shotgun, 2 railgun, 3 plasma
+   * @param weapon weapon ID in WEAPONS (0–7)
    * @param motion real world position and aim; when given, locomotion is driven by the
    *   measured velocity (any direction relative to the aim) and `speed` is ignored
    */
@@ -141,7 +142,7 @@ function part(seed: number, fn: (kit: Kit) => void): Part {
   return kit.build()
 }
 
-function buildBlueprint(cfg: Config): Blueprint {
+function buildBlueprint(cfg: Config, models?: Models): Blueprint {
   const parts = new Map<string, Part>()
   let seed = 1
   const add = (name: string, fn: (kit: Kit) => void): void => {
@@ -153,16 +154,36 @@ function buildBlueprint(cfg: Config): Blueprint {
     if (cfg.legs === 'spider') spiderHub(k, cfg)
   })
   add('chest', (k) => {
-    body.chest(k, cfg)
+    const chest = models?.get('chest')
+    if (chest) {
+      k.at({ s: [cfg.A, 1, cfg.A] }, () => plate(k, cfg, chest))
+      body.collar(k, cfg)
+    } else body.chest(k, cfg)
     // The abdomen rides with the chest: one group fewer to draw.
     k.at({ p: [-RIG.chest[0], -RIG.chest[1], -RIG.chest[2]] }, () => body.waist(k, cfg))
   })
-  add('head', (k) => body.head(k, cfg))
+  const head = models?.get('head'),
+    shoulder = models?.get('pauldron')
+  add('head', (k) => (head ? plate(k, cfg, head) : body.head(k, cfg)))
   for (const [s, side] of [
     ['L', 1],
     ['R', -1],
   ] as const) {
-    add(`pauldron${s}`, (k) => body.pauldron(k, cfg, side))
+    add(`pauldron${s}`, (k) =>
+      shoulder
+        ? k.at({ s: [side * cfg.A, cfg.A, cfg.A] }, () => {
+            plate(k, cfg, shoulder)
+            decal(
+              k,
+              'number',
+              0.097,
+              0.097,
+              { p: [0.311, -0.028, 0.034], r: [0, Math.PI / 2, 0.063] },
+              0x14191c,
+            )
+          })
+        : body.pauldron(k, cfg, side),
+    )
     add(`upperArm${s}`, (k) => body.upperArm(k, cfg, side))
     add(`forearm${s}`, (k) => body.forearm(k, cfg, side))
     add(`hand${s}`, (k) => body.hand(k, cfg, side))
@@ -184,29 +205,43 @@ function buildBlueprint(cfg: Config): Blueprint {
   }
   add('pistonBody', (k) => pistonBody(k))
   add('pistonRod', (k) => pistonRod(k))
-  WEAPON_BUILDERS.forEach((build, i) => add(`weapon${i}`, (k) => build(k, cfg)))
+  WEAPON_BUILDERS.forEach((build, i) => {
+    const name = 'weapon' + i
+    const weapon = models?.get(name)
+    add(name, (k) => (weapon ? plate(k, cfg, weapon) : build(k, cfg)))
+  })
   const flashes = WEAPONS.map((spec) => flashGeometry(flashColor(cfg, spec), spec.flashSize))
   return { parts, flashes }
 }
 
-function acquireBlueprint(cfg: Config): Blueprint {
+const caches = new WeakMap<Models, typeof blueprints>()
+function cache(models?: Models) {
+  if (!models) return blueprints
+  let entries = caches.get(models)
+  if (!entries) {
+    entries = new Map()
+    caches.set(models, entries)
+  }
+  return entries
+}
+function acquireBlueprint(cfg: Config, models?: Models): Blueprint {
   const key = `${cfg.legs}|${cfg.armor}|${cfg.accent}`
-  let entry = blueprints.get(key)
+  let entry = cache(models).get(key)
   if (!entry) {
-    entry = { bp: buildBlueprint(cfg), refs: 0 }
-    blueprints.set(key, entry)
+    entry = { bp: buildBlueprint(cfg, models), refs: 0 }
+    cache(models).set(key, entry)
   }
   entry.refs++
   return entry.bp
 }
 
-function releaseBlueprint(cfg: Config): void {
+function releaseBlueprint(cfg: Config, models?: Models): void {
   const key = `${cfg.legs}|${cfg.armor}|${cfg.accent}`
-  const entry = blueprints.get(key)
+  const entry = cache(models).get(key)
   if (!entry) return
   entry.refs--
   if (entry.refs > 0) return
-  blueprints.delete(key)
+  cache(models).delete(key)
   for (const p of entry.bp.parts.values()) for (const g of p.values()) g.dispose()
   for (const g of entry.bp.flashes) g.dispose()
 }
@@ -315,10 +350,15 @@ function relMatrix(obj: THREE.Object3D, root: THREE.Object3D, out: THREE.Matrix4
 
 // ───────────────────────────── factory ─────────────────────────────
 
-export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent = 0xff561c): Mech {
+export function createMech(
+  legs: Legs = 'biped',
+  armor: Armor = 'medium',
+  accent = 0xff561c,
+  models?: Models,
+): Mech {
   const cfg = config(legs, armor, accent)
   const mats = acquireMaterials()
-  const bp = acquireBlueprint(cfg)
+  const bp = acquireBlueprint(cfg, models)
 
   const root = new THREE.Group()
   root.name = 'mech'
@@ -1158,7 +1198,7 @@ export function createMech(legs: Legs = 'biped', armor: Armor = 'medium', accent
     wheels?.dispose()
     links?.dispose()
     scarf.dispose()
-    releaseBlueprint(cfg)
+    releaseBlueprint(cfg, models)
     releaseMaterials()
   }
 

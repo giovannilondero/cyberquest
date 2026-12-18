@@ -1,3 +1,4 @@
+import { tissue, type Models } from '../baku.ts'
 // Biome bosses. Each is a distinct rig at hit radius 2.45:
 //  rain   — Tidecaller: storm siege-crab, tesla spine array, scythe pincers
 //  lava   — Magma Colossus: obsidian-plated quadruped, molten seams, vents
@@ -39,7 +40,15 @@ const eyeGeo = (): SphereGeometry => new SphereGeometry(1, 10, 8)
 
 // ===================================================================== rain
 
-function tidecaller(): Rig {
+function anatomy(models: Models | undefined, part: string, original: () => Kit): Kit {
+  const pieces = models?.get(part)
+  if (!pieces) return original()
+  const kit = new Kit()
+  for (const { geometry, finish } of pieces) kit.add(geometry.clone(), tissue[finish])
+  return kit
+}
+
+function tidecaller(models?: Models): Rig {
   const H = 1.25
   const LA = 1.4
   const LB = 1.8
@@ -57,52 +66,55 @@ function tidecaller(): Rig {
     [0.45, H + 0.72, -0.75],
   ]
 
-  const body = new Kit()
-  body.add(plate(2.0, 0.55, 1.55, 0.25, 1), { shell: 1, at: [0, H + 0.25, -0.1] })
-  body.add(plate(1.25, 0.32, 0.65, 0.5, 2), { shell: 1, at: [0, H + 0.62, 0.25] })
-  body.add(plate(1.05, 0.3, 0.55, 0.5, 3), { shell: 1, at: [0, H + 0.58, -0.7], rot: [-0.1, 0, 0] })
-  body.add(blob(1.6, 0.5, 1.25, 0.06, 2, 4), { crack: 0.7, at: [0, H - 0.12, -0.1] })
-  // vent slits of exposed tissue on the carapace
-  for (const z of [0.2, -0.35])
-    body.add(blob(0.1, 0.05, 0.42, 0.04, 6, 5), {
-      glow: 1,
-      at: [0.85, H + 0.62, z],
-      rot: [0, 0.25, -0.35],
+  const body = anatomy(models, 'rain0', () => {
+    const body = new Kit()
+    body.add(plate(2.0, 0.55, 1.55, 0.25, 1), { shell: 1, at: [0, H + 0.25, -0.1] })
+    body.add(plate(1.25, 0.32, 0.65, 0.5, 2), { shell: 1, at: [0, H + 0.62, 0.25] })
+    body.add(plate(1.05, 0.3, 0.55, 0.5, 3), { shell: 1, at: [0, H + 0.58, -0.7], rot: [-0.1, 0, 0] })
+    body.add(blob(1.6, 0.5, 1.25, 0.06, 2, 4), { crack: 0.7, at: [0, H - 0.12, -0.1] })
+    // vent slits of exposed tissue on the carapace
+    for (const z of [0.2, -0.35])
+      body.add(blob(0.1, 0.05, 0.42, 0.04, 6, 5), {
+        glow: 1,
+        at: [0.85, H + 0.62, z],
+        rot: [0, 0.25, -0.35],
+        mirror: true,
+      })
+    body.add(blob(0.5, 0.06, 0.08, 0.04, 6, 6), { glow: 0.8, crack: 1, at: [0, H + 0.72, -0.27] })
+    // serrated rim
+    for (let i = 0; i < 11; i++) {
+      const a = -1.25 + (i / 10) * 2.5
+      body.add(hornZ(0.32 + 0.08 * (i % 2), 0.09, 0.2, 0.7), {
+        shell: 1,
+        at: [Math.sin(a) * 1.95, H + 0.16, Math.cos(a) * 1.45 - 0.1],
+        rot: [0, a, 0],
+      })
+    }
+    for (let i = 0; i < 4; i++)
+      body.add(hornZ(0.35, 0.08, -0.3), {
+        shell: 1,
+        at: [0.45 + i * 0.18, H + 0.15, -1.5 + i * 0.05],
+        rot: [0, Math.PI - 0.3 - i * 0.2, 0],
+        mirror: true,
+      })
+    // face, mouthparts, eye stalks
+    body.add(blob(0.62, 0.3, 0.32, 0.06, 4, 7), { at: [0, H - 0.08, 1.25], crack: 0.6 })
+    for (let i = 0; i < 4; i++)
+      body.add(hornZ(0.3, 0.05, 0.6, 0.6), {
+        shell: 1,
+        at: [-0.27 + i * 0.18, H - 0.22, 1.45],
+        rot: [0.5, 0, 0],
+      })
+    body.add(limb(0.55, 0.07, 0.05, { seed: 8 }), {
+      shell: 1,
+      at: [0.34, H + 0.15, 1.25],
+      rot: [-1.0, 0.25, 0],
       mirror: true,
     })
-  body.add(blob(0.5, 0.06, 0.08, 0.04, 6, 6), { glow: 0.8, crack: 1, at: [0, H + 0.72, -0.27] })
-  // serrated rim
-  for (let i = 0; i < 11; i++) {
-    const a = -1.25 + (i / 10) * 2.5
-    body.add(hornZ(0.32 + 0.08 * (i % 2), 0.09, 0.2, 0.7), {
-      shell: 1,
-      at: [Math.sin(a) * 1.95, H + 0.16, Math.cos(a) * 1.45 - 0.1],
-      rot: [0, a, 0],
-    })
-  }
-  for (let i = 0; i < 4; i++)
-    body.add(hornZ(0.35, 0.08, -0.3), {
-      shell: 1,
-      at: [0.45 + i * 0.18, H + 0.15, -1.5 + i * 0.05],
-      rot: [0, Math.PI - 0.3 - i * 0.2, 0],
-      mirror: true,
-    })
-  // face, mouthparts, eye stalks
-  body.add(blob(0.62, 0.3, 0.32, 0.06, 4, 7), { at: [0, H - 0.08, 1.25], crack: 0.6 })
-  for (let i = 0; i < 4; i++)
-    body.add(hornZ(0.3, 0.05, 0.6, 0.6), {
-      shell: 1,
-      at: [-0.27 + i * 0.18, H - 0.22, 1.45],
-      rot: [0.5, 0, 0],
-    })
-  body.add(limb(0.55, 0.07, 0.05, { seed: 8 }), {
-    shell: 1,
-    at: [0.34, H + 0.15, 1.25],
-    rot: [-1.0, 0.25, 0],
-    mirror: true,
+    body.add(eyeGeo(), { glow: 1, at: [0.45, H + 0.62, 1.53], scale: 0.1, mirror: true })
+    body.add(eyeGeo(), { glow: 1, at: [0.18, H + 0.05, 1.55], scale: 0.05, mirror: true })
+    return body
   })
-  body.add(eyeGeo(), { glow: 1, at: [0.45, H + 0.62, 1.53], scale: 0.1, mirror: true })
-  body.add(eyeGeo(), { glow: 1, at: [0.18, H + 0.05, 1.55], scale: 0.05, mirror: true })
 
   const coil = new Kit()
   coil.add(horn(1.0, 0.13, 0.15, 1, 8), { shell: 1 })
@@ -223,7 +235,7 @@ function vent(): BufferGeometry {
   return new LatheGeometry(pts, 12)
 }
 
-function colossus(): Rig {
+function colossus(models?: Models): Rig {
   const H = 2.05
   const LA = 1.3
   const LB = 1.4
@@ -237,65 +249,68 @@ function colossus(): Rig {
     [-0.78, H + 0.75, -0.55],
   ]
 
-  const body = new Kit()
-  body.add(blob(1.35, 1.0, 1.75, 0.07, 2, 21), { crack: 1, at: [0, H, 0] })
-  for (let i = 0; i < 5; i++) {
-    const z = 1.05 - i * 0.52
-    const y = H + 0.78 - Math.abs(i - 1.5) * 0.08
-    body.add(plate(1.05 - Math.abs(i - 1.5) * 0.08, 0.32, 0.38, 0.45, i), {
+  const body = anatomy(models, 'lava0', () => {
+    const body = new Kit()
+    body.add(blob(1.35, 1.0, 1.75, 0.07, 2, 21), { crack: 1, at: [0, H, 0] })
+    for (let i = 0; i < 5; i++) {
+      const z = 1.05 - i * 0.52
+      const y = H + 0.78 - Math.abs(i - 1.5) * 0.08
+      body.add(plate(1.05 - Math.abs(i - 1.5) * 0.08, 0.32, 0.38, 0.45, i), {
+        shell: 1,
+        crack: 0.12,
+        at: [0, y, z],
+        rot: [-0.15, 0, 0],
+      })
+      body.add(plate(0.6, 0.28, 0.42, 0.4, i + 7), {
+        shell: 1,
+        crack: 0.12,
+        at: [1.05, y - 0.5, z],
+        rot: [0, 0, -0.75],
+        mirror: true,
+      })
+      body.add(horn(0.5 + 0.1 * (i % 2), 0.13, -0.3, 0.5), {
+        shell: 1,
+        at: [0.42, y + 0.15, z],
+        rot: [-0.5, 0, -0.5],
+        mirror: true,
+      })
+    }
+    // shoulders and head
+    body.add(plate(0.75, 0.4, 0.7, 0.5, 31), {
       shell: 1,
-      crack: 0.12,
-      at: [0, y, z],
-      rot: [-0.15, 0, 0],
-    })
-    body.add(plate(0.6, 0.28, 0.42, 0.4, i + 7), {
-      shell: 1,
-      crack: 0.12,
-      at: [1.05, y - 0.5, z],
-      rot: [0, 0, -0.75],
+      crack: 0.1,
+      at: [1.1, H + 0.25, 1.0],
+      rot: [0, 0, -0.5],
       mirror: true,
     })
-    body.add(horn(0.5 + 0.1 * (i % 2), 0.13, -0.3, 0.5), {
+    body.add(blob(0.72, 0.55, 0.72, 0.07, 3, 22), { shell: 1, crack: 0.25, at: [0, H - 0.25, 1.85] })
+    body.add(plate(0.75, 0.25, 0.6, 0.6, 32), { shell: 1, at: [0, H + 0.12, 1.9], rot: [0.2, 0, 0] })
+    for (let i = 0; i < 4; i++) {
+      const x = 0.2 + i * 0.17
+      body.add(horn(0.85 - i * 0.12, 0.14, -0.5, 0.8), {
+        shell: 1,
+        at: [x, H + 0.15, 1.95 - i * 0.12],
+        rot: [-0.6, 0, -0.35 - i * 0.2],
+        mirror: true,
+      })
+    }
+    body.add(hornZ(0.9, 0.16, 0.5, 0.8), {
       shell: 1,
-      at: [0.42, y + 0.15, z],
-      rot: [-0.5, 0, -0.5],
+      at: [0.45, H - 0.35, 2.25],
+      rot: [0.1, 0.3, 0],
       mirror: true,
     })
-  }
-  // shoulders and head
-  body.add(plate(0.75, 0.4, 0.7, 0.5, 31), {
-    shell: 1,
-    crack: 0.1,
-    at: [1.1, H + 0.25, 1.0],
-    rot: [0, 0, -0.5],
-    mirror: true,
-  })
-  body.add(blob(0.72, 0.55, 0.72, 0.07, 3, 22), { shell: 1, crack: 0.25, at: [0, H - 0.25, 1.85] })
-  body.add(plate(0.75, 0.25, 0.6, 0.6, 32), { shell: 1, at: [0, H + 0.12, 1.9], rot: [0.2, 0, 0] })
-  for (let i = 0; i < 4; i++) {
-    const x = 0.2 + i * 0.17
-    body.add(horn(0.85 - i * 0.12, 0.14, -0.5, 0.8), {
+    body.add(blob(0.38, 0.12, 0.22, 0.05, 4, 23), { glow: 1, at: [0, H - 0.5, 2.38] })
+    body.add(eyeGeo(), { glow: 1, at: [0.28, H - 0.05, 2.45], scale: [0.12, 0.05, 0.06], mirror: true })
+    body.add(eyeGeo(), { glow: 1, at: [0.42, H - 0.12, 2.32], scale: [0.08, 0.035, 0.04], mirror: true })
+    // dragging tail
+    body.add(limb(2.0, 0.5, 0.12, { spurs: 4, spurLen: 0.45, seed: 24 }), {
       shell: 1,
-      at: [x, H + 0.15, 1.95 - i * 0.12],
-      rot: [-0.6, 0, -0.35 - i * 0.2],
-      mirror: true,
+      crack: 0.25,
+      at: [0, H - 0.2, -1.5],
+      rot: [-0.55, Math.PI, Math.PI],
     })
-  }
-  body.add(hornZ(0.9, 0.16, 0.5, 0.8), {
-    shell: 1,
-    at: [0.45, H - 0.35, 2.25],
-    rot: [0.1, 0.3, 0],
-    mirror: true,
-  })
-  body.add(blob(0.38, 0.12, 0.22, 0.05, 4, 23), { glow: 1, at: [0, H - 0.5, 2.38] })
-  body.add(eyeGeo(), { glow: 1, at: [0.28, H - 0.05, 2.45], scale: [0.12, 0.05, 0.06], mirror: true })
-  body.add(eyeGeo(), { glow: 1, at: [0.42, H - 0.12, 2.32], scale: [0.08, 0.035, 0.04], mirror: true })
-  // dragging tail
-  body.add(limb(2.0, 0.5, 0.12, { spurs: 4, spurLen: 0.45, seed: 24 }), {
-    shell: 1,
-    crack: 0.25,
-    at: [0, H - 0.2, -1.5],
-    rot: [-0.55, Math.PI, Math.PI],
+    return body
   })
 
   const v = new Kit()
@@ -354,7 +369,7 @@ function colossus(): Rig {
 
 // =================================================================== forest
 
-function matriarch(): Rig {
+function matriarch(models?: Models): Rig {
   const H = 1.55
   const LA = 2.05
   const LB = 2.6
@@ -365,74 +380,80 @@ function matriarch(): Rig {
     { hip: [0.62, H, -0.4], rest: [2.9, -2.5], offset: 0.5, pole: [0.3, 1, -0.3] },
   ])
 
-  const body = new Kit()
-  body.add(blob(0.82, 0.5, 0.95, 0.07, 2.5, 41), { at: [0, H, 0.2], crack: 0.4 })
-  body.add(plate(0.88, 0.32, 0.9, 0.55, 41), { shell: 1, at: [0, H + 0.32, 0.2] })
-  for (let i = 0; i < 5; i++)
-    body.add(horn(0.42 - i * 0.04, 0.08, -0.4, 0.5), {
+  const body = anatomy(models, 'forest0', () => {
+    const body = new Kit()
+    body.add(blob(0.82, 0.5, 0.95, 0.07, 2.5, 41), { at: [0, H, 0.2], crack: 0.4 })
+    body.add(plate(0.88, 0.32, 0.9, 0.55, 41), { shell: 1, at: [0, H + 0.32, 0.2] })
+    for (let i = 0; i < 5; i++)
+      body.add(horn(0.42 - i * 0.04, 0.08, -0.4, 0.5), {
+        shell: 1,
+        at: [0.26, H + 0.55, 0.65 - i * 0.22],
+        rot: [-0.7, 0, -0.35],
+        mirror: true,
+      })
+    body.add(blob(0.55, 0.42, 0.55, 0.06, 3, 42), { shell: 1, at: [0, H - 0.1, 1.25] })
+    body.add(plate(0.55, 0.2, 0.45, 0.6, 43), { shell: 1, at: [0, H + 0.2, 1.25], rot: [0.2, 0, 0] })
+    // eight eyes
+    const eyes: [number, number, number, number][] = [
+      [0.17, H + 0.12, 1.72, 0.11],
+      [0.38, H + 0.12, 1.55, 0.08],
+      [0.11, H + 0.32, 1.6, 0.06],
+      [0.3, H + 0.3, 1.45, 0.05],
+    ]
+    for (const e of eyes) body.add(eyeGeo(), { glow: 1, at: [e[0], e[1], e[2]], scale: e[3], mirror: true })
+    body.add(horn(0.55, 0.08, -0.5, 0.6), {
       shell: 1,
-      at: [0.26, H + 0.55, 0.65 - i * 0.22],
-      rot: [-0.7, 0, -0.35],
+      at: [0.28, H + 0.35, 1.3],
+      rot: [-0.9, 0, -0.4],
       mirror: true,
     })
-  body.add(blob(0.55, 0.42, 0.55, 0.06, 3, 42), { shell: 1, at: [0, H - 0.1, 1.25] })
-  body.add(plate(0.55, 0.2, 0.45, 0.6, 43), { shell: 1, at: [0, H + 0.2, 1.25], rot: [0.2, 0, 0] })
-  // eight eyes
-  const eyes: [number, number, number, number][] = [
-    [0.17, H + 0.12, 1.72, 0.11],
-    [0.38, H + 0.12, 1.55, 0.08],
-    [0.11, H + 0.32, 1.6, 0.06],
-    [0.3, H + 0.3, 1.45, 0.05],
-  ]
-  for (const e of eyes) body.add(eyeGeo(), { glow: 1, at: [e[0], e[1], e[2]], scale: e[3], mirror: true })
-  body.add(horn(0.55, 0.08, -0.5, 0.6), {
-    shell: 1,
-    at: [0.28, H + 0.35, 1.3],
-    rot: [-0.9, 0, -0.4],
-    mirror: true,
+    // palps
+    body.add(limb(0.55, 0.07, 0.03, { claw: 0.3, seed: 44 }), {
+      shell: 1,
+      at: [0.38, H - 0.3, 1.55],
+      rot: [0.7, 0.3, 0],
+      mirror: true,
+    })
+    // petiole
+    body.add(blob(0.3, 0.25, 0.35, 0.05, 4, 45), { at: [0, H + 0.05, -0.75], crack: 0.6 })
+    return body
   })
-  // palps
-  body.add(limb(0.55, 0.07, 0.03, { claw: 0.3, seed: 44 }), {
-    shell: 1,
-    at: [0.38, H - 0.3, 1.55],
-    rot: [0.7, 0.3, 0],
-    mirror: true,
-  })
-  // petiole
-  body.add(blob(0.3, 0.25, 0.35, 0.05, 4, 45), { at: [0, H + 0.05, -0.75], crack: 0.6 })
 
-  const abd = new Kit()
-  abd.add(blob(1.35, 1.1, 1.7, 0.06, 1.6, 46), { glow: 0.04, crack: 0.75, at: [0, 0.2, -1.55] })
-  // overlapping tergites sheathing the top of the sac, leaving glowing flanks
-  for (let i = 0; i < 7; i++) {
-    const z = -0.3 - i * 0.4
-    const u = (z + 1.55) / 1.7
-    const top = 0.2 + 1.1 * Math.sqrt(Math.max(0, 1 - u * u))
-    const w = 1.35 * Math.sqrt(Math.max(0.05, 1 - u * u)) * 0.92
-    abd.add(plate(w, 0.1, 0.3, 0.9, 47 + i), {
-      shell: 1,
-      at: [0, top - 0.02, z],
-      rot: [-0.3 * u - 0.12, 0, 0],
-    })
-    abd.add(horn(0.32, 0.06, -0.4, 0.6), {
-      shell: 1,
-      at: [w * 0.55, top - 0.02, z],
-      rot: [-0.5, 0, -0.7],
-      mirror: true,
-    })
-  }
-  // brood: clusters of glowing eggs bulging from the flanks
-  for (let i = 0; i < 7; i++) {
-    const a = 0.6 + i * 0.32
-    const z = -0.7 - i * 0.24
-    abd.add(eyeGeo(), {
-      glow: 1,
-      at: [Math.sin(a) * 1.25, 0.15 + Math.cos(a * 2.1) * 0.35, z],
-      scale: 0.14 + 0.04 * (i % 3),
-      mirror: true,
-    })
-  }
-  abd.add(blob(0.22, 0.2, 0.2, 0.05, 4, 51), { glow: 1, at: [0, 0.05, -3.2] })
+  const abd = anatomy(models, 'forest1', () => {
+    const abd = new Kit()
+    abd.add(blob(1.35, 1.1, 1.7, 0.06, 1.6, 46), { glow: 0.04, crack: 0.75, at: [0, 0.2, -1.55] })
+    // overlapping tergites sheathing the top of the sac, leaving glowing flanks
+    for (let i = 0; i < 7; i++) {
+      const z = -0.3 - i * 0.4
+      const u = (z + 1.55) / 1.7
+      const top = 0.2 + 1.1 * Math.sqrt(Math.max(0, 1 - u * u))
+      const w = 1.35 * Math.sqrt(Math.max(0.05, 1 - u * u)) * 0.92
+      abd.add(plate(w, 0.1, 0.3, 0.9, 47 + i), {
+        shell: 1,
+        at: [0, top - 0.02, z],
+        rot: [-0.3 * u - 0.12, 0, 0],
+      })
+      abd.add(horn(0.32, 0.06, -0.4, 0.6), {
+        shell: 1,
+        at: [w * 0.55, top - 0.02, z],
+        rot: [-0.5, 0, -0.7],
+        mirror: true,
+      })
+    }
+    // brood: clusters of glowing eggs bulging from the flanks
+    for (let i = 0; i < 7; i++) {
+      const a = 0.6 + i * 0.32
+      const z = -0.7 - i * 0.24
+      abd.add(eyeGeo(), {
+        glow: 1,
+        at: [Math.sin(a) * 1.25, 0.15 + Math.cos(a * 2.1) * 0.35, z],
+        scale: 0.14 + 0.04 * (i % 3),
+        mirror: true,
+      })
+    }
+    abd.add(blob(0.22, 0.2, 0.2, 0.05, 4, 51), { glow: 1, at: [0, 0.05, -3.2] })
+    return abd
+  })
 
   const mand = new Kit()
   mand.add(limb(0.95, 0.15, 0.05, { claw: 0.45, spurs: 2, spurLen: 0.12, seed: 52 }), {
@@ -505,32 +526,38 @@ function matriarch(): Rig {
 
 // ==================================================================== abyss
 
-function sovereign(): Rig {
+function sovereign(models?: Models): Rig {
   const HOVER = 2.5
   const T = 8
   const SEGS = 5
   const SL = 0.55
 
-  const eye = new Kit()
-  eye.add(blob(0.95, 0.95, 0.95, 0.03, 2, 61, 28), { crack: 0.8 })
-  eye.add(new SphereGeometry(1, 28, 20), { glow: 1, at: [0, 0, 0.78], scale: [0.6, 0.6, 0.24] })
-  eye.add(blob(0.09, 0.42, 0.06, 0.02, 4, 62), { at: [0, 0, 0.99] })
-  // lids
-  eye.add(plate(1.05, 0.35, 1.0, 0.4, 63), { shell: 1, at: [0, 0.45, -0.05], rot: [0.35, 0, 0] })
-  eye.add(plate(1.0, 0.3, 0.95, 0.4, 64), { shell: 1, at: [0, -0.5, -0.05], rot: [Math.PI - 0.35, 0, 0] })
+  const eye = anatomy(models, 'abyss0', () => {
+    const eye = new Kit()
+    eye.add(blob(0.95, 0.95, 0.95, 0.03, 2, 61, 28), { crack: 0.8 })
+    eye.add(new SphereGeometry(1, 28, 20), { glow: 1, at: [0, 0, 0.78], scale: [0.6, 0.6, 0.24] })
+    eye.add(blob(0.09, 0.42, 0.06, 0.02, 4, 62), { at: [0, 0, 0.99] })
+    // lids
+    eye.add(plate(1.05, 0.35, 1.0, 0.4, 63), { shell: 1, at: [0, 0.45, -0.05], rot: [0.35, 0, 0] })
+    eye.add(plate(1.0, 0.3, 0.95, 0.4, 64), { shell: 1, at: [0, -0.5, -0.05], rot: [Math.PI - 0.35, 0, 0] })
+    return eye
+  })
 
-  const mantle = new Kit()
-  mantle.add(ring(1.25, 0.16, Math.PI * 2, 40), { shell: 1 })
-  mantle.add(ring(1.05, 0.06, Math.PI * 2, 40), { glow: 1, at: [0, -0.1, 0] })
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2
-    mantle.add(hornZ(0.55 + 0.2 * (i % 2), 0.1, -0.3, 0.6), {
-      shell: 1,
-      at: [Math.sin(a) * 1.3, 0, Math.cos(a) * 1.3],
-      rot: [0, a, 0],
-    })
-  }
-  mantle.add(blob(0.75, 0.4, 0.75, 0.06, 2, 65), { crack: 1, at: [0, -0.55, 0] })
+  const mantle = anatomy(models, 'abyss1', () => {
+    const mantle = new Kit()
+    mantle.add(ring(1.25, 0.16, Math.PI * 2, 40), { shell: 1 })
+    mantle.add(ring(1.05, 0.06, Math.PI * 2, 40), { glow: 1, at: [0, -0.1, 0] })
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2
+      mantle.add(hornZ(0.55 + 0.2 * (i % 2), 0.1, -0.3, 0.6), {
+        shell: 1,
+        at: [Math.sin(a) * 1.3, 0, Math.cos(a) * 1.3],
+        rot: [0, a, 0],
+      })
+    }
+    mantle.add(blob(0.75, 0.4, 0.75, 0.06, 2, 65), { crack: 1, at: [0, -0.55, 0] })
+    return mantle
+  })
 
   const bladeG = horn(2.1, 0.32, 0, 1, 10)
   warp(bladeG, (p) => {
@@ -609,16 +636,16 @@ function sovereign(): Rig {
   }
 }
 
-export function bossRig(map: MapId): Rig {
+export function bossRig(map: MapId, models?: Models): Rig {
   switch (map) {
     case 'rain':
-      return tidecaller()
+      return tidecaller(models)
     case 'lava':
-      return colossus()
+      return colossus(models)
     case 'forest':
-      return matriarch()
+      return matriarch(models)
     case 'abyss':
-      return sovereign()
+      return sovereign(models)
   }
 }
 

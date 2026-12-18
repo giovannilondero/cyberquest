@@ -1,3 +1,4 @@
+import type { Models } from './baku.ts'
 import * as T from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
@@ -25,7 +26,13 @@ function postprocess(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera
   return composer
 }
 
-export function createWorld(canvas: HTMLCanvasElement, run: Run, id: number, profile: Profile) {
+export function createWorld(
+  canvas: HTMLCanvasElement,
+  run: Run,
+  id: number,
+  profile: Profile,
+  models?: Models,
+) {
   const high =
     profile.quality === 'high' ||
     (profile.quality === 'auto' &&
@@ -50,11 +57,11 @@ export function createWorld(canvas: HTMLCanvasElement, run: Run, id: number, pro
     scene.environmentIntensity = 0.15
     if (!mission && scene.fog instanceof T.FogExp2) scene.fog.color.setRGB(0.1, 0.18, 0.15)
   }
-  const monsters = createMonsters(scene, run.map)
+  const monsters = createMonsters(scene, run.map, models)
   const fx = createEffects(scene, high)
   const mechs = new Map<number, ReturnType<typeof createMech>>()
   for (const [i, p] of run.pilots.entries()) {
-    const m = createMech(p.loadout.legs, p.loadout.armor, accents[i] ?? 0xff561c)
+    const m = createMech(p.loadout.legs, p.loadout.armor, accents[i] ?? 0xff561c, models)
     scene.add(m.root)
     mechs.set(p.id, m)
   }
