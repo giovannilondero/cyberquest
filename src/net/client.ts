@@ -105,6 +105,8 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
   let tick = 0
   let pending: Controls | undefined
   let sent: Controls | undefined
+  /** Our pilot id in the current run. */
+  let pilot = 0
   let sentAt = -Infinity
   let timer: ReturnType<typeof setTimeout> | undefined
   let socket: WebSocket | undefined
@@ -154,11 +156,16 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
         state = 'playing'
         tick = 0
         sent = undefined
+        pilot = message.id
         return callbacks.start(message.run, message.id)
       case 'frame': {
         if (state !== 'playing') return fail(messages.response)
         if (message.tick !== tick + 1) return fail(messages.desync)
         tick = message.tick
+        // The server keeps a swap's slot over inputs merged into the same tick, so what it holds
+        // may differ from `sent`: never skip the next input, which restores the selected slot.
+        if (message.commands.some((command) => command.id === pilot && command.swap !== undefined))
+          sent = undefined
         const view = callbacks.frame(message.commands, message.removed)
         // The callback may have closed the connection.
         if (state !== 'playing' || message.hash === undefined || view === undefined) return
@@ -273,7 +280,8 @@ const finite = (value: number) => (Number.isFinite(value) ? value : 0)
 function sanitize(controls: Controls): Controls {
   const yaw = finite(controls.yaw)
   const choice = Math.trunc(finite(controls.choice))
-  return normalizeControls({
+  const swap = controls.swap
+  const clean: Controls = {
     x: clamp(finite(controls.x), -1, 1),
     z: clamp(finite(controls.z), -1, 1),
     yaw: Math.abs(yaw) > 1e6 ? yaw % (2 * Math.PI) : yaw,
@@ -283,7 +291,9 @@ function sanitize(controls: Controls): Controls {
     gear: Boolean(controls.gear),
     hack: Boolean(controls.hack),
     choice: choice >= 0 && choice <= 2 ? choice : -1,
-  })
+  }
+  if (typeof swap === 'number' && Number.isInteger(swap) && swap >= 0 && swap < gunCount) clean.swap = swap
+  return normalizeControls(clean)
 }
 
 function same(a: Controls, b: Controls): boolean {
@@ -296,7 +306,8 @@ function same(a: Controls, b: Controls): boolean {
     a.dash === b.dash &&
     Boolean(a.gear) === Boolean(b.gear) &&
     a.hack === b.hack &&
-    a.choice === b.choice
+    a.choice === b.choice &&
+    a.swap === b.swap
   )
 }
 

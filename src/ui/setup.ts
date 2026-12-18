@@ -1,6 +1,6 @@
 import './campaign.css'
 import './armory.css'
-import { armory, equipped, gunStrip, startingGun } from './armory.ts'
+import { armory, equipped, gunStrip } from './armory.ts'
 import { campaignPicker, chooseMission, completedSet, selectedMission } from './campaign.ts'
 import { missions } from '../campaign.ts'
 import { maps, legs, armors, classes, type Loadout } from '../game.ts'
@@ -138,7 +138,7 @@ export function mapSelect(
 export function garage(
   profile: Profile,
   canvas: HTMLCanvasElement,
-  update: (weapon: number) => void,
+  update: () => void,
   done: () => void,
   cancel?: () => void,
 ) {
@@ -171,7 +171,7 @@ export function garage(
       cell.append(el('strong', '', String(value)))
       values.append(cell)
     }
-    update(startingGun(profile))
+    update()
   }
   function field<K extends Exclude<keyof Loadout, 'guns' | 'chip'>>(
     label: string,

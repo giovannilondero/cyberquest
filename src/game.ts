@@ -41,8 +41,9 @@ export interface Controls {
   z: number
   yaw: number
   fire: boolean
-  weapon: number
+  weapon: number // inventory selection, independent of firing
   // one tick actions
+  swap?: number // reserved gun id to fit into the selected slot
   dash: boolean
   gear?: boolean
   hack: boolean
@@ -71,7 +72,16 @@ export interface Body {
   maxHp: number
   flash: number
 }
+export interface WeaponDrop {
+  id: number
+  gun: number
+  x: number
+  z: number
+}
 export interface Player extends Body, Pilot {
+  reserve?: number[]
+  weaponDrops?: WeaponDrop[]
+  recharge?: number[] // fraction of cycle remaining, in mount order
   poison?: number
   credits?: number
   gear?: Gear
@@ -90,6 +100,7 @@ export interface Player extends Body, Pilot {
 export interface Enemy extends Body {
   kind: 'crawler' | 'spitter' | 'brute' | 'wisp' | 'boss' | 'reaper' | 'sniper' | 'mortar' | 'swarm'
   charge: number
+  frost?: number // seconds of actual cryo immobilization remaining
 }
 export interface Bullet {
   id: number

@@ -166,8 +166,6 @@ export function createEffects(
   const tracks = new Map<number, Track>()
   const spare: Track[] = []
   const dashes = new Map<number, Dash>()
-  /** Enemy id to seconds of frost left, from cryo rounds that ended on them. */
-  const frozen = new Map<number, number>()
   /** Full kill explosions this emit; a mass swarm death falls back to pops. */
   let blasts = 0
   let hits = 0
@@ -1065,7 +1063,6 @@ export function createEffects(
     const e = nearestEnemy(ev.x, ev.z, 2.5)
     const kind = e?.kind ?? 'crawler'
     const r = e?.radius ?? 0.7
-    frozen.delete(e?.id ?? -1)
     if (kind === 'swarm' || blasts >= 6) {
       pop(ev.x, ev.z, kind === 'swarm' ? 0.55 : clamp(0.4 + r * 0.4, 0.5, 1))
       return
@@ -1384,10 +1381,8 @@ export function createEffects(
     }
   }
 
-  /** A cryo round ends: ice shards, a frost decal, and frost on whoever it hit. */
+  /** Impact particles also play on wall hits. Only the simulation can freeze an enemy. */
   const shatter = (t: Track): void => {
-    const e = nearestEnemy(t.rx, t.rz, 1.6)
-    if (e !== undefined) frozen.set(e.id, e.kind === 'boss' ? 0.4 : 1.2)
     rings.add({ x: t.rx, z: t.rz, r0: 0.15, r1: 1.3, life: 0.28, c: CRYO_HOT, a: 1, th: 0.04 })
     rings.add({ x: t.rx, z: t.rz, r0: 1.1, life: 2.5, c: FROST, a: 0.35, shape: G.pool, fade: 1.5 })
     for (let i = 0; i < Math.round(8 * q) + 2; i++) {
@@ -2058,16 +2053,9 @@ export function createEffects(
 
   /** Frost on enemies a cryo round stopped: an ice ring, a cold body glow, snow. */
   const frost = (view: View, dt: number): void => {
-    if (frozen.size === 0) return
-    for (const [id, left] of frozen) {
-      const l = left - dt
-      if (l <= 0) frozen.delete(id)
-      else frozen.set(id, l)
-    }
     for (const e of view.enemies) {
-      const left = frozen.get(e.id)
-      if (left === undefined) continue
-      const k = clamp(left / 0.4, 0, 1)
+      if (!e.frost) continue
+      const k = clamp(e.frost / 0.14, 0, 1)
       const r = e.radius
       const cy = chestY[e.kind]
       glow.push(e.x, cy, e.z, 0, 0, 0, CRYO[0], CRYO[1], CRYO[2], 0.35 * k, r * 2.2 + 0.4, S.soft, 0, 0)
@@ -2402,7 +2390,6 @@ export function createEffects(
       tracks.clear()
       spare.length = 0
       dashes.clear()
-      frozen.clear()
       last = undefined
     },
   }

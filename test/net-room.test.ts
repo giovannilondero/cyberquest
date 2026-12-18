@@ -464,6 +464,13 @@ test('four pilots share the mission in the lobby, the run and every frame, gear 
     [false, false, false, false],
     'gear fires exactly once',
   )
+
+  room.input(seats[0]!, { ...neutral, weapon: 2, swap: 0 })
+  room.input(seats[0]!, { ...neutral, weapon: 1 })
+  room.advance(tickMs * 5)
+  const [third, fourth] = peers[0]!.of('frame').slice(-2)
+  assert.deepEqual(third?.commands[0], { ...idle, weapon: 2, swap: 0, id: 1 }, 'the swap keeps its slot')
+  assert.deepEqual(fourth?.commands[0], { ...idle, weapon: 2, id: 1 }, 'the swap fires exactly once')
 })
 
 test('a classic room sends neither a mission in the lobby nor in the run', () => {

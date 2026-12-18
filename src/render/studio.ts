@@ -2,7 +2,7 @@ import type { Models } from './baku.ts'
 import * as T from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { createMech } from './mech.ts'
-import type { Loadout } from '../game.ts'
+import { defaultGuns, type Loadout } from '../game.ts'
 
 export function environment(renderer: T.WebGLRenderer, scene: T.Scene, high: boolean) {
   const pmrem = new T.PMREMGenerator(renderer)
@@ -128,15 +128,19 @@ export function studio(canvas: HTMLCanvasElement, high: boolean, models?: Models
     frame = requestAnimationFrame(draw)
   }
   return {
-    change({ armor, legs }: Loadout, weapon: number) {
-      active = weapon
-      if (model === armor + legs) return
+    change({ armor, legs, guns = [...defaultGuns] }: Loadout) {
+      active = guns[0]!
+      if (model === armor + legs) {
+        mech?.equip(guns)
+        return
+      }
       model = armor + legs
       const next = createMech(legs, armor, 0xff561c, models)
       if (mech) {
         scene.remove(mech.root)
         mech.dispose()
       }
+      next.equip(guns)
       next.root.getObjectByName('head')?.add(visor)
       mech = next
       scene.add(mech.root)

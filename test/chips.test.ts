@@ -47,7 +47,7 @@ test('profiles migrate to no chip and drop chips they have not unlocked', () => 
   assert.deepEqual(readProfile(), { ...fresh, completed: [1, 2, 3] })
 })
 test('the wire accepts known chip ids only', () => {
-  assert.equal(version, 6)
+  assert.equal(version, 7)
   const join = { _tag: 'join', version, code: '', map: 'lava', name: 'Neo', loadout: standard } as const
   assert.ok(parseClientMessage(encode({ ...join, loadout: { ...standard, chip: 'phoenix' } })))
   assert.ok(parseClientMessage(encode(join)))

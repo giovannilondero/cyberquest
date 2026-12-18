@@ -15,7 +15,7 @@ import { armors, chips, classes, legs, maps } from '../game.ts'
 import type { Controls } from '../game.ts'
 
 /** Bumped whenever the wire format or the lockstep contract changes. */
-export const version = 6
+export const version = 7
 export const path = '/coop'
 export const tickRate = 60
 export const tickMs = 1000 / tickRate
@@ -75,6 +75,8 @@ const ControlsFields = {
   gear: Schema.optionalKey(Schema.Boolean),
   hack: Schema.Boolean,
   choice: Schema.Int.check(between(-1, 2)),
+  /** One-tick: the gun id (0..`gunCount - 1`) to install from the reserve into slot `weapon`. Absent means no swap. */
+  swap: Schema.optionalKey(Schema.Int.check(between(0, gunCount - 1))),
 }
 /** A campaign mission id: an integer in 1..`missionCount`. */
 export const MissionSchema = Schema.Int.check(between(1, missionCount))
@@ -192,39 +194,53 @@ export function parseName(raw: string): string | undefined {
 const zero = (value: number) => (value === 0 ? 0 : value)
 
 /** Copies only the known fields, normalizing values that would not round-trip through JSON. */
-export const normalizeControls = (controls: Controls): Controls => ({
-  x: zero(controls.x),
-  z: zero(controls.z),
-  yaw: zero(controls.yaw),
-  fire: controls.fire,
-  weapon: controls.weapon,
-  dash: controls.dash,
-  gear: controls.gear === true,
-  hack: controls.hack,
-  choice: controls.choice,
-})
+export const normalizeControls = (controls: Controls): Controls => {
+  const normal: Controls = {
+    x: zero(controls.x),
+    z: zero(controls.z),
+    yaw: zero(controls.yaw),
+    fire: controls.fire,
+    weapon: controls.weapon,
+    dash: controls.dash,
+    gear: controls.gear === true,
+    hack: controls.hack,
+    choice: controls.choice,
+  }
+  // `swap` stays absent when there is none, so inputs without it keep their old shape.
+  if (controls.swap !== undefined) normal.swap = controls.swap
+  return normal
+}
 
 /**
  * Combines two consecutive inputs: the newer one wins for continuous fields,
- * while one-tick actions (dash, gear, hack, draft choice) accumulate so that none is
- * lost when several inputs fall inside the same tick.
+ * while one-tick actions (dash, gear, hack, draft choice, swap) accumulate so that none is
+ * lost when several inputs fall inside the same tick. A pending swap also keeps the slot
+ * it targets (`weapon`) until a newer swap replaces it.
  */
-export const mergeControls = (older: Controls, newer: Controls): Controls => ({
-  ...newer,
-  dash: older.dash || newer.dash,
-  gear: older.gear === true || newer.gear === true,
-  hack: older.hack || newer.hack,
-  choice: newer.choice >= 0 ? newer.choice : older.choice,
-})
+export const mergeControls = (older: Controls, newer: Controls): Controls => {
+  const merged: Controls = {
+    ...newer,
+    dash: older.dash || newer.dash,
+    gear: older.gear === true || newer.gear === true,
+    hack: older.hack || newer.hack,
+    choice: newer.choice >= 0 ? newer.choice : older.choice,
+  }
+  if (newer.swap === undefined && older.swap !== undefined) {
+    merged.swap = older.swap
+    merged.weapon = older.weapon
+  }
+  return merged
+}
 
 /** The same controls with every one-tick action cleared. */
-export const settle = (controls: Controls): Controls => ({
-  ...controls,
-  dash: false,
-  gear: false,
-  hack: false,
-  choice: -1,
-})
+export const settle = (controls: Controls): Controls => {
+  const { swap: _swap, ...rest } = controls
+  return { ...rest, dash: false, gear: false, hack: false, choice: -1 }
+}
 
 export const hasActions = (controls: Controls): boolean =>
-  controls.dash || controls.gear === true || controls.hack || controls.choice >= 0
+  controls.dash ||
+  controls.gear === true ||
+  controls.hack ||
+  controls.choice >= 0 ||
+  controls.swap !== undefined

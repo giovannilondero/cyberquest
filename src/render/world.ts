@@ -7,7 +7,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { getMission } from '../campaign.ts'
 import { AutoResolution, renderSize } from './resolution.ts'
 import { pitch, cameraScale } from './framing.ts'
-import { gunAt } from '../game.ts'
+import { defaultGuns } from '../game.ts'
+import { createWeaponLoot } from './weapon-loot.ts'
 import { createSalvage } from './salvage.ts'
 import { createObjects } from './objects.ts'
 import { createTerrain } from './terrain.ts'
@@ -76,10 +77,12 @@ export function createWorld(
     scene.environmentIntensity = 0.15
     if (!mission && scene.fog instanceof T.FogExp2) scene.fog.color.setRGB(0.1, 0.18, 0.15)
   }
+  const loot = createWeaponLoot(scene, models)
   const monsters = createMonsters(scene, run.map, models, run.mission)
   const mechs = new Map<number, ReturnType<typeof createMech>>()
   for (const [i, p] of run.pilots.entries()) {
     const m = createMech(p.loadout.legs, p.loadout.armor, accents[i] ?? 0xff561c, models)
+    m.equip(p.loadout.guns ?? defaultGuns)
     scene.add(m.root)
     mechs.set(p.id, m)
   }
@@ -121,7 +124,7 @@ export function createWorld(
     time = 0
   const fx = createEffects(scene, high, (e) => {
     mechs.get(e.playerId)?.fire(e.value)
-    if (profile.shake && e.playerId === id && e.value !== 0) shake = Math.max(shake, 0.065)
+    if (profile.shake && e.playerId === id && (e.value === 2 || e.value === 7)) shake = Math.max(shake, 0.045)
   })
   function position() {
     const a = shake * Math.sin(time * 157),
@@ -179,6 +182,7 @@ export function createWorld(
       position()
       arena.update(time, p.x, p.z)
       salvage?.update(view.expedition, time)
+      loot.update(p.weaponDrops ?? [], time)
       if (view.expedition) objects?.update(view.expedition, time, p)
       for (const [key, mech] of mechs) {
         const player = view.players.find((v) => v.id === key)
@@ -186,7 +190,9 @@ export function createWorld(
         if (!player) continue
         mech.root.position.set(player.x, player.hp > 0 ? 0 : -0.15, player.z)
         mech.root.rotation.set(0, player.yaw, player.hp <= 0 ? 1.27 : 0, 'YXZ')
-        mech.update(time, 0, player.recoil, gunAt(player.loadout, player.weapon), player)
+        const guns = player.loadout.guns ?? defaultGuns
+        mech.equip(guns)
+        mech.update(time, 0, player.recoil, guns[0]!, player)
       }
       monsters.update(view.enemies, time, view.players)
       fx.update(view, dt, id)
@@ -201,6 +207,7 @@ export function createWorld(
       monsters.dispose()
       objects?.dispose()
       salvage?.dispose()
+      loot.dispose()
       arena.dispose()
       disposeEnv()
       for (const pass of composer?.passes ?? []) pass.dispose()

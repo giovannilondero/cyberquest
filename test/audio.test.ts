@@ -54,3 +54,13 @@ test('rapid shots respect voice gaps, release the oldest and expire', () => {
   assert.ok(voices.admit(cue, 2000).ok)
   assert.equal(voices.active.length, 0)
 })
+test('a simultaneous four-barrel salvo shares its gain without affecting a distant opponent', () => {
+  const single = plan([shot], 1, listener).cues[0]!
+  const salvo = plan(
+    [0, 1, 2, 3].map((value) => ({ ...shot, value })).concat([{ ...shot, playerId: 2, x: 12 }]),
+    1,
+    listener,
+  )
+  assert.equal(salvo.cues.find((c) => c.sfx === 'rifle' && c.source === 'local')!.gain, single.gain / 2)
+  assert.equal(salvo.cues.find((c) => c.source === 'p2')!.gain, 0.5 * place(listener, 12, 8).gain)
+})

@@ -180,6 +180,45 @@ test('gear is a one-tick action like dash and hack', () => {
   assert.equal(normalizeControls({ ...neutral, gear: true }).gear, true)
 })
 
+test('swap is an optional one-tick action that keeps its destination slot', () => {
+  const swapped = { _tag: 'input', controls: { ...neutral, weapon: 2, swap: 0 } }
+  assert.deepEqual(parseClientMessage(JSON.stringify(swapped)), swapped, 'gun 0 is a valid swap')
+  const seven = { _tag: 'input', controls: { ...neutral, weapon: 3, swap: 7 } }
+  assert.deepEqual(parseClientMessage(JSON.stringify(seven)), seven)
+  const legacy = { _tag: 'input', controls: neutral }
+  assert.deepEqual(parseClientMessage(JSON.stringify(legacy)), legacy, 'inputs without swap still parse')
+  for (const swap of [-1, 8, 1.5, '2', null, true])
+    assert.equal(
+      parseClientMessage(JSON.stringify({ _tag: 'input', controls: { ...neutral, swap } })),
+      undefined,
+      JSON.stringify(swap),
+    )
+  const frame = { _tag: 'frame', tick: 1, commands: [{ ...idle, weapon: 1, swap: 4, id: 1 }], removed: [] }
+  assert.deepEqual(parseServerMessage(JSON.stringify(frame)), frame)
+  assert.equal(
+    parseServerMessage(JSON.stringify({ ...frame, commands: [{ ...idle, swap: 8, id: 1 }] })),
+    undefined,
+  )
+
+  assert.equal('swap' in normalizeControls(neutral), false, 'absent swap stays absent')
+  assert.equal(normalizeControls({ ...neutral, swap: 0 }).swap, 0)
+  assert.equal(hasActions({ ...neutral, swap: 0 }), true)
+  assert.equal(hasActions(neutral), false)
+  assert.equal('swap' in settle({ ...neutral, weapon: 2, swap: 5 }), false)
+  assert.equal(settle({ ...neutral, weapon: 2, swap: 5 }).weapon, 2, 'settling keeps the selected slot')
+
+  // A newer input without a swap keeps the pending one and the slot it targets.
+  const kept = mergeControls({ ...neutral, weapon: 2, swap: 0 }, { ...neutral, weapon: 1, x: 1 })
+  assert.equal(kept.swap, 0)
+  assert.equal(kept.weapon, 2)
+  assert.equal(kept.x, 1)
+  // A newer swap replaces the older one together with its slot.
+  const replaced = mergeControls({ ...neutral, weapon: 2, swap: 0 }, { ...neutral, weapon: 3, swap: 6 })
+  assert.equal(replaced.swap, 6)
+  assert.equal(replaced.weapon, 3)
+  assert.equal('swap' in mergeControls(neutral, { ...neutral, weapon: 1 }), false)
+})
+
 test('equipment changes use the same schema as joining and support cancellation', () => {
   const change = { _tag: 'equip', loadout: { ...standard, guns: [0, 1, 2, 7] } }
   for (const message of [change, { _tag: 'edit' }, { _tag: 'equip' }])

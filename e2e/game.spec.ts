@@ -60,7 +60,7 @@ async function prepare(page: Page) {
   await page.getByRole('combobox').selectOption('low')
   await action(page, /Fatto/i).click()
 }
-test('configure a cyborg, play, hack, switch weapon and pause', async ({ page }) => {
+test('configure a cyborg, play, hack, select a mount and pause', async ({ page }) => {
   const messages = errors(page)
   await prepare(page)
   await action(page, /hangar/i).click()
@@ -111,6 +111,14 @@ test('two browsers enter one room and both see combat', async ({ page, browser }
         await expect(client.locator('.squad')).toHaveText('Squadra · 2/4')
       }),
     )
+    await pickUpGun(guest)
+    await guest.locator('.bag').click()
+    await expect(guest.getByText('Co-op   /   Partita in corso')).toBeVisible()
+    await guest.keyboard.press('2')
+    const gun = await fitGun(guest, 2)
+    await expect(guest.locator('.slot').nth(1)).toContainText(gun)
+    await expect(page.locator('.slot').nth(1)).toContainText('Pompa')
+    await expect(page.locator('.bag b')).toBeHidden()
     await page.close()
     // Assert the lasting outcome instead of racing a 3.5 second toast.
     await expect(guest.locator('.squad')).toHaveText('Squadra · 1/4')
@@ -164,7 +172,7 @@ test('touch controls stay separate after rotating a phone', async ({ browser }) 
   }
 })
 
-test('standard gamepad switches weapon, triggers both abilities and pauses', async ({ page }) => {
+test('standard gamepad selects a mount, triggers both abilities and pauses', async ({ page }) => {
   await prepare(page)
   const controller = await page.evaluateHandle(() => {
     const pad = {
@@ -318,5 +326,69 @@ test('a returning pilot equips a permanent chip, inspects the recipe and starts 
   await expect(page.locator('.campaign-goals')).toContainText('Forgia')
   await action(page, /avvia missione/i).click()
   await expect(page.locator('.credits')).toContainText('20 cr')
+  expect(messages).toEqual([])
+})
+
+async function pickUpGun(page: Page) {
+  await page.keyboard.down('w')
+  try {
+    await expect(page.locator('.bag b')).toHaveText('1')
+  } finally {
+    await page.keyboard.up('w')
+  }
+}
+async function fitGun(page: Page, slot: number) {
+  const confirm = action(page, new RegExp('^Monta .* nello slot ' + slot + '$'))
+  const gun = (await page.locator('.inventory .weapon-compare strong').last().textContent())!
+  await confirm.click()
+  await expect(page.locator('.inventory')).toBeHidden()
+  await expect(page.locator('.slot').nth(slot - 1)).toHaveText(new RegExp(gun, 'i'))
+  return gun
+}
+test('recover a new gun, cancel, refit a mount and return the original without changing the saved rack', async ({
+  page,
+}) => {
+  const messages = errors(page)
+  await prepare(page)
+  await action(page, /gioca in solo/i).click()
+  await action(page, /avvia missione/i).click()
+  await expect(page.locator('.slot')).toHaveCount(4)
+  await page.keyboard.press('i')
+  await expect(page.locator('.empty-rack')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await pickUpGun(page)
+  await page.keyboard.press('i')
+  await expect(page.locator('.inventory')).toBeVisible()
+  await page.keyboard.press('4')
+  await expect(action(page, /^Monta .* nello slot 4$/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.slot').last()).toContainText('Plasma')
+  await page.locator('.bag').click()
+  await action(page, /^Slot 3 · Railgun/).click()
+  await page.setViewportSize({ width: 375, height: 720 })
+  await expect(page.locator('.inventory .primary')).toBeInViewport()
+  await expect(page.locator('.inventory')).toBeVisible()
+  expect(await page.locator('dialog').evaluate((n) => n.scrollWidth === n.clientWidth)).toBe(true)
+  await fitGun(page, 3)
+  await page.setViewportSize({ width: 1024, height: 690 })
+  await page.keyboard.press('i')
+  await expect(action(page, /^Riserva 1 · Railgun/)).toBeVisible()
+  await fitGun(page, 3)
+  await expect(page.locator('.slot.active')).toContainText('Railgun')
+  await page.keyboard.press('i')
+  await page.keyboard.press('1')
+  // Confirm and pause before a single simulation tick can consume the swap.
+  const finalGun = await page.locator('.inventory .weapon-compare strong').last().innerText()
+  await action(page, /^Monta .* nello slot 1$/).evaluate((node) => {
+    ;(node as HTMLButtonElement).click()
+    for (const type of ['keydown', 'keyup'])
+      window.dispatchEvent(new KeyboardEvent(type, { key: 'p', code: 'KeyP', bubbles: true }))
+  })
+  await action(page, /riprendi/i).click()
+  await expect(page.locator('.slot').first()).toHaveText(new RegExp(finalGun, 'i'))
+  await page.keyboard.press('Escape')
+  await action(page, /abbandona partita/i).click()
+  await action(page, /gioca in solo/i).click()
+  await expect(page.getByRole('radio', { name: /Slot 1: Fucile/ })).toBeVisible()
   expect(messages).toEqual([])
 })

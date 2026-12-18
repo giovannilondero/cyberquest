@@ -151,6 +151,11 @@ export function radar(parent: HTMLElement) {
       ctx.lineTo(px(drop.x) - s, pz(drop.z))
       ctx.fill()
     }
+    for (const drop of self.weaponDrops ?? []) {
+      ctx.fillStyle = '#edafff'
+      ctx.fillRect(px(drop.x) - 3, pz(drop.z) - 1, 6, 2)
+      ctx.fillRect(px(drop.x) - 1, pz(drop.z) - 3, 2, 6)
+    }
     const site = e.incident
     if (site && e.stage !== 'boss' && (site.state === 'active' || site.state === 'waiting'))
       glyph(site.x, site.z, '#ba9bff', '?', false, site.state === 'active' ? pulse : 0)

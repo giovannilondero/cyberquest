@@ -110,7 +110,7 @@ async function hangar(done: () => void) {
     garage(
       profile,
       canvas,
-      (weapon) => preview.change(profile.loadout, weapon),
+      () => preview.change(profile.loadout),
       () => {
         preview.dispose()
         changed()

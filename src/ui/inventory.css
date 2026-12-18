@@ -1,0 +1,120 @@
+@layer components {
+  .sheet.inventory {
+    width: min(820px, 94vw);
+    gap: clamp(12px, 2.1vh, 23px);
+  }
+  .inventory-set {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+  }
+  .inventory .armory-slot {
+    min-width: 0;
+  }
+  .inventory .armory-slot[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: linear-gradient(145deg, #fa5b232b, #181a1d);
+  }
+  .inventory .armory-slot[aria-pressed='true'] .weapon {
+    color: #ff936e;
+  }
+  .inventory .armory-slot[aria-pressed='true'] kbd {
+    background: var(--accent);
+    color: var(--ink);
+    border-color: transparent;
+  }
+  .inventory .upgraded {
+    box-shadow: inset 0 -3px #79ffcb;
+  }
+  .inventory .armory-slot:hover {
+    border-color: var(--text);
+  }
+  .empty-rack {
+    padding: 16px;
+    border: 1px dashed var(--line);
+    color: #e2cdfd;
+    background: #ac72fa09;
+  }
+  .weapon-compare {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 18px;
+  }
+  .weapon-compare > div {
+    display: grid;
+    align-content: start;
+    gap: 5px;
+  }
+  .weapon-compare strong {
+    font: 700 23px/1 var(--display);
+    text-transform: uppercase;
+  }
+  .weapon-compare p {
+    font-size: 15px;
+  }
+  @media (max-width: 770px) {
+    .inventory .armory-slots {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .inventory .armory-slot {
+      padding: 7px;
+      gap: 4px;
+    }
+    .inventory .armory-slot .meta {
+      display: none;
+    }
+    .inventory .armory-slot strong {
+      font-size: 14px;
+    }
+    .inventory .armory-slot kbd {
+      padding: 1px 3px;
+    }
+    .inventory .armory-slot .weapon {
+      max-width: 45px;
+    }
+    .weapon-compare p,
+    .weapon-compare .recipe {
+      font-size: 13px;
+    }
+    .inventory .flat {
+      font-size: 10px;
+    }
+  }
+  @media (max-width: 500px) {
+    .sheet.inventory {
+      padding: 15px;
+    }
+    .inventory .sheet-head {
+      flex-wrap: nowrap;
+      gap: 6px;
+    }
+    .inventory .weapon-compare strong {
+      font-size: 20px;
+    }
+    .inventory .kicker {
+      font-size: 10px;
+    }
+    .inventory h2 {
+      font-size: 32px;
+    }
+    .inventory .armory-slot {
+      padding-inline: 1px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .inventory .armory-slot .weapon {
+      height: 20px;
+    }
+    .inventory .armory-slot strong {
+      font-size: clamp(10px, 3vw, 13px);
+      letter-spacing: 0;
+      max-width: 100%;
+    }
+    .inventory .row {
+      font-size: 17px;
+    }
+  }
+}

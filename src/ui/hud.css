@@ -139,9 +139,9 @@
     gap: 4px;
   }
   .slot.active {
-    background: var(--accent);
-    color: var(--ink);
-    border-color: transparent;
+    background: #2c1c15f5;
+    color: #ffad82;
+    border-color: var(--accent);
   }
   #hud kbd {
     font: bold 11px/1.35 var(--mono);
@@ -557,5 +557,102 @@
   }
   .guns .slot.evolved:not(.active) .weapon {
     color: #79ffcb;
+  }
+}
+@layer components {
+  .zone .bag {
+    position: relative;
+    background: #10161ff0;
+  }
+  .bag b,
+  .bag kbd {
+    position: absolute;
+  }
+  .zone .bag b {
+    right: -5px;
+    top: -5px;
+    border-radius: 50%;
+    background: #dfadff;
+    color: #160c20;
+    min-width: 17px;
+    font: 700 12px/17px var(--mono);
+  }
+  .bag kbd {
+    left: 3px;
+    bottom: 0;
+  }
+  .slot .reload {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: var(--ready);
+    transform-origin: left;
+  }
+  .slot.evolved .reload {
+    background: #e5adff;
+  }
+
+  .slot.active kbd {
+    color: #fff;
+  }
+  @media (max-width: 640px), (pointer: coarse) {
+    .zone .bag kbd {
+      display: none;
+    }
+  }
+  @media (max-width: 520px) {
+    .zone .meta {
+      display: none;
+    }
+    .status {
+      max-width: calc(100vw - 120px);
+    }
+  }
+}
+@layer components {
+  body:has(#hud:not([hidden])) #message {
+    pointer-events: none;
+    inset: auto 0 clamp(91px, 12vh, 154px);
+    padding: 9px 16px;
+    font: 600 16px/1.2 var(--display);
+  }
+  body:has(#message:popover-open) .tips {
+    visibility: hidden;
+  }
+  body:has(.inventory):has(#panel[open]) #message,
+  body:has(.prompt:not([hidden])) #message {
+    visibility: hidden;
+  }
+  @media (max-width: 1200px) and (min-width: 981px) {
+    .skills .gadget span,
+    .skills .ability kbd {
+      display: none;
+    }
+    .skills .ability {
+      display: block;
+    }
+    .skills .ability .bar {
+      margin-top: 5px;
+    }
+    .guns .slot {
+      padding-inline: 6px;
+    }
+  }
+  @media (max-width: 760px) and (pointer: fine) {
+    .skills {
+      bottom: calc(var(--gap) + 60px);
+    }
+    .health {
+      bottom: calc(var(--gap) + 60px);
+    }
+  }
+  @media (max-width: 760px) {
+    body:has(#hud:not([hidden])) #message {
+      inset: 23% 0 auto;
+      max-width: 60vw;
+      text-align: center;
+    }
   }
 }

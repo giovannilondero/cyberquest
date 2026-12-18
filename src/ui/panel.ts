@@ -152,7 +152,8 @@ export function help(back: () => void) {
   for (const [name, key] of [
     ['Movimento', 'W A S D'],
     ['Mira e spara', 'Clic sx / Frecce'],
-    ['Cambia arma', '1 – 4 / Rotella'],
+    ['Seleziona slot', '1 – 4 / Rotella'],
+    ['Inventario', 'I / Select'],
     ['Scatto', 'Spazio'],
     ['Breccia', 'E / Tasto destro'],
     ['Usa strumento', 'F / Y / △'],
@@ -167,12 +168,17 @@ export function help(back: () => void) {
     el(
       'p',
       'hint',
+      'Un solo grilletto aziona tutte e quattro le armi. Avvicinati alle armi viola per raccoglierle, poi apri l’inventario con I e scegli quale slot modificare.',
+    ),
+    el(
+      'p',
+      'hint',
       'Breccia · Sfiora i colpi rossi o elimina nemici per ricaricarti. Premi E per convertire i colpi vicini in fuoco alleato.',
     ),
     el(
       'p',
       'muted',
-      'Gamepad · Muoviti e spara con le levette, cambia arma con i dorsali. Usa il grilletto sinistro per lo scatto e il destro per la Breccia.',
+      'Gamepad · Muoviti e spara con le levette, seleziona lo slot con i dorsali. Premi Select per aprire l’inventario, scegli con la croce direzionale e conferma con A. Usa il grilletto sinistro per lo scatto e il destro per la Breccia.',
     ),
     el(
       'p',

@@ -131,7 +131,7 @@ export function room(
       garage(
         draft,
         canvas,
-        (gun) => current.change(draft.loadout, gun),
+        () => current.change(draft.loadout),
         () => finish(true),
         () => finish(false),
       )

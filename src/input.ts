@@ -2,6 +2,7 @@ import { Gamepad, Keyboard } from '@typeonce/ritmo-browser'
 import type { Controls, Player } from './game.ts'
 import type { World } from './render/world.ts'
 import { el } from './ui/elements.ts'
+import type { InventoryKey } from './ui/inventory.ts'
 import { reticle } from './ui/reticle.ts'
 
 function stick(parent: HTMLElement, side: 'left' | 'right') {
@@ -50,6 +51,7 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     dash: [' ', 'Shift'],
     hack: ['e'],
     gear: ['f'],
+    inventory: ['i'],
     pause: ['Escape', 'p'],
     one: ['1'],
     two: ['2'],
@@ -64,6 +66,7 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     gear: ['north'],
     next: ['rightBumper'],
     previous: ['leftBumper'],
+    inventory: ['select'],
     pause: ['start'],
   })
   const left = stick(hud, 'left'),
@@ -177,7 +180,16 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     choose: (i: number) => {
       choice = i
     },
-    sample(p: Player, active: boolean): { controls: Controls; pause: boolean } {
+    menu(navigate: (key: InventoryKey) => void) {
+      const { buttons: b } = pad.snapshot()
+      if (b.select.pressed || b.east.pressed || b.start.pressed) navigate('close')
+      else if (b.south.pressed) navigate('confirm')
+      else if (b.leftBumper.pressed || b.dpadLeft.pressed) navigate('prevSlot')
+      else if (b.rightBumper.pressed || b.dpadRight.pressed) navigate('nextSlot')
+      else if (b.dpadUp.pressed) navigate('prevGun')
+      else if (b.dpadDown.pressed) navigate('nextGun')
+    },
+    sample(p: Player, active: boolean) {
       const { actions, vectors } = keyboard.snapshot()
       const gamepad = pad.snapshot()
       const buttons = gamepad.actions
@@ -214,7 +226,11 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
       }
       choice = -1
       tapped = dash = hack = gear = false
-      return { controls, pause: active && (actions.pause.pressed || buttons.pause.pressed) }
+      return {
+        controls,
+        inventory: active && (buttons.inventory.pressed || actions.inventory.pressed),
+        pause: active && (actions.pause.pressed || buttons.pause.pressed),
+      }
     },
     dispose() {
       stop.abort()

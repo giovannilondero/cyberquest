@@ -286,6 +286,7 @@ export class ExpeditionDirector {
     b.emit('hit', prop.x, prop.z, damage, owner)
     if (prop.hp > 0) return
     shatter(b, this.terrain, this.props, prop, owner, (p) => {
+      for (const pilot of b.players) pilot.rack.drop(p)
       if (p.kind === 'vault') {
         this.payout(b, 45, p, owner)
         this.drop(p, 'turret', 1)

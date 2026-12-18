@@ -300,6 +300,44 @@ test('every client receives the same frames the server simulated', async () => {
   assert.ok(Object.is(last?.[1]?.z, 0), 'no -0 reaches the simulation')
 })
 
+test('a weapon swap crosses the real socket exactly once with its slot', async () => {
+  const simulation = fakeSimulation()
+  const { url } = await hub({}, simulation)
+  const { host, players } = await lobby(url)
+  const guest = players[1] as Player
+  host.connection.start()
+  await guest.until((player) => player.of('start')[0])
+
+  // Swap pressed for one animation frame, immediately followed by a slot change: the swap keeps slot 2.
+  host.connection.send({ ...neutral, weapon: 2, swap: 0 })
+  host.connection.send({ ...neutral, weapon: 1, x: 1 })
+  // Out-of-range swaps are dropped by the client instead of disconnecting it.
+  guest.connection.send({ ...neutral, weapon: 3, swap: 9 })
+  // The game sends its controls every frame: the next one moves to the newly selected slot.
+  await host.until((player) => player.of('frame').length >= 5)
+  host.connection.send({ ...neutral, weapon: 1, x: 1 })
+  await guest.until((player) => player.of('frame').length >= 30)
+  host.connection.close()
+  guest.connection.close()
+
+  const frames = (player: Player) => player.of('frame').slice(0, 30)
+  assert.deepEqual(frames(host), frames(guest))
+  assert.deepEqual(
+    frames(host).map((frame) => frame.commands),
+    simulation.commands.slice(0, 30),
+  )
+  const swaps = simulation.commands.flat().filter((command) => command.swap !== undefined)
+  assert.deepEqual(
+    swaps.map(({ id, weapon, swap }) => ({ id, weapon, swap })),
+    [{ id: 1, weapon: 2, swap: 0 }],
+  )
+  assert.deepEqual(simulation.commands[29], [
+    { ...idle, x: 1, weapon: 1, id: 1 },
+    { ...idle, weapon: 3, id: 2 },
+  ])
+  for (const player of players) assert.deepEqual(player.of('error'), [])
+})
+
 test('a disconnect removes the pilot on the same tick for everyone', async () => {
   const simulation = fakeSimulation()
   const { url } = await hub({}, simulation)
@@ -670,6 +708,11 @@ test('invalid missions and weapon sets never reach a room', async () => {
   await waitFor(() => cheater.received.length > 0)
   cheater.socket.send(JSON.stringify({ _tag: 'input', controls: { ...neutral, gear: 'yes' } }))
   assert.equal(await cheater.error(), messages.invalid)
+  const swapper = await raw(url)
+  swapper.join()
+  await waitFor(() => swapper.received.length > 0)
+  swapper.socket.send(JSON.stringify({ _tag: 'input', controls: { ...neutral, swap: 8 } }))
+  assert.equal(await swapper.error(), messages.invalid)
 })
 
 // ------------------------------------------------------------------ hostile clients and limits

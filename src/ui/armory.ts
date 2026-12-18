@@ -7,27 +7,20 @@ import { arsenal, arsenalInfo as info, arsenalTag as tag } from './labels.ts'
 import { weaponIcon } from './weapon.ts'
 
 const slots = 4
+export const mountNames = ['In mano', 'Spalla sx', 'Spalla dx', 'Dorso'] as const
 export const equipped = (profile: Profile) => profile.loadout.guns
-/** Gun id of the starting weapon (the slot `profile.weapon`). */
-export const startingGun = (profile: Profile) => equipped(profile)[profile.weapon]!
-
-/**
- * Picks the four weapons of a run: select a slot (it also becomes the starting
- * weapon), then a gun from the arsenal. A gun already equipped elsewhere swaps
- * places, so the loadout always holds four distinct weapons.
- * `changed` receives the starting gun id after every edit.
- */
-export function armory(profile: Profile, changed: (gun: number) => void = () => {}, compact = false) {
+/** The cursor selects a mount to refit. All four weapons fire together. */
+export function armory(profile: Profile, changed: () => void = () => {}, compact = false) {
   const root = el('fieldset', 'armory' + (compact ? ' compact' : ''))
   const legend = el('legend', 'meta', 'Armeria  ·  4 armi')
   const help = el(
     'span',
     'meta armory-help',
-    'Scegli uno slot, poi un’arma. Lo slot attivo è l’arma iniziale.',
+    'Le quattro armi sparano insieme. Scegli uno slot e poi l’arma da montare.',
   )
   const bay = el('div', 'armory-slots')
   bay.setAttribute('role', 'radiogroup')
-  bay.setAttribute('aria-label', 'Slot armi, lo slot selezionato è l’arma iniziale')
+  bay.setAttribute('aria-label', 'Slot da modificare')
   const rack = el('div', 'armory-rack')
   rack.setAttribute('role', 'group')
   rack.setAttribute('aria-label', 'Arsenale')
@@ -62,7 +55,7 @@ export function armory(profile: Profile, changed: (gun: number) => void = () => 
   function pickSlot(slot: number) {
     profile.weapon = slot
     paint()
-    changed(startingGun(profile))
+    changed()
   }
   function pickGun(id: number) {
     const guns = equipped(profile)
@@ -71,7 +64,7 @@ export function armory(profile: Profile, changed: (gun: number) => void = () => 
     if (other >= 0 && other !== slot) guns[other] = guns[slot]!
     guns[slot] = id
     paint()
-    changed(id)
+    changed()
   }
   function paint() {
     const guns = equipped(profile)
@@ -82,11 +75,11 @@ export function armory(profile: Profile, changed: (gun: number) => void = () => 
         el('kbd', '', String(slot + 1)),
         weaponIcon(id),
         el('strong', '', arsenal[id]!),
-        el('span', 'meta', active ? 'Iniziale' : tag[id]!),
+        el('span', 'meta', mountNames[slot]!),
       )
       item.setAttribute('aria-checked', String(active))
       item.tabIndex = active ? 0 : -1
-      item.ariaLabel = 'Slot ' + (slot + 1) + ': ' + arsenal[id]! + (active ? ', arma iniziale' : '')
+      item.ariaLabel = 'Slot ' + (slot + 1) + ': ' + arsenal[id]! + (active ? ', selezionato' : '')
     })
     gunButtons.forEach((item, id) => {
       const slot = guns.indexOf(id)

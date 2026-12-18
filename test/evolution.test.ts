@@ -21,7 +21,7 @@ const arena = (guns?: number[], seed = 7): Run => ({
 
 /** An arena battle with no wave running: the pilot stands at (0,-4) facing +z. */
 function lab(gun: number, upgrades: UpgradeId[] = [], seed = 7) {
-  const b = new Battle(arena([gun, 0, 0, 0], seed))
+  const b = new Battle(arena([gun], seed))
   const rng = Random.make(seed)
   b.queue = []
   b.enemies = []
@@ -227,10 +227,17 @@ test('Permafrost: evolved cryo freezes enemies within 3 m of the struck one, not
     b.bullets = []
     b.addBullet({ kind: 'cryo', evolved: ups.length === 2, x: 0, z: 0, vx: 0, vz: 26, damage: 13, owner: 1 })
     settle(b, 10)
-    return [hit.stun, near.stun, far.stun]
+    const stuns = [hit.stun, near.stun, far.stun]
+    assert.deepEqual(
+      b.view().enemies.map((e) => e.frost ?? 0),
+      stuns.map((ticks) => ticks / 60),
+    )
+    for (let i = 0; i < 16; i++) b.enemiesTick(rng)
+    assert.ok(b.view().enemies.every((e) => e.frost === undefined))
+    return stuns
   }
-  assert.deepEqual(run(['fase']), [38, 0, 0])
-  assert.deepEqual(run(['fase', 'condensatore']), [38, 38, 0])
+  assert.deepEqual(run(['fase']), [16, 0, 0])
+  assert.deepEqual(run(['fase', 'condensatore']), [16, 16, 0])
   // And the shot from a real trigger pull is flagged evolved.
   const { b, rng } = lab(5, ['fase', 'condensatore'])
   fire(b, rng)
@@ -393,13 +400,13 @@ const volley = (chip: Chip, weapon: number) => {
     b.begin(b.tick + 1)
     b.command({ ...neutral, id: 1, fire: true, weapon, yaw: 0 })
     b.pilots(rng)
-    n += b.events.filter((e) => e.kind === 'shot' && e.playerId === 1).length
+    n += b.events.filter((e) => e.kind === 'shot' && e.playerId === 1 && e.value === weapon).length
   }
   return n
 }
 
 test('surge fires measurably faster over ten campaign seconds than no chip', () => {
-  // Shotgun (slot 1): 36-tick base cooldown, assault 0.88 → 32 vs 29 ticks.
+  // Count this barrel alone, independently of the other three.
   assert.ok(volley('surge', 1) > volley('none', 1), `${volley('surge', 1)} vs ${volley('none', 1)}`)
 })
 

@@ -25,6 +25,7 @@ import { acquireMaterials, releaseMaterials, type MechMaterials } from './mech/m
 import { RIG, clothColor, config, type Armor, type Config, type Legs } from './mech/rig.ts'
 import { Scarf } from './mech/scarf.ts'
 import { WEAPONS, WEAPON_BUILDERS, flashColor, flashGeometry } from './mech/weapons.ts'
+import { GUN_SLOTS, STANCE_YAW, mountArm, mountBase, mountLayout } from './mech/mounts.ts'
 
 export type MechLegs = Legs
 export type MechArmor = Armor
@@ -44,8 +45,26 @@ export interface Mech {
   readonly root: THREE.Group
   /** Muzzle of the weapon currently in hand (child of the weapon rig). */
   readonly muzzle: THREE.Object3D
-  /** Latch the last shot between two rendered frames. */
-  fire(gun: number): void
+  /**
+   * Muzzle of every gun slot once `equip` is used: 0 in hand (same object as
+   * `muzzle`), 1–2 shoulder pods, 3 dorsal mount.
+   */
+  readonly muzzles: readonly THREE.Object3D[]
+  /**
+   * Latch a shot between two rendered frames. `gun` is the weapon ID fired;
+   * omitted, the weapon in hand fires. With a four-gun loadout every slot holding
+   * that ID recoils and flashes on its own (duplicates take turns).
+   */
+  fire(gun?: number): void
+  /**
+   * Live four-gun mode: slot 0 is held in the hands, 1–2 ride shoulder pods and
+   * 3 a dorsal mount. Call every frame before `update` (cheap when unchanged) and
+   * pass `guns[0]` as update's `weapon`. Entries past the array, or negative,
+   * leave that mount empty and folded away.
+   */
+  equip(guns: readonly number[]): void
+  /** Muzzle of the slot that last fired (or holds) `gun`; the hand muzzle otherwise. */
+  muzzleOf(gun: number): THREE.Object3D
   /**
    * @param time seconds (monotonic)
    * @param speed normalised locomotion speed 0..1
@@ -211,6 +230,11 @@ function buildBlueprint(cfg: Config, models?: Models): Blueprint {
     const name = 'weapon' + i
     const weapon = models?.get(name)
     add(name, (k) => (weapon ? plate(k, cfg, weapon) : build(k, cfg)))
+  })
+  const layout = mountLayout(cfg)
+  layout.forEach((l, i) => {
+    add(`mountBase${i}`, (k) => mountBase(k, cfg, i))
+    add(`mountArm${i}`, (k) => mountArm(k, cfg, l, i))
   })
   const flashes = WEAPONS.map((spec) => flashGeometry(flashColor(cfg, spec), spec.flashSize))
   return { parts, flashes }
@@ -431,6 +455,136 @@ export function createMech(
     return m
   })
   const muzzle = node('muzzle', kick)
+
+  // ── Auxiliary mounts (four-gun loadout) ──
+  interface MountGun {
+    readonly group: THREE.Group
+    readonly flash: THREE.Mesh
+  }
+  interface Mount {
+    readonly base: THREE.Group
+    readonly turret: THREE.Group
+    readonly kick: THREE.Group
+    readonly muzzle: THREE.Group
+    readonly scale: number
+    readonly seat: readonly [number, number, number]
+    readonly guns: Map<number, MountGun>
+    gun: number
+    /** 0 folded away … 1 deployed. */
+    deploy: number
+    pending: number
+    kickS: number
+    kickV: number
+    roll: number
+    flashUntil: number
+  }
+  const mounts: Mount[] = mountLayout(cfg).map((l, i) => {
+    const b = node(`mount${i + 1}`, chest, l.base)
+    attach(b, getPart(bp, `mountBase${i}`), mats)
+    const turret = node(`mountTurret${i + 1}`, b)
+    attach(turret, getPart(bp, `mountArm${i}`), mats)
+    const k = node(`mountKick${i + 1}`, turret, l.offset)
+    const m = node(`muzzle${i + 1}`, k)
+    b.visible = false
+    return {
+      base: b,
+      turret,
+      kick: k,
+      muzzle: m,
+      scale: l.scale,
+      seat: l.seat,
+      guns: new Map(),
+      gun: -1,
+      deploy: 0,
+      pending: 0,
+      kickS: 0,
+      kickV: 0,
+      roll: 0,
+      flashUntil: 0,
+    }
+  })
+  const muzzles: THREE.Object3D[] = [muzzle, ...mounts.map((m) => m.muzzle)]
+  /** Weapon meshes for a mount, built once per (mount, gun) and then only toggled. */
+  const mountGun = (m: Mount, gun: number): MountGun => {
+    let entry = m.guns.get(gun)
+    if (entry) return entry
+    const group = node(`${m.kick.name}/weapon${gun}`, m.kick, m.seat)
+    group.scale.setScalar(m.scale)
+    attach(group, getPart(bp, `weapon${gun}`), mats)
+    const geo = bp.flashes[gun]
+    if (!geo) throw new Error('mech: missing flash')
+    const flash = new THREE.Mesh(geo, mats.flash)
+    flash.name = `${group.name}/flash`
+    flash.position.set(...(WEAPONS[gun]?.muzzle ?? [0, 0, 1]))
+    flash.visible = false
+    flash.renderOrder = 10
+    group.add(flash)
+    entry = { group, flash }
+    m.guns.set(gun, entry)
+    return entry
+  }
+  let equipped: number[] | null = null
+  let lastWeapon = 0
+  let turn = 0
+  /** Slot that last fired each gun ID. */
+  const firedFrom = new Map<number, number>()
+  const validGun = (g: number | undefined): number =>
+    g !== undefined && Number.isInteger(g) && g >= 0 && g < WEAPONS.length ? g : -1
+  const equip = (guns: readonly number[]): void => {
+    if (equipped && equipped.length === guns.length && equipped.every((g, i) => g === guns[i])) return
+    equipped = guns.slice(0, GUN_SLOTS)
+    mounts.forEach((m, i) => {
+      const gun = validGun(guns[i + 1])
+      if (gun === m.gun) return
+      if (m.gun >= 0) {
+        const old = m.guns.get(m.gun)
+        if (old) old.group.visible = old.flash.visible = false
+      }
+      m.gun = gun
+      m.kickS = m.kickV = 0
+      m.pending = 0
+      if (gun < 0) return
+      mountGun(m, gun).group.visible = true
+      // A freshly fitted gun swings up from its folded pose.
+      m.deploy = Math.min(m.deploy, 0.35)
+      const spec = WEAPONS[gun]
+      if (spec)
+        m.muzzle.position.set(
+          m.seat[0] + spec.muzzle[0] * m.scale,
+          m.seat[1] + spec.muzzle[1] * m.scale,
+          m.seat[2] + spec.muzzle[2] * m.scale,
+        )
+    })
+  }
+  const fire = (gun?: number): void => {
+    if (!equipped) {
+      pendingShot = gun ?? lastWeapon
+      return
+    }
+    const id = gun ?? equipped[0] ?? lastWeapon
+    const slots: number[] = []
+    for (let i = 0; i < equipped.length && i < GUN_SLOTS; i++) {
+      if (i === 0 ? equipped[0] === id : mounts[i - 1]?.gun === id) slots.push(i)
+    }
+    if (slots.length === 0) {
+      // Not equipped anywhere (stale loadout): show it on the hand weapon.
+      pendingShot = id
+      return
+    }
+    const slot = slots[turn++ % slots.length] ?? 0
+    firedFrom.set(id, slot)
+    if (slot === 0) pendingShot = id
+    else {
+      const m = mounts[slot - 1]
+      if (m) m.pending++
+    }
+  }
+  const muzzleOf = (gun: number): THREE.Object3D => {
+    const last = firedFrom.get(gun)
+    if (last !== undefined && (last === 0 || mounts[last - 1]?.gun === gun)) return muzzles[last] ?? muzzle
+    const i = mounts.findIndex((m) => m.gun === gun)
+    return i >= 0 && !(equipped && equipped[0] === gun) ? (muzzles[i + 1] ?? muzzle) : muzzle
+  }
 
   // ── Locomotion ──
   interface Leg {
@@ -819,6 +973,7 @@ export function createMech(
 
     // Weapon switching
     const wi = Math.min(WEAPONS.length - 1, Math.max(0, Math.round(weapon)))
+    lastWeapon = wi
     // Shooting is immediate in the simulation. Never fire through the old
     // barrel while the lower/raise animation is still catching up.
     const fired = wi === pendingShot
@@ -968,7 +1123,7 @@ export function createMech(
     if (collar) collar.quaternion.copy(pelvis.quaternion).invert().multiply(leanQ).multiply(relQ)
 
     // Angle the chest so long stocks rest beside the armour as the gun faces forward.
-    const stanceYaw = -0.65
+    const stanceYaw = STANCE_YAW
     const lookYaw = wobble(time * 0.21, 1.3) * 0.3 * idle
     const lookPitch = wobble(time * 0.17, 4.1) * 0.08 * idle
     // The waist undoes the hip heading so the torso stays on the aim.
@@ -1175,6 +1330,54 @@ export function createMech(
     }
     for (const arm of arms) poseArm(arm)
 
+    // ── Mounts: turrets cancel the torso twist and keep most of the lean out ──
+    if (mounts.some((m) => m.gun >= 0 || m.base.visible)) {
+      _q2.copy(identity).slerp(leanQ, 0.3)
+      for (let i = 0; i < mounts.length; i++) {
+        const m = mounts[i]
+        if (!m) continue
+        const on = m.gun >= 0
+        m.deploy = dt === 0 ? (on ? 1 : 0) : damp(m.deploy, on ? 1 : 0, on ? 7 : 10, dt)
+        m.base.visible = m.deploy > 0.02
+        if (!m.base.visible) continue
+        const fold = 1 - smooth(m.deploy)
+        const spec = WEAPONS[m.gun]
+        const mass = Math.max(spec?.recoil ?? 1, 0.3)
+        if (m.pending > 0 && on) {
+          m.pending = 0
+          m.kickV += 9 + 5 * mass
+          m.flashUntil = time + 0.045
+          m.roll = Math.random() * TAU
+        }
+        // Stiffer than the arms: a mount is braced on the chassis.
+        const wn = 58 / Math.sqrt(mass)
+        const zeta = 0.5 + 0.1 * Math.min(mass, 2)
+        for (let left = dt; left > 1e-6; left -= 1 / 240) {
+          const h = Math.min(left, 1 / 240)
+          m.kickV += (-wn * wn * m.kickS - 2 * zeta * wn * m.kickV) * h
+          m.kickS = clamp(m.kickS + m.kickV * h, -0.35, 1.25)
+        }
+        if (!Number.isFinite(m.kickS) || !Number.isFinite(m.kickV)) m.kickS = m.kickV = 0
+        // Turret: root-aligned aim with a little lean, idle drift and fold-down.
+        const drift = 0.01 * idle * wobble(time * 0.45, 3 + i * 2.1)
+        _q1.setFromEuler(_e.set(-0.02 * idle + drift + 0.9 * fold, drift * 0.7, 0))
+        m.turret.quaternion.copy(chestQ).invert().multiply(_q2).multiply(_q1)
+        const ks = m.kickS
+        const sz = m.scale
+        m.kick.rotation.set(-0.12 * ks * mass, 0, 0)
+        const g = m.guns.get(m.gun)
+        if (g) {
+          g.group.position.set(m.seat[0], m.seat[1] + 0.01 * ks * sz, m.seat[2] - 0.14 * ks * mass * sz)
+          const lit = on && time < m.flashUntil && m.deploy > 0.9
+          g.flash.visible = lit
+          if (lit) {
+            g.flash.scale.set(0.8, 0.8, 0.9)
+            g.flash.rotation.set(0, 0, m.roll)
+          }
+        }
+      }
+    }
+
     // ── Instanced mechanics ──
     root.updateMatrixWorld(true)
     _m1.copy(root.matrixWorld).invert()
@@ -1276,9 +1479,10 @@ export function createMech(
   return {
     root,
     muzzle,
-    fire(gun) {
-      pendingShot = gun
-    },
+    muzzles,
+    fire,
+    equip,
+    muzzleOf,
     update,
     dispose,
   }

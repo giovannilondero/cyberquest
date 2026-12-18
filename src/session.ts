@@ -1,8 +1,9 @@
 import { chipsUnlockedBy } from './chips.ts'
 import { evolved, evolutions } from './sim/evolution.ts'
-import { defaultGuns } from './game.ts'
+import { inventory } from './ui/inventory.ts'
+import { arsenal } from './ui/labels.ts'
 import type { Models } from './render/baku.ts'
-import { neutral, type Run, type Command } from './game.ts'
+import { defaultGuns, neutral, type Run, type Command } from './game.ts'
 import { getMission, missions } from './campaign.ts'
 import { createSimulation } from './sim/index.ts'
 import { HZ } from './sim/catalog.ts'
@@ -47,7 +48,7 @@ export function startSession({
   const world = createWorld(canvas, run, id, profile, models)
   const controls = input(canvas, overlay, world)
   controls.weapon(profile.weapon)
-  const display = hud(overlay, world, controls, run.map, pause, !!online)
+  const display = hud(overlay, world, controls, run.map, pause, !!online, openInventory)
   let firstDraw = true
   let view = simulation.view()
   let paused = false,
@@ -59,7 +60,23 @@ export function startSession({
   let beforeDraft: readonly string[] = []
   let progress: ReturnType<typeof draft> | undefined
   const local = () => view.players.find((p) => p.id === id)!
+  let bag: ReturnType<typeof inventory> | undefined
+  let fitting: { weapon: number; swap: number } | undefined
+  function openInventory() {
+    if (view.phase !== 'fight' || finished || local().hp <= 0) return
+    paused = true
+    controls.clear()
+    online?.send({ ...neutral, weapon: local().weapon })
+    bag = inventory(local(), !!online, resume, (slot, gun) => {
+      controls.weapon(slot)
+      const refit = { weapon: slot, swap: gun }
+      if (online) online.send({ ...neutral, ...refit })
+      else fitting = refit
+      resume()
+    })
+  }
   function resume() {
+    bag = undefined
     closePanel()
     canvas.focus()
     last = elapsed = 0
@@ -79,6 +96,7 @@ export function startSession({
     if (online) panel.append(el('p', 'hint', 'La partita continua per tutti mentre il menu è aperto.'))
     panel.append(
       button('Riprendi', resume, 'row primary', 'play'),
+      ...(local().hp > 0 ? [button('Inventario', openInventory, 'row', 'box')] : []),
       button('Comandi', () => help(pause), 'row', 'keyboard'),
       button('Impostazioni', () => settings(profile, changed, pause), 'row', 'settings'),
       button('Abbandona partita', exit, 'flat', 'back'),
@@ -92,6 +110,8 @@ export function startSession({
     online?.send({ ...neutral, weapon: local().weapon })
   }
   function transition() {
+    bag = undefined
+    fitting = undefined
     controls.clear()
     paused = false
     if (view.phase === 'draft') {
@@ -142,6 +162,28 @@ export function startSession({
     const previous = view
     const phase = view.phase
     view = simulation.step(commands)
+    const now = local()
+    const old = previous.players.find((p) => p.id === id)
+    if (bag && now.hp <= 0) resume()
+    const count = old?.reserve?.length ?? 0
+    const reserve = now.reserve ?? []
+    const found = reserve.length > count
+    const refitted = old && now.loadout.guns?.some((g, i) => g !== old.loadout.guns?.[i])
+    if (found || refitted) bag?.refresh(now)
+    if (found) {
+      audio.ui('click')
+      const names = reserve.slice(count).map((gun) => arsenal[gun])
+      notify(names.join(' · ') + ' in riserva  ·  Inventario [I]')
+    }
+    if (refitted) {
+      const gun = now.loadout.guns![now.weapon]!
+      notify(
+        'Slot ' +
+          (now.weapon + 1) +
+          '  ·  ' +
+          (evolved(gun, now.upgrades) ? evolutions[gun]!.name : arsenal[gun]),
+      )
+    }
     const exp = view.expedition
     if (exp?.incident && previous.expedition?.incident?.state !== exp.incident.state) {
       if (exp.incident.state === 'won') notify('Evento completato · +30 CR e rifornimenti')
@@ -173,20 +215,30 @@ export function startSession({
     if (disposed) return
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
     last = now
+    if (bag) controls.menu(bag.navigate)
     if (!paused && !finished) {
       if (!online) elapsed += dt * HZ
       // Consume pressed edges only when the simulation can accept them.
       if (online || elapsed >= 1) {
-        const { controls: state, pause: requested } = controls.sample(local(), view.phase === 'fight')
+        const {
+          controls: state,
+          pause: requested,
+          inventory: refit,
+        } = controls.sample(local(), view.phase === 'fight')
+        // Consume a confirmed refit only when a tick actually runs. Opening a
+        // menu in the same frame must not discard the pending command.
         if (requested) pause()
+        else if (refit) openInventory()
         else if (online) online.send(state)
         else {
-          const command = { ...state, id }
+          const command = { ...state, ...fitting, id }
+          fitting = undefined
           while (elapsed >= 1 && !finished) {
             elapsed--
             advance([command], [])
             command.gear = command.hack = command.dash = false
             command.choice = -1
+            delete command.swap
             if (view.phase === 'draft') {
               elapsed = 0
               break

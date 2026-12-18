@@ -29,7 +29,7 @@ Il comando `pnpm models:bench` confronta le due versioni sul computer locale. Co
 
 ## La prima spedizione
 
-Scegli una missione a piacere. L’anteprima mostra il percorso, le risorse e la regola dell’elemento attivo. Nell’armeria scegli uno dei quattro slot e poi un’arma. Se era già equipaggiata, le due armi si scambiano di posto. Lo slot selezionato al momento della partenza è quello iniziale. Prova **Fucile, Pompa, Tesla e Lanciamissili**.
+Scegli una missione a piacere. L’anteprima mostra il percorso, le risorse e la regola dell’elemento attivo. Nell’armeria scegli uno dei quattro slot e poi un’arma. Se era già equipaggiata, le due armi si scambiano di posto. Il cyborg tiene la prima arma in mano, ne monta due sulle spalle e una sul dorso. **Sparano tutte insieme** nella direzione del mirino. Ogni arma ha la propria cadenza, indicata dalla barra sotto lo slot. Prova **Fucile, Pompa, Tesla e Lanciamissili**.
 
 Segui la traccia sul radar o cerca le risorse nelle diramazioni. Puoi completare gli obiettivi in qualunque ordine. I proiettili si fermano contro le pareti e i cancelli chiusi. Puoi aprirti un varco sparando contro un cancello o usando la saldatrice da vicino.
 
@@ -50,6 +50,14 @@ Puoi portare un solo strumento alla volta. Avvicinati per raccoglierlo e premi *
 | Saldatrice | Apre un cancello vicino. Altrimenti rianima un compagno o ripara di 45 punti il mezzo nella squadra con meno integrità in proporzione. |
 | Torretta   | Spara per 24 secondi contro i nemici visibili.                                                                                         |
 | Estintore  | Spegne le braci, annulla i fulmini in arrivo e i proiettili ostili, cura il veleno e blocca per 3 s i nemici comuni entro 10 m.        |
+
+## Inventario in partita
+
+In campagna e in Arena trovi un’arma sull’alone viola sei metri a nord della partenza. Avvicinati per raccoglierla. Altre armi compaiono nel corso degli scontri e quando apri casse e depositi. Il bottino è personale, anche in co-op. Ogni partita puoi recuperare le quattro armi che non hai montato alla partenza.
+
+Premi **I** o tocca il pulsante con la scatola. Seleziona lo slot da modificare con **1–4** o con le frecce orizzontali. Scegli un’arma di riserva con le frecce verticali o toccandola. Confronta le evoluzioni e premi **Monta**. L’arma rimossa torna nella riserva e puoi rimontarla quando vuoi. I moduli già installati si applicano anche alle nuove armi. L’inventario mette in pausa la partita in solo. In co-op il combattimento continua.
+
+Gli scambi durano fino alla fine della partita. Alla prossima partenza ritrovi le quattro armi configurate in armeria.
 
 ## Fuori dal percorso
 
@@ -73,14 +81,14 @@ Il primo impulso di **Breccia** è già carico. Aspetta che una raffica rosa si 
 | ------------------------------ | ---------------------------------------- |
 | Movimento                      | WASD                                     |
 | Mira e fuoco continuo          | Mouse e pulsante sinistro, oppure frecce |
-| Cambia slot                    | 1–4 o rotella                            |
+| Seleziona slot                 | 1–4 o rotella                            |
 | Scatto                         | Spazio o Maiusc                          |
 | Breccia                        | E o pulsante destro                      |
 | Usa strumento                  | F                                        |
 | Installa un modulo             | Clic o 1–3                               |
 | Pausa in solo, menu in squadra | Esc o P                                  |
 
-In combattimento puoi anche usare le due levette di un gamepad standard, i dorsali per le armi e i grilletti sinistro e destro per scatto e Breccia. Usa Y o triangolo per lo strumento. Su touch usa le due leve a schermo. I menu si gestiscono con puntatore, tocco o tastiera.
+In combattimento puoi anche usare le due levette di un gamepad standard, i dorsali per scegliere lo slot e i grilletti sinistro e destro per scatto e Breccia. Premi Select per aprire l’inventario, scegli con la croce direzionale e conferma con A. Usa Y o triangolo per lo strumento. Su touch usa le due leve a schermo. I menu si gestiscono con puntatore, tocco o tastiera.
 
 Nell’**Hangar** trascina il cyborg per ruotarlo. Per iniziare prova Tecnico, armatura pesante e zampe da aracnide. Rigeneri integrità e puoi scattare spesso. Assalto aumenta il danno, mentre Spettro premia le schivate ravvicinate. I cingoli stabilizzano il tiro e aggiungono protezione. L’Aracnide cammina su sei zampe, a gruppi alternati di tre.
 
@@ -132,7 +140,7 @@ pnpm start
 La porta predefinita è 8080. Puoi impostare `HOST` e `PORT`. Per limitare l’ascolto alla macchina locale usa `HOST=127.0.0.1 pnpm start` su una shell POSIX. In LAN ogni partecipante apre lo stesso indirizzo, per esempio `http://192.168.1.25:8080`, sostituendo l’IP con quello del computer che ospita la partita.
 
 1. Un pilota seleziona **Co-op → Crea stanza**, sceglie la missione o l’arena e comunica il codice di sei caratteri.
-2. Gli altri inseriscono il codice in **Co-op**. In stanza tutti possono leggere il briefing, vedere la mappa e scegliere **Modifica equipaggiamento**. Puoi cambiare classe, armatura, locomozione, chip e armi, compreso lo slot iniziale. **Conferma** salva nel profilo e aggiorna la squadra. **Annulla** o **Esc** scarta i cambiamenti.
+2. Gli altri inseriscono il codice in **Co-op**. In stanza tutti possono leggere il briefing, vedere la mappa e scegliere **Modifica equipaggiamento**. Puoi cambiare classe, armatura, locomozione, chip e armi. **Conferma** salva nel profilo e aggiorna la squadra. **Annulla** o **Esc** scarta i cambiamenti.
 3. Per partire servono almeno due piloti. L’host può avviare la partita quando tutti sono pronti. Se vedi **In armeria** o **Risultati** accanto a un nome, aspetta che quel pilota torni in stanza.
 4. Per rianimare un compagno, rimani accanto a lui per tre secondi. Attivando due Brecce vicine entro un secondo, la seconda guadagna il 50% di raggio.
 5. Avete 15 secondi per scegliere il modulo al passaggio di livello o tra le ondate. Allo scadere il gioco installa la prima opzione gratuita per chi non ha scelto. Dopo una vittoria scegliete **Prossima missione** per continuare insieme con lo stesso codice. Prima di ripartire potete cambiare equipaggiamento. Dopo una sconfitta, nell’ultima missione o in Arena, **Rivincita** ripropone lo stesso livello.

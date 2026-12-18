@@ -75,7 +75,7 @@ const voice = (sfx: Sfx, gain = 1, rate = 1, vary = 0, layer?: Voicing['layer'])
   ...(layer ? { layer } : {}),
 })
 
-/** Weapon index (Controls.weapon / shot value) to its sound. */
+/** Weapon ID (shot value) to its sound. */
 const weapons: readonly Voicing[] = [
   voice('rifle'),
   voice('shotgun'),
@@ -181,6 +181,11 @@ export const plan = (events: readonly GameEvent[], localId: number, l: Listener)
     if (v.layer) add(v.layer.sfx, v.layer.gain * gain, pan, source, v.layer.rate * (rate / v.rate))
   }
 
+  // Multiple barrels can fire on the same tick. Keep the whole salvo close
+  // to the loudness of a single shot without masking enemy telegraphs.
+  const shots = new Map<number, number>()
+  for (const e of heard)
+    if (e.kind === 'shot' && e.playerId >= 0) shots.set(e.playerId, (shots.get(e.playerId) ?? 0) + 1)
   for (const e of heard) {
     const local = e.playerId === localId
     const who = local ? 'local' : `p${e.playerId}`
@@ -188,7 +193,14 @@ export const plan = (events: readonly GameEvent[], localId: number, l: Listener)
     switch (e.kind) {
       case 'shot': {
         const w = Number.isInteger(e.value) && e.playerId >= 0 ? weapons[e.value] : undefined
-        if (w) voiced(w, e, local ? 1 : 0.5 * p.gain, local ? 0 : p.pan, who)
+        if (w)
+          voiced(
+            w,
+            e,
+            (local ? 1 : 0.5 * p.gain) / Math.sqrt(shots.get(e.playerId) ?? 1),
+            local ? 0 : p.pan,
+            who,
+          )
         else add('hostile', p.gain, p.pan, 'enemy')
         break
       }

@@ -20,15 +20,18 @@ function expedition(count = 1, id = 1) {
   const rng = Random.make(42)
   return { b, run: b.expedition!, p: b.players[0]!, rng }
 }
-test('four preselected slots produce their own shot, even when weapon ids exceed 3', () => {
+test('all four mounts fire together regardless of the inventory cursor', () => {
   for (let slot = 0; slot < 4; slot++) {
     const { b, rng } = expedition()
     b.command({ ...neutral, id: 1, fire: true, weapon: slot })
     b.pilots(rng)
-    assert.equal(b.bullets[0]?.kind, bulletKinds[slot + 4])
-    assert.equal(b.events.find((e) => e.kind === 'shot')?.value, slot + 4)
-    if (slot === 1) assert.equal(b.bullets.length, 3)
-    if (slot === 3) assert.ok(b.bullets[0]!.homing > 0)
+    assert.deepEqual(
+      b.events.filter((e) => e.kind === 'shot').map((e) => e.value),
+      [4, 5, 6, 7],
+    )
+    assert.deepEqual([...new Set(b.bullets.map((b) => b.kind))], bulletKinds.slice(4))
+    assert.equal(b.bullets.filter((b) => b.kind === 'cryo').length, 3)
+    assert.ok(b.bullets.find((b) => b.kind === 'missile')!.homing > 0)
   }
 })
 test('Tesla arcs once per target and cryo holds a living target still', () => {
