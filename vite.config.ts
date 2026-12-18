@@ -6,6 +6,7 @@ export default defineConfig({
   // Cache Three separately from the hangar and the changing procedural models.
   build: {
     rolldownOptions: {
+      input: ['index.html', 'models.html'],
       output: {
         codeSplitting: {
           groups: [

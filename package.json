@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit",
     "build": "pnpm typecheck && vite build",
     "test": "node --test test/*.test.ts",
-    "lint": "oxlint src test e2e audio-source && ritmo-devtools lint src/sim/lint.ts",
+    "lint": "oxlint src test e2e audio-source model-source && ritmo-devtools lint src/sim/lint.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
     "verify": "pnpm format:check && pnpm check && vite build && pnpm e2e",
     "e2e": "playwright test",
@@ -16,7 +16,9 @@
     "preview": "vite preview",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
-    "audio:build": "node audio-source/build.ts"
+    "audio:build": "node audio-source/build.ts",
+    "models:build": "node model-source/build.mjs",
+    "models:bench": "node model-source/bench.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",

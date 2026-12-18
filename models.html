@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cyberquest · Officina 3D</title>
+    <link rel="icon" href="/mark.svg" />
+  </head>
+  <body>
+    <header>
+      <img src="/title.svg" alt="Cyberquest" />
+      <h1>Officina 3D</h1>
+      <a href="/?models=baku">Gioca con Baku ↗</a>
+    </header>
+    <nav aria-label="Ispezione">
+      <select id="target" aria-label="Soggetto"></select>
+      <select id="chassis" aria-label="Telaio"></select>
+      <select id="armor" aria-label="Corazza"></select>
+      <select id="gun" aria-label="Arma in mano"></select>
+      <button id="action" aria-pressed="false">In azione</button>
+      <button id="pause" aria-pressed="false">Pausa</button>
+      <button id="top" aria-pressed="false">Dall’alto</button>
+      <button id="reset">Ripristina</button>
+    </nav>
+    <main>
+      <section>
+        <h2>A <span>Originale</span></h2>
+        <output></output>
+      </section>
+      <section>
+        <h2>B <span>Baku</span></h2>
+        <output></output>
+      </section>
+      <canvas aria-label="Confronto 3D. Trascina per ruotare, usa la rotella per lo zoom."></canvas>
+      <p role="status">Caricamento modelli…</p>
+    </main>
+    <footer>Trascina per ruotare · Rotella per lo zoom <span>Conteggi per vista, ombre incluse</span></footer>
+    <script type="module" src="/src/lab/gallery.ts"></script>
+  </body>
+</html>
