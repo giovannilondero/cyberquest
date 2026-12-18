@@ -177,7 +177,7 @@ export default function build(kit) {
     // spinal keel with growth notches
     for (let i = 0; i < 6; i++) {
       const z = 0.55 - i * 0.3
-      box('shell', [0, H + 0.9 - Math.abs(i - 2) * 0.02, z], [0.12, 0.12, 0.22], 0.025, [-0.35, 0, 0])
+      box('shell', [0, H + 0.845 - Math.abs(i - 2) * 0.038, z], [0.12, 0.22, 0.22], 0.025, [-0.35, 0, 0])
     }
     // transverse ridges arching across the carapace
     for (let k = 0; k < 4; k++) {
@@ -395,7 +395,7 @@ export default function build(kit) {
     ell('vein', [0, H + 0.58, 0.15], [0.08, 0.03, 0.16], 4, 6)
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 8
-      const p0 = [Math.sin(a) * 0.15, H + 0.58, 0.15 + Math.cos(a) * 0.2]
+      const p0 = [Math.sin(a) * 0.15, H + 0.535, 0.15 + Math.cos(a) * 0.2]
       const p1 = [Math.sin(a) * 0.78, H + 0.36, 0.25 + Math.cos(a) * 0.78]
       rod('shell', p0, p1, 0.045, 0.03, 5)
     }
@@ -440,7 +440,7 @@ export default function build(kit) {
       }
       horn('shell', [0.28 * s, H + 0.35, 1.3], [0.35 * s, 0.65, -0.65], 0.6, 0.08, [0, 0.1, -0.3], 3, 6)
       // palps
-      const a = [0.38 * s, H - 0.3, 1.55]
+      const a = [0.32 * s, H - 0.26, 1.49]
       const b = [0.5 * s, H - 0.5, 1.85]
       const c = [0.45 * s, H - 0.82, 2.0]
       rod('shell', a, b, 0.07, 0.055, 6)
@@ -479,12 +479,12 @@ export default function build(kit) {
       const k = Math.sqrt(Math.max(0.05, 1 - u * u))
       const rx = 1.32 * k + 0.02
       const ry = 0.9 * k + 0.02
-      arch('shell', 'z', [0, 0.2 + 0.17 * k, z], rx, ry, 0.08, -1.25, 1.25, 0.17, 8, 0.015)
+      arch('shell', 'z', [0, 0.2 + 0.125 * k, z], rx, ry, 0.08, -1.25, 1.25, 0.17, 8, 0.015)
       // keel spike on each band
       if (i < 6)
         horn(
           'shell',
-          [0, 0.2 + 0.17 * k + ry + 0.06, z],
+          [0, 0.2 + 0.125 * k + ry + 0.06, z],
           [0, 0.6, -0.8],
           0.22 + 0.06 * k,
           0.06,
@@ -494,7 +494,7 @@ export default function build(kit) {
         )
       both((s) => {
         const a = 1.15
-        const b = [s * (rx + 0.06) * Math.sin(a), 0.2 + 0.17 * k + (ry + 0.06) * Math.cos(a), z]
+        const b = [s * (rx + 0.06) * Math.sin(a), 0.2 + 0.125 * k + (ry + 0.06) * Math.cos(a), z]
         horn('shell', b, [0.7 * s, -0.1, -0.7], 0.3, 0.05, [0, -0.2, 0], 2, 5)
       })
     }
@@ -531,8 +531,8 @@ export default function build(kit) {
       'rim',
       [0, 0, 0.9],
       [
-        [0.56, -0.03],
-        [0.66, -0.03],
+        [0.5, -0.18],
+        [0.66, -0.18],
         [0.66, 0.03],
         [0.56, 0.03],
       ],
@@ -541,13 +541,13 @@ export default function build(kit) {
     )
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2
-      box('flesh', [Math.sin(a) * 0.36, Math.cos(a) * 0.36, 0.97], [0.035, 0.2, 0.03], 0, [0, 0, -a])
+      box('flesh', [Math.sin(a) * 0.36, Math.cos(a) * 0.36, 0.943], [0.035, 0.2, 0.063], 0, [0, 0, -a])
     }
     ell('flesh', [0, 0, 1.0], [0.08, 0.4, 0.05], 5, 8)
     // layered lid plates over top and bottom
     for (const sy of [1, -1]) {
       for (let k = 0; k < 3; k++) {
-        const r = 0.97 + k * 0.08
+        const r = 0.899 + k * 0.06
         const a0 = sy > 0 ? -0.95 + k * 0.15 : Math.PI - 0.45 + k * 0.12
         const a1 = sy > 0 ? 0.62 - k * 0.22 : Math.PI + 0.95 - k * 0.15
         arch('shell', 'x', [0, 0, -0.05], r, r, 0.07, a0, a1, 0.9 - k * 0.17, 9, 0.012)

@@ -44,6 +44,8 @@ export interface Mech {
   readonly root: THREE.Group
   /** Muzzle of the weapon currently in hand (child of the weapon rig). */
   readonly muzzle: THREE.Object3D
+  /** Latch the last shot between two rendered frames. */
+  fire(gun: number): void
   /**
    * @param time seconds (monotonic)
    * @param speed normalised locomotion speed 0..1
@@ -379,6 +381,8 @@ export function createMech(
     readonly fore: THREE.Group
     readonly hand: THREE.Group
     readonly shoulder: THREE.Vector3
+    readonly wrist: THREE.Vector3
+    readonly handQ: THREE.Quaternion
   }
   const arms: Arm[] = []
   for (const [s, side] of [
@@ -394,7 +398,16 @@ export function createMech(
     attach(upper, getPart(bp, `upperArm${s}`), mats)
     attach(fore, getPart(bp, `forearm${s}`), mats)
     attach(hand, getPart(bp, `hand${s}`), mats)
-    arms.push({ side, pad, upper, fore, hand, shoulder: new THREE.Vector3(...sh) })
+    arms.push({
+      side,
+      pad,
+      upper,
+      fore,
+      hand,
+      wrist: new THREE.Vector3(),
+      handQ: new THREE.Quaternion(),
+      shoulder: new THREE.Vector3(...sh),
+    })
   }
 
   // Weapon rig: carrier (stance + swap) → kick (recoil) → weapons.
@@ -601,7 +614,9 @@ export function createMech(
   let shown = -1
   let target = -1
   let swapT = 1
-  let lastRecoil = 0
+  let pendingShot = -1
+  let flashGun = -1
+  let flashUntil = 0
   let flashRoll = 0
   // Motion, in world space. Positions arrive per simulation tick, which can be
   // slower than the frame rate: the velocity is measured between distinct samples.
@@ -632,8 +647,7 @@ export function createMech(
   const pole = new THREE.Vector3()
   const pelvisInv = new THREE.Matrix4()
   const tmpM = new THREE.Matrix4()
-  const wrist = new THREE.Vector3()
-  const handQ = new THREE.Quaternion()
+  const pull = new THREE.Vector3()
   const basis = new THREE.Matrix4()
   const gx = new THREE.Vector3()
   const gy = new THREE.Vector3()
@@ -655,11 +669,9 @@ export function createMech(
     if (spec) muzzle.position.set(...spec.muzzle)
   }
 
-  const poseArm = (arm: Arm, spec: (typeof WEAPONS)[number]): void => {
+  const locateWrist = (arm: Arm, spec: (typeof WEAPONS)[number]): void => {
     const g = arm.side === 1 ? spec.left : spec.right
-    // Weapon → chest
-    tmpM.copy(carrier.matrix).multiply(kick.matrix)
-    _q1.setFromRotationMatrix(tmpM)
+    const { wrist, handQ } = arm
     gx.set(...g.x)
     gy.set(...g.y)
     gz.crossVectors(gx, gy)
@@ -669,6 +681,10 @@ export function createMech(
     // Wrist = grip − R·handGrip
     wrist.set(...RIG.handGrip).applyQuaternion(handQ)
     wrist.subVectors(grip, wrist)
+  }
+
+  const poseArm = (arm: Arm): void => {
+    const { wrist, handQ } = arm
     if (arm.side === 1) pole.set(0.9, -0.7, -0.35)
     else pole.set(-0.8, -0.8, -0.5)
     solveTwoBone(arm.shoulder, wrist, RIG.upperArm, RIG.forearm, pole, 1, ik)
@@ -797,7 +813,17 @@ export function createMech(
 
     // Weapon switching
     const wi = Math.min(WEAPONS.length - 1, Math.max(0, Math.round(weapon)))
-    if (shown < 0) {
+    // Shooting is immediate in the simulation. Never fire through the old
+    // barrel while the lower/raise animation is still catching up.
+    const fired = wi === pendingShot
+    if (fired) {
+      swapT = 1
+      flashGun = wi
+      flashUntil = time + 0.045
+      flashRoll = Math.random() * TAU
+    }
+    pendingShot = -1
+    if (shown < 0 || fired) {
       target = wi
       showWeapon(wi)
     } else if (wi !== target) {
@@ -931,7 +957,8 @@ export function createMech(
       .multiply(_q2.setFromEuler(_e.set(0.02 * w, hipYaw, hipRoll)))
     if (collar) collar.quaternion.copy(pelvis.quaternion).invert().multiply(leanQ).multiply(relQ)
 
-    const stanceYaw = -0.3
+    // Angle the chest so long stocks rest beside the armour as the gun faces forward.
+    const stanceYaw = -0.65
     const lookYaw = wobble(time * 0.21, 1.3) * 0.3 * idle
     const lookPitch = wobble(time * 0.17, 4.1) * 0.08 * idle
     // The waist undoes the hip heading so the torso stays on the aim.
@@ -956,24 +983,22 @@ export function createMech(
     const aimSway = 0.012 * idle * wobble(time * 0.5, 2.2)
     const runDip = w * 0.05
     carrier.position.set(
-      -0.1 - 0.03 * w,
-      0.06 - runDip - 0.22 * swap + 0.012 * breath,
-      0.36 - 0.1 * swap - 0.03 * w,
+      -0.2 * cfg.A - 0.02 * w,
+      0.06 - runDip - 0.105 * swap + 0.012 * breath,
+      0.38 - 0.05 * swap - 0.02 * w,
     )
     const torsoPitch = 0.15 * w + 0.03 * breath
     carrier.rotation.set(
-      -0.07 * idle - 0.06 * w - torsoPitch * 0.85 + 0.75 * swap + aimSway,
-      -chestYaw * 0.92 + 0.02 * wobble(time * 0.4, 9) - 0.3 * swap,
+      -0.07 * idle - 0.06 * w - torsoPitch * 0.85 + 0.5 * swap + aimSway,
+      -chestYaw + 0.02 * wobble(time * 0.4, 9) - 0.08 * swap,
       -0.05 - 0.6 * swap + 0.05 * w * Math.sin(TAU * gait),
     )
     counterLean(carrier.quaternion, 0.85)
-    if (rc > lastRecoil + 0.2) flashRoll = Math.random() * TAU
-    lastRecoil = rc
     const kickZ = -0.075 * rc * spec.recoil
     kick.position.set(0, 0.012 * rc * spec.recoil, kickZ)
     kick.rotation.set(-0.13 * rc * spec.recoil, 0.015 * rc, 0)
     flashes.forEach((f, i) => {
-      const on = i === shown && rc > 0.35 && swapT >= 1
+      const on = i === shown && i === flashGun && time < flashUntil && swapT >= 1
       f.visible = on
       if (on) {
         const s = 0.5 + 0.7 * rc
@@ -1109,7 +1134,21 @@ export function createMech(
     // ── Arms (IK onto the weapon grips) ──
     carrier.updateMatrix()
     kick.updateMatrix()
-    for (const arm of arms) poseArm(arm, spec)
+    tmpM.copy(carrier.matrix).multiply(kick.matrix)
+    _q1.setFromRotationMatrix(tmpM)
+    for (const arm of arms) locateWrist(arm, spec)
+    // Keep the gun rigid. If a wrist is beyond reach during a swap or dash,
+    // pull the entire weapon and both grip targets in before solving either arm.
+    const reach = RIG.upperArm + RIG.forearm - 0.012
+    for (const arm of arms) {
+      pull.subVectors(arm.shoulder, arm.wrist)
+      const length = pull.length()
+      if (length <= reach) continue
+      pull.multiplyScalar((length - reach) / length)
+      carrier.position.add(pull)
+      for (const other of arms) other.wrist.add(pull)
+    }
+    for (const arm of arms) poseArm(arm)
 
     // ── Instanced mechanics ──
     root.updateMatrixWorld(true)
@@ -1209,7 +1248,15 @@ export function createMech(
   placed = false
   virtualZ = 0
 
-  return { root, muzzle, update, dispose }
+  return {
+    root,
+    muzzle,
+    fire(gun) {
+      pendingShot = gun
+    },
+    update,
+    dispose,
+  }
 }
 
 export type { Armor, Legs }

@@ -30,6 +30,7 @@ export default function build(kit) {
   }
   // Muzzle: hollow sleeve plus dark core recessed `depth` behind the face.
   function bore(f, x, y, z, ro, ri, len, depth = 0.03, seg = 12) {
+    if (depth <= 0 || depth >= len || ri <= 0 || ri >= ro) throw new RangeError('Invalid bore')
     tube(f, x, y, z, ro, ri, len, seg)
     cylinder('black', [x, y, z - depth - (len - depth) / 2], ri * 1.01, len - depth, 'z', seg)
   }
@@ -40,7 +41,7 @@ export default function build(kit) {
     box('dsteel', [0, -0.085, -0.035], [0.05, 0.018, 0.072], 0.004, [T, 0, 0]) // heel plate
     rod('gun', [0, 0.0, 0.035], [0, -0.035, 0.085], 0.006)
     rod('gun', [0, -0.035, 0.085], [0, 0.03, 0.11], 0.006)
-    box('steel', [0, 0.012, 0.06], [0.01, 0.035, 0.012], 0.002, [0.35, 0, 0])
+    box('steel', [0, 0.026, 0.06], [0.01, 0.068, 0.012], 0.002, [0.35, 0, 0])
   }
   // Support-hand bar centred on the left grip, hung from the body by struts.
   function foregrip(y, z, len, top, fin = 'gun') {
@@ -53,7 +54,7 @@ export default function build(kit) {
   }
   function optic(y, z0, z1, w = 0.03) {
     const zc = (z0 + z1) / 2
-    box('frame', [0, y - 0.03, zc], [0.03, 0.025, (z1 - z0) * 0.7], 0.004)
+    box('frame', [0, y - 0.038, zc], [0.03, 0.049, (z1 - z0) * 0.7], 0.004)
     loft(
       'dgrey',
       [
@@ -119,8 +120,9 @@ export default function build(kit) {
   )
   mirror((s) => {
     box('dgrey', [s * 0.047, 0.1, 0.06], [0.006, 0.05, 0.2], 0.002)
-    for (let i = 0; i < 4; i++) box('black', [s * 0.047, 0.1, 0.42 + i * 0.07], [0.006, 0.02, 0.04], 0.002)
-    strip(s * 0.049, 0.13, 0.06, 0.12)
+    for (let i = 0; i < 4; i++)
+      box('black', [s * (0.047 - i * 0.001), 0.1, 0.42 + i * 0.07], [0.009, 0.02, 0.04], 0.002)
+    strip(s * 0.049, 0.12, 0.06, 0.12)
   })
   box('frame', [0, 0.04, 0.47], [0.046, 0.026, 0.24], 0.006) // underguard the hand wraps
   cylinder('dsteel', [0, 0.1, 0.9], 0.017, 0.2, 'z', 12)
@@ -148,7 +150,7 @@ export default function build(kit) {
     0.004,
     0.3,
   )
-  box('rubber', [0, 0.075, -0.415], [0.05, 0.18, 0.02], 0.004)
+  box('rubber', [0, 0.075, -0.408], [0.05, 0.18, 0.02], 0.004)
   optic(0.235, 0.0, 0.2, 0.028)
 
   // ── 1  "Breacher" pump shotgun: short, deep, slab-sided ──────────────
@@ -225,13 +227,13 @@ export default function build(kit) {
     [
       [0, 0.07, -0.34, 0.03, 0.1],
       [0, 0.08, -0.3, 0.034, 0.09],
-      [0, 0.1, -0.13, 0.04, 0.06],
+      [0, 0.1, -0.112, 0.04, 0.06],
     ],
     8,
     B,
     0.25,
   )
-  box('rubber', [0, 0.07, -0.355], [0.064, 0.2, 0.024], 0.004)
+  box('rubber', [0, 0.07, -0.35], [0.064, 0.2, 0.024], 0.004)
   box('black', [0, 0.09, -0.24], [0.072, 0.04, 0.07], 0.003)
   box('frame', [0, 0.178, 0.12], [0.024, 0.012, 0.32], 0.003)
   box('dgrey', [0, 0.2, 0.1], [0.04, 0.03, 0.06], B)
@@ -277,14 +279,14 @@ export default function build(kit) {
   })
   // rails
   for (const dy of [0.04, -0.04]) {
-    box('chrome', [0, 0.105 + dy, 0.66], [0.034, 0.016, 0.62], 0.004)
-    box('dgrey', [0, 0.105 + dy * 1.45, 0.64], [0.046, 0.018, 0.56], 0.004)
+    box('chrome', [0, 0.105 + dy, 0.65], [0.034, 0.016, 0.65], 0.004)
+    box('dgrey', [0, 0.105 + dy * 1.36, 0.636], [0.046, 0.018, 0.61], 0.004)
   }
   for (let i = 0; i < 5; i++) {
     const z = 0.4 + i * 0.13
-    mirror((s) => box('frame', [s * 0.03, 0.105, z], [0.012, 0.15, 0.024], 0.003))
+    mirror((s) => box('frame', [s * 0.026, 0.105, z], [0.014, 0.15, 0.024], 0.003))
   }
-  box('amber', [0, 0.105, 0.6], [0.006, 0.05, 0.5], 0) // arc gap
+  box('amber', [0, 0.105, 0.6], [0.006, 0.066, 0.5], 0) // arc gap
   bore('dsteel', 0, 0.105, 1.0, 0.024, 0.012, 0.06, 0.025, 10)
   box('frame', [0, 0.105, 0.97], [0.07, 0.12, 0.024], B)
   optic(0.235, 0.02, 0.2, 0.024)
@@ -335,7 +337,7 @@ export default function build(kit) {
     rod('dsteel', [c * 0.06, 0.1 + s * 0.06, 0.56], [c * 0.036, 0.1 + s * 0.036, 0.71], 0.009, 0.005, 6)
     box('glow', [c * 0.034, 0.1 + s * 0.034, 0.712], [0.005, 0.005, 0.005], 0)
   }
-  box('dsteel', [0, 0.2, 0.36], [0.03, 0.03, 0.18], B) // top heat spine
+  box('dsteel', [0, 0.196, 0.36], [0.03, 0.039, 0.18], B) // top heat spine
   for (let i = 0; i < 5; i++) box('dsteel', [0, 0.19, 0.28 + i * 0.04], [0.1, 0.006, 0.014], 0.001)
   loft(
     'white2',
@@ -384,11 +386,13 @@ export default function build(kit) {
     const a = (i / 6) * Math.PI * 2
     const x = Math.cos(a) * 0.036
     const y = 0.1 + Math.sin(a) * 0.036
-    cylinder('dsteel', [x, y, 0.6], 0.012, 0.6, 'z', 8)
+    cylinder('dsteel', [x, y, 0.624], 0.012, 0.66, 'z', 8)
     bore('steel', x, y, 0.985, 0.015, 0.008, 0.05, 0.02, 8)
   }
-  bore('gun', 0, 0.1, 1.0, 0.016, 0.009, 0.04, 0.02, 8) // central spindle muzzle
+  cylinder('gun', [0, 0.1, 0.96], 0.016, 0.08, 'z', 8) // shaft attached to the front collar
   for (const z of [0.5, 0.78, 0.94]) cylinder('frame', [0, 0.1, z], 0.054, 0.024, 'z', 12, 0.004)
+  // The support bracket clamps around the barrels, below the rotation axis.
+  box('frame', [0, 0.049, 0.419], [0.06, 0.024, 0.19], 0.005)
   foregrip(-0.005, 0.42, 0.16, 0.05)
   // ammo cassette + feed chute
   box('white2', [0.1, 0.06, 0.02], [0.07, 0.13, 0.2], B)
@@ -398,11 +402,11 @@ export default function build(kit) {
   mirror((s) => {
     for (let i = 0; i < 4; i++) box('black', [s * 0.068, 0.1, -0.08 + i * 0.05], [0.006, 0.07, 0.016], 0.002)
   })
-  strip(-0.069, 0.15, 0.02, 0.18)
+  strip(-0.067, 0.13, 0.02, 0.18)
   box('frame', [0, 0.235, 0.04], [0.06, 0.06, 0.035], B) // carry handle
   rod('frame', [0, 0.25, 0.02], [0, 0.25, 0.22], 0.01)
   rod('frame', [0, 0.25, 0.22], [0, 0.19, 0.24], 0.01)
-  box('rubber', [0, 0.1, -0.21], [0.1, 0.12, 0.03], 0.006)
+  box('rubber', [0, 0.1, -0.172], [0.1, 0.12, 0.032], 0.006)
 
   // ── 5  "Rime" cryocannon: twin coolant flasks, fin stack, bell nozzle ─
   part('weapon5')
@@ -442,8 +446,8 @@ export default function build(kit) {
     0.003,
     1,
   )
-  bore('dsteel', 0, 0.1, 0.79, 0.064, 0.042, 0.04, 0.05, 14)
-  cylinder('cyan', [0, 0.1, 0.735], 0.02, 0.01, 'z', 10)
+  bore('dsteel', 0, 0.1, 0.79, 0.064, 0.042, 0.04, 0.024, 14)
+  cylinder('cyan', [0, 0.1, 0.767], 0.02, 0.01, 'z', 10)
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2
     box('accent', [Math.cos(a) * 0.066, 0.1 + Math.sin(a) * 0.066, 0.77], [0.012, 0.012, 0.03], 0.002, [
@@ -514,7 +518,7 @@ export default function build(kit) {
     box('glow', [c * 0.024, 0.1 + s * 0.024, 0.9], [0.006, 0.006, 0.006], 0)
   }
   bore('dsteel', 0, 0.1, 0.86, 0.022, 0.01, 0.06, 0.02, 10)
-  box('glow', [0, 0.1, 0.885], [0.006, 0.006, 0.03], 0)
+  box('glow', [0, 0.1, 0.868], [0.006, 0.006, 0.064], 0)
   box('white2', [0, 0.1, 0.68], [0.08, 0.1, 0.03], B)
   // insulated battery + stock
   box('white2', [0, 0.02, 0.12], [0.06, 0.08, 0.12], B)
@@ -544,15 +548,15 @@ export default function build(kit) {
   loft(
     'white2',
     [
-      [0, Y, 0.44, 0.022, 0.022],
-      [0, Y, 0.48, 0.038, 0.038],
-      [0, Y, 0.5, 0.046, 0.046],
+      [0, Y, 0.485, 0.046, 0.046],
+      [0, Y, 0.508, 0.039, 0.039],
+      [0, Y, 0.53, 0.016, 0.016],
     ],
     10,
     0,
     1,
   ) // missile nose seated inside
-  cylinder('amber', [0, Y, 0.43], 0.014, 0.012, 'z', 8)
+  cylinder('amber', [0, Y, 0.533], 0.014, 0.012, 'z', 8)
   mirror((s) => {
     bore('gun', s * 0.112, Y - 0.03, 0.5, 0.032, 0.024, 0.5, 0.05, 10)
     box('frame', [s * 0.088, Y - 0.03, 0.35], [0.03, 0.04, 0.04], 0.004)

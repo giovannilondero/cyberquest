@@ -86,3 +86,27 @@ for (const map of maps)
     fx.dispose()
     assert.equal(scene.children.length, 0)
   })
+
+test('a turret firing on its last tick never flashes the pilot’s gun', () => {
+  const view = createSimulation({
+    map: 'rain',
+    mission: 1,
+    seed: 1,
+    pilots: [{ id: 1, name: 'Test', loadout: standard }],
+  }).view()
+  const shots: number[] = []
+  const fx = createEffects(new Scene(), false, (e) => shots.push(e.value))
+  try {
+    view.expedition!.turrets = [{ x: 12, z: 17, id: 22, life: 0.01, yaw: 1 }]
+    view.events = [{ kind: 'shot', x: 12, z: 17, playerId: 1, value: 4 }]
+    fx.emit(view, 1)
+    view.expedition!.turrets = []
+    fx.emit(view, 1)
+    assert.deepEqual(shots, [])
+    view.events = [{ kind: 'shot', x: 1, z: 2, playerId: 1, value: 4 }]
+    fx.emit(view, 1)
+    assert.deepEqual(shots, [4])
+  } finally {
+    fx.dispose()
+  }
+})

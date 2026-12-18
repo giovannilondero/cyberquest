@@ -1,4 +1,5 @@
 import type * as THREE from 'three'
+import type { Turret } from '../mission.ts'
 import type { Bullet, Enemy, GameEvent, Player, View } from '../game.ts'
 import { Decals, G, S, Sprites } from './fx/batch.ts'
 import { Particles, Rings, type Rgb } from './fx/pools.ts'
@@ -140,7 +141,12 @@ interface Dash {
   acc: number
 }
 
-export function createEffects(scene: THREE.Scene, high: boolean): Effects {
+export function createEffects(
+  scene: THREE.Scene,
+  high: boolean,
+  onPilotShot?: (event: GameEvent) => void,
+): Effects {
+  let previousTurrets: readonly Turret[] | undefined
   const q = high ? 1 : 0.5
   const uTime = { value: 0 }
   const scorch = new Decals(high ? 160 : 80, uTime, { normal: true, depthTest: true }, 10)
@@ -669,8 +675,20 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
   const shot = (ev: GameEvent, localId: number, view: View): void => {
     // Several commands can be simulated between draws. Use the aim from the
     // tick that fired this round, even if the player turned since the last draw.
+    // A sentry credits its owner, but fires from a fixed pedestal. Its last
+    // shot can land on the very tick the simulation removes the pedestal.
+    const atOrigin = (t: Turret) => t.x === ev.x && t.z === ev.z
+    const sentry =
+      ev.value === 4
+        ? (view.expedition?.turrets.find(atOrigin) ?? previousTurrets?.find(atOrigin))
+        : undefined
+    if (sentry) {
+      muzzle(ev.x, ev.z, Math.sin(sentry.yaw), Math.cos(sentry.yaw), 'minigun', false)
+      return
+    }
     const p = view.players.find((player) => player.id === ev.playerId)
     if (p !== undefined) {
+      onPilotShot?.(ev)
       const fx = Math.sin(p.yaw)
       const fz = Math.cos(p.yaw)
       const kind = weapons[clamp(Math.round(ev.value), 0, weapons.length - 1)] ?? 'rifle'
@@ -2182,6 +2200,7 @@ export function createEffects(scene: THREE.Scene, high: boolean): Effects {
             break
         }
       }
+      previousTurrets = view.expedition?.turrets
     },
 
     update(view, rawDt, localId) {

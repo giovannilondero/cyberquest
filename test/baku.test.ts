@@ -7,7 +7,10 @@ import { decodeModels } from '../src/render/load-models.ts'
 import { createMech } from '../src/render/mech.ts'
 import { WEAPONS } from '../src/render/mech/weapons.ts'
 import { bossRig } from '../src/render/monsters/bosses.ts'
-import { maps } from '../src/game.ts'
+import { loosePieces } from './model-solids.ts'
+import { RIG } from '../src/render/mech/rig.ts'
+import { scratchFor } from '../src/render/monsters/rig.ts'
+import { armors, legs, maps } from '../src/game.ts'
 
 const raw = async (family: Family) =>
   Uint8Array.from(await readFile(new URL('../public/models/' + family + '.glb', import.meta.url))).buffer
@@ -37,6 +40,13 @@ test('baked meshes stay finite, indexed, correctly scaled and within budget', ()
     }
     assert.ok(triangles > 100 && triangles < (name.startsWith('weapon') ? 3500 : 7500), name)
   }
+})
+
+test('each rigid part forms one connected assembly across materials', () => {
+  for (const [name, surfaces] of models) assert.deepEqual(loosePieces(surfaces), [], name)
+  const head = models.get('head')!
+  const loose = { finish: 'steel', geometry: head[0]!.geometry.clone().translate(1, 0, 0) }
+  assert.ok(loosePieces([...head, loose]).length > 0)
 })
 
 test('all eight weapons meet the muzzle plane and both grip sockets', () => {
@@ -92,6 +102,28 @@ for (const map of maps)
         a.parts.map((p) => p.count),
         b.parts.map((p) => p.count),
       )
+      const original = scratchFor(a),
+        replacement = scratchFor(b)
+      for (const charge of [0, 0.5, 1]) {
+        const pose = {
+          t: 1 + charge,
+          dt: 1 / 60,
+          seed: 0.3,
+          gait: 0.2,
+          move: 0.7,
+          speed: 2,
+          dirX: 0,
+          dirZ: 1,
+          turn: 0.3,
+          charge,
+          flash: 0,
+          recoil: 1 - charge,
+          death: 0,
+        }
+        a.pose(pose, original)
+        b.pose(pose, replacement)
+        assert.deepEqual(replacement, original)
+      }
       const slots = map === 'forest' || map === 'abyss' ? 2 : 1
       for (const [i, part] of b.parts.entries()) {
         const g = part.geometry,
@@ -104,3 +136,66 @@ for (const map of maps)
       for (const part of [...a.parts, ...b.parts]) part.geometry.dispose()
     }
   })
+
+for (const chassis of legs)
+  for (const armor of armors)
+    test('both hands hold every gun during motion and swaps on ' + chassis + ' / ' + armor, () => {
+      const mech = createMech(chassis, armor, 0xff561c, models)
+      const guns = WEAPONS.map((_, i) => mech.root.getObjectByName('weapon' + i)!)
+      const hands = [mech.root.getObjectByName('handL')!, mech.root.getObjectByName('handR')!]
+      const seen = new Set<number>()
+      try {
+        for (let i = 0; i < 640; i++) {
+          const t = i / 60
+          mech.update(t, 0.8, i % 20 < 5 ? 1 : 0, Math.floor(i / 80), {
+            x: 6 * Math.sin(t),
+            z: 6 * Math.cos(t),
+            yaw: 3 * t,
+            dodging: i % 77 < 7,
+          })
+          const active = guns.findIndex((g) => g.visible)
+          seen.add(active)
+          const gun = guns[active]!
+          const spec = WEAPONS[active]!
+          for (const [index, hand] of hands.entries()) {
+            const handPoint = hand.localToWorld(new Vector3(...RIG.handGrip))
+            const socket = gun.localToWorld(new Vector3(...(index ? spec.right : spec.left).pos))
+            assert.ok(handPoint.distanceTo(socket) < 0.001, hand.name + ' weapon ' + active + ' tick ' + i)
+          }
+          const barrel = gun.localToWorld(new Vector3(...spec.muzzle))
+          assert.ok(mech.muzzle.getWorldPosition(new Vector3()).distanceTo(barrel) < 0.001)
+        }
+        assert.equal(seen.size, WEAPONS.length)
+      } finally {
+        mech.dispose()
+      }
+    })
+
+test('a shot interrupts the visual swap and flashes only its actual barrel', () => {
+  for (const pack of [undefined, models]) {
+    const mech = createMech('biped', 'medium', 0xff561c, pack)
+    const flashes = WEAPONS.map((_, i) => mech.root.getObjectByName('flash' + i)!)
+    try {
+      mech.update(0, 0, 0, 7)
+      for (const [i, spec] of WEAPONS.entries()) {
+        const time = i + 1
+        mech.update(time, 0, 0, i)
+        mech.fire(i)
+        mech.update(time + 0.01, 0, 1 / 3, i)
+        assert.ok(flashes[i]!.parent!.visible)
+        assert.deepEqual(
+          flashes.map((f) => f.visible),
+          WEAPONS.map((_, j) => i === j),
+        )
+        assert.deepEqual(mech.muzzle.position.toArray(), [...spec.muzzle])
+        mech.update(time + 0.1, 0, 1 / 3, i)
+        assert.ok(flashes.every((f) => !f.visible))
+      }
+      mech.fire(1)
+      mech.update(10, 0, 0.7, 4)
+      assert.ok(flashes.every((f) => !f.visible))
+    } finally {
+      mech.dispose()
+    }
+  }
+})

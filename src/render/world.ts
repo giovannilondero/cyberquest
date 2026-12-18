@@ -58,7 +58,6 @@ export function createWorld(
     if (!mission && scene.fog instanceof T.FogExp2) scene.fog.color.setRGB(0.1, 0.18, 0.15)
   }
   const monsters = createMonsters(scene, run.map, models)
-  const fx = createEffects(scene, high)
   const mechs = new Map<number, ReturnType<typeof createMech>>()
   for (const [i, p] of run.pilots.entries()) {
     const m = createMech(p.loadout.legs, p.loadout.armor, accents[i] ?? 0xff561c, models)
@@ -93,6 +92,10 @@ export function createWorld(
     cz = 0,
     shake = 0,
     time = 0
+  const fx = createEffects(scene, high, (e) => {
+    mechs.get(e.playerId)?.fire(e.value)
+    if (profile.shake && e.playerId === id && e.value !== 0) shake = Math.max(shake, 0.065)
+  })
   function position() {
     const a = shake * Math.sin(time * 157),
       b = shake * Math.cos(time * 109)
@@ -122,12 +125,11 @@ export function createWorld(
     },
     emit(view: View) {
       fx.emit(view, id)
-      if (profile.shake)
-        for (const e of view.events)
-          if (e.playerId === id) {
-            if (e.kind === 'hurt' || e.kind === 'hack') shake = 0.23
-            if (e.kind === 'shot' && e.value !== 0) shake = Math.max(shake, 0.065)
-          }
+      if (
+        profile.shake &&
+        view.events.some((e) => e.playerId === id && (e.kind === 'hurt' || e.kind === 'hack'))
+      )
+        shake = 0.23
     },
     draw(view: View, p: Player, dt: number) {
       time += dt
