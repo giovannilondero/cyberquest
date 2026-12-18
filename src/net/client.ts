@@ -3,7 +3,7 @@
 // step its own simulation with `commands`, exactly like the server does.
 // Returning the resulting view lets the client compare it with the server's
 // checksum and report a desynchronized game.
-import type { Biome, Command, Controls, Loadout, Pilot, Run, View } from '../game.ts'
+import type { Biome, Command, Controls, Loadout, Run, View } from '../game.ts'
 import { checksum } from './checksum.ts'
 import {
   encode,
@@ -20,14 +20,14 @@ import {
   tickMs,
   version,
 } from './protocol.ts'
-import type { ClientMessage } from './protocol.ts'
+import type { ClientMessage, LobbyPilot } from './protocol.ts'
 
 export interface Lobby {
   code: string
   /** Your own pilot id. */
   id: number
   host: number
-  pilots: Pilot[]
+  pilots: LobbyPilot[]
   map: Biome
   /** The room's campaign mission (decided by its host, like the map); absent in classic mode. */
   mission?: number
@@ -65,6 +65,10 @@ export interface Callbacks {
 export interface Connection {
   /** Asks the server to start the run: only the host can, with at least two pilots in the lobby. */
   start(): void
+  /** Wait for the editing state in the lobby before opening the editor. */
+  edit(): void
+  /** Pass the confirmed kit, or omit it to discard changes. */
+  equip(loadout?: Loadout): void
   /** The first WebGL frame of this mission has been rendered. */
   loaded(): void
   /** Sends the local input; call it freely (e.g. every animation frame): it is coalesced and one-tick actions are kept. */
@@ -221,6 +225,13 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
     start() {
       if (state === 'lobby' && seat.host === seat.id && seat.pilots >= minPilots && seat.ready >= seat.pilots)
         post({ _tag: 'start' })
+    },
+    edit() {
+      if (state === 'lobby') post({ _tag: 'edit' })
+    },
+    equip(loadout) {
+      if (state === 'lobby')
+        post(loadout ? { _tag: 'equip', loadout: sanitizeLoadout(loadout) } : { _tag: 'equip' })
     },
     loaded() {
       if (state === 'playing' && tick === 0) post({ _tag: 'loaded' })

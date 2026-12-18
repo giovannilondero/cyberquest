@@ -244,7 +244,7 @@ export function campaignPicker(profile: Profile, picked: () => void = () => {}) 
   }
 }
 
-function briefing(root: HTMLElement, mission: Mission, state: 'done' | 'next' | 'open') {
+export function briefing(root: HTMLElement, mission: Mission, state: 'done' | 'next' | 'open' | 'team') {
   const element = elements[mission.element]
   const sector = sectors[mission.map]
   const count = intel(mission)
@@ -264,7 +264,8 @@ function briefing(root: HTMLElement, mission: Mission, state: 'done' | 'next' | 
     ),
     el('h3', '', mission.name),
   )
-  hero.append(badge, title)
+  if (state !== 'team') hero.append(badge)
+  hero.append(title)
 
   const text = el('p', 'campaign-text', mission.brief)
   const threat = el('div', 'campaign-element')

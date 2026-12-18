@@ -20,7 +20,7 @@ import {
   settle,
   tickMs,
 } from './protocol.ts'
-import type { ServerMessage } from './protocol.ts'
+import type { ServerMessage, LobbyPilot } from './protocol.ts'
 
 /** The connection behind a seat, as seen by the room. */
 export interface Peer {
@@ -35,8 +35,8 @@ export interface Seat {
   readonly peer: Peer
   /** Latest continuous input plus the one-tick actions not yet consumed. */
   controls: Controls
-  /** In the lobby: wants to play the next run (and receives lobby updates). */
-  ready: boolean
+  /** Only pilots still looking at results are excluded from lobby updates. */
+  state: LobbyPilot['state']
 }
 
 export interface RoomOptions {
@@ -102,7 +102,7 @@ export class Room {
   }
   /** How many seated pilots are ready for the next run. */
   get ready(): number {
-    return this.#seats.filter((seat) => seat.ready).length
+    return this.#seats.filter((seat) => seat.state === 'ready').length
   }
 
   /** Seats a new pilot, or returns the reason why it cannot join. */
@@ -112,9 +112,12 @@ export class Room {
     const taken = new Set(this.#seats.map((seat) => seat.pilot.id))
     let id = 1
     while (taken.has(id)) id++
-    const copy: Loadout = { role: loadout.role, armor: loadout.armor, legs: loadout.legs }
-    if (loadout.guns !== undefined) copy.guns = [...loadout.guns]
-    const seat: Seat = { pilot: { id, name, loadout: copy }, peer, controls: neutral, ready: true }
+    const seat: Seat = {
+      pilot: { id, name, loadout: structuredClone(loadout) },
+      peer,
+      controls: neutral,
+      state: 'ready',
+    }
     if (this.#seats.length === 0) this.#host = id
     this.#seats.push(seat)
     this.#broadcastLobby()
@@ -130,24 +133,45 @@ export class Room {
     const [next] = this.#seats
     if (next === undefined) return this.#close()
     // After a game, prefer a pilot who asked for the rematch over one still looking at the results.
-    if (this.#host === seat.pilot.id) this.#host = (this.#seats.find((each) => each.ready) ?? next).pilot.id
+    if (this.#host === seat.pilot.id)
+      this.#host = (this.#seats.find((each) => each.state !== 'results') ?? next).pilot.id
     if (this.#phase === 'playing') this.#removed.push(seat.pilot.id)
     else this.#broadcastLobby()
   }
 
   /** After a finished game: puts `seat` back in the lobby; returns whether it changed anything. */
   rematch(seat: Seat): boolean {
-    if (this.#phase !== 'lobby' || seat.ready || !this.#seats.includes(seat)) return false
-    seat.ready = true
+    if (this.#phase !== 'lobby' || seat.state !== 'results' || !this.#seats.includes(seat)) return false
+    seat.state = 'ready'
+    this.#broadcastLobby()
+    return true
+  }
+
+  edit(seat: Seat): boolean {
+    if (this.#phase !== 'lobby' || seat.state !== 'ready' || !this.#seats.includes(seat)) return false
+    seat.state = 'editing'
+    this.#broadcastLobby()
+    return true
+  }
+
+  equip(seat: Seat, loadout?: Loadout): boolean {
+    if (this.#phase !== 'lobby' || seat.state !== 'editing' || !this.#seats.includes(seat)) return false
+    if (loadout) seat.pilot.loadout = structuredClone(loadout)
+    seat.state = 'ready'
     this.#broadcastLobby()
     return true
   }
 
   /** Starts the run if `seat` is the host and enough pilots are in, all ready; returns whether it did. */
   start(seat: Seat, now: number, loadTimeoutMs = 0): boolean {
-    if (this.#phase !== 'lobby' || seat.pilot.id !== this.#host || this.#seats.length < minPilots)
+    if (
+      this.#phase !== 'lobby' ||
+      seat.pilot.id !== this.#host ||
+      !this.#seats.includes(seat) ||
+      this.#seats.length < minPilots
+    )
       return false
-    if (this.#seats.some((each) => !each.ready)) return false
+    if (this.#seats.some((each) => each.state !== 'ready')) return false
     const run: Run = { seed: this.#options.seed(), map: this.map, pilots: this.pilots }
     if (this.mission !== undefined) run.mission = this.mission
     try {
@@ -248,18 +272,18 @@ export class Room {
     this.#removed = []
     for (const seat of this.#seats) {
       seat.controls = neutral
-      seat.ready = false
+      seat.state = 'results'
     }
     this.#options.onEnd?.(this)
     this.#broadcast({ _tag: 'end' })
   }
 
-  /** Sends the lobby to the seats that are ready: the others are still looking at the results. */
+  /** Lobby state is UI-only and never becomes part of a run or its checksum. */
   #broadcastLobby(): void {
-    const pilots = this.pilots
+    const pilots = this.#seats.map(({ pilot, state }) => ({ ...pilot, state }))
     const ready = this.ready
     for (const seat of this.#seats.slice()) {
-      if (!seat.ready) continue
+      if (seat.state === 'results') continue
       const lobby = { code: this.code, id: seat.pilot.id, host: this.#host, map: this.map, pilots, ready }
       const mission = this.mission === undefined ? {} : { mission: this.mission }
       seat.peer.send(encode({ _tag: 'lobby', ...lobby, ...mission }))

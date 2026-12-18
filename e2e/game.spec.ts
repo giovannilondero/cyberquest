@@ -214,3 +214,80 @@ test('mission thirty keeps four distinct guns and deploys with the selected slot
   await expect(page.getByRole('radio', { name: /Slot 2: Tesla/ })).toBeChecked()
   expect(messages).toEqual([])
 })
+
+test('a guest edits gear inside a connected co-op lobby and deploys with it', async ({ page, browser }) => {
+  const guest = await browser.newPage({ viewport: { width: 840, height: 550 } })
+  const messages = [errors(page), errors(guest)]
+  try {
+    await Promise.all([prepare(page), prepare(guest)])
+    await action(page, /co-op/i).click()
+    await action(page, /crea stanza/i).click()
+    await action(page, /crea stanza/i).click()
+    const code = await page.locator('.copy').textContent()
+    expect(code).toHaveLength(6)
+    await action(guest, /co-op/i).click()
+    await guest.getByLabel('Codice stanza').fill(code!)
+    await action(guest, /entra nella stanza/i).click()
+    const launch = action(page, /avvia missione/i)
+    await expect(launch).toBeEnabled()
+    await expect(guest.locator('.campaign-hero h3')).toHaveText(
+      (await page.locator('.campaign-hero h3').textContent()) ?? '',
+    )
+    await expect(guest.locator('.campaign-map')).toBeVisible()
+    await guest.setViewportSize({ width: 375, height: 720 })
+    expect(await guest.getByRole('dialog').evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(true)
+    await guest.setViewportSize({ width: 840, height: 550 })
+    // The host's row for the guest is the pilot entry without "(tu)".
+    const guestStrip = page.locator('.option', { hasNotText: '(tu)' }).locator('.gun-strip')
+    const initial = 'Armi: Fucile, Pompa, Railgun, Plasma'
+    await expect(guestStrip).toHaveAttribute('aria-label', initial)
+
+    const edit = action(guest, /modifica equipaggiamento/i)
+    const rack = guest.getByRole('group', { name: 'Arsenale' })
+    // Cancel with the button: the pick is discarded and the host is unblocked again.
+    await edit.click()
+    await expect(rack.getByRole('button')).toHaveCount(8)
+    await guest.getByRole('radio', { name: /Slot 2/ }).click()
+    await action(guest, /^Tesla,/).click()
+    await expect(guest.getByRole('radio', { name: /Slot 2: Tesla/ })).toBeChecked()
+    await expect(page.getByText(/In armeria/)).toBeVisible()
+    await expect(launch).toBeDisabled()
+    await action(guest, /^Annulla$/).click()
+    await expect(rack).toBeHidden()
+    await expect(launch).toBeEnabled()
+    await expect(guestStrip).toHaveAttribute('aria-label', initial)
+
+    // Cancel with Escape: still nothing changes.
+    await edit.click()
+    await expect(guest.getByRole('radio', { name: /Slot 1: Fucile/ })).toBeChecked()
+    await guest.getByRole('radio', { name: /Slot 2/ }).click()
+    await action(guest, /^Minigun,/).click()
+    await guest.keyboard.press('Escape')
+    await expect(rack).toBeHidden()
+    await expect(launch).toBeEnabled()
+    await expect(guestStrip).toHaveAttribute('aria-label', initial)
+
+    // Commit: the host sees the new loadout, the room keeps its code.
+    await edit.click()
+    await expect(rack.getByRole('button')).toHaveCount(8)
+    await guest.getByRole('radio', { name: /Slot 2/ }).click()
+    await action(guest, /^Lanciamissili,/).click()
+    await expect(page.getByText(/In armeria/)).toBeVisible()
+    await expect(launch).toBeDisabled()
+    await action(guest, /^Conferma$/).click()
+    await expect(rack).toBeHidden()
+    await expect(guestStrip).toHaveAttribute('aria-label', 'Armi: Fucile, Lanciamissili, Railgun, Plasma')
+    await expect(page.getByText(/In armeria/)).toBeHidden()
+    await expect(guest.locator('.copy')).toHaveText(code!)
+    await expect(page.locator('.copy')).toHaveText(code!)
+
+    await expect(launch).toBeEnabled()
+    await launch.click()
+    await expect(guest.locator('.status')).toContainText(/Completa gli obiettivi/i)
+    await expect(guest.locator('.squad')).toHaveText('Squadra · 2/4')
+    await expect(guest.locator('.slot.active')).toContainText('Lanciamissili')
+    expect(messages).toEqual([[], []])
+  } finally {
+    await guest.close()
+  }
+})

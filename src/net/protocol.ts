@@ -15,7 +15,7 @@ import { armors, classes, legs, maps } from '../game.ts'
 import type { Controls } from '../game.ts'
 
 /** Bumped whenever the wire format or the lockstep contract changes. */
-export const version = 4
+export const version = 5
 export const path = '/coop'
 export const tickRate = 60
 export const tickMs = 1000 / tickRate
@@ -91,6 +91,11 @@ const LoadoutSchema = Schema.Struct({
 })
 const BiomeSchema = Schema.Literals(maps)
 const PilotSchema = Schema.Struct({ id: Id, name: Text(maxName), loadout: LoadoutSchema })
+const LobbyPilotSchema = Schema.Struct({
+  ...PilotSchema.fields,
+  state: Schema.Literals(['ready', 'editing', 'results']),
+})
+export type LobbyPilot = typeof LobbyPilotSchema.Type
 const CommandSchema = Schema.Struct({ ...ControlsFields, id: Id })
 const RunSchema = Schema.Struct({
   mission: Schema.optionalKey(MissionSchema),
@@ -112,6 +117,9 @@ const ClientMessage = Schema.Union([
   }),
   Schema.TaggedStruct('start', {}),
   Schema.TaggedStruct('rematch', {}),
+  Schema.TaggedStruct('edit', {}),
+  // No loadout means the pilot discarded the draft.
+  Schema.TaggedStruct('equip', { loadout: Schema.optionalKey(LoadoutSchema) }),
   Schema.TaggedStruct('loaded', {}),
   Schema.TaggedStruct('input', { controls: Schema.Struct(ControlsFields) }),
 ])
@@ -124,7 +132,7 @@ const ServerMessage = Schema.Union([
     map: BiomeSchema,
     /** The room's campaign mission, absent in classic mode. */
     mission: Schema.optionalKey(MissionSchema),
-    pilots: List(PilotSchema, maxPilots),
+    pilots: List(LobbyPilotSchema, maxPilots),
     /** How many of `pilots` are ready to play: the host can start only when all are. */
     ready: Schema.Int.check(between(0, maxPilots)),
   }),

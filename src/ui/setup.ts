@@ -1,13 +1,12 @@
 import './campaign.css'
 import './armory.css'
 import { armory, equipped, gunStrip, startingGun } from './armory.ts'
-import { campaignPicker, chooseMission, completedSet, selectedMission, two } from './campaign.ts'
-import { getMission, missions } from '../campaign.ts'
+import { campaignPicker, chooseMission, completedSet, selectedMission } from './campaign.ts'
+import { missions } from '../campaign.ts'
 import { maps, legs, armors, classes, type Loadout } from '../game.ts'
 import type { Profile } from '../profile.ts'
 import { stats } from '../sim/catalog.ts'
 import { codeLength, parseCode } from '../net/protocol.ts'
-import type { Lobby } from '../net/client.ts'
 import { button, el, icon, notify } from './elements.ts'
 import { action, openPanel } from './panel.ts'
 import { modules, sectors, traits } from './labels.ts'
@@ -138,8 +137,15 @@ export function garage(
   canvas: HTMLCanvasElement,
   update: (weapon: number) => void,
   done: () => void,
+  cancel?: () => void,
 ) {
-  const section = openPanel('Hangar', 'Cyborg   /   Configurazione', done, 'wide')
+  const section = openPanel(
+    cancel ? 'Armeria' : 'Hangar',
+    cancel ? 'Co-op   /   La squadra ti aspetta' : 'Cyborg   /   Configurazione',
+    cancel ?? done,
+    'wide',
+    cancel ? 'Annulla' : undefined,
+  )
   const split = el('div', 'hangar-grid')
   const showcase = el('div', 'showcase')
   showcase.append(canvas, el('span', 'meta', 'Trascina per ruotare'))
@@ -231,60 +237,4 @@ export function networkMenu(
   }
   form.append(label, submit)
   section.append(action('Crea stanza', create), form, button('Configura cyborg', gear, 'flat', 'box'))
-}
-export function room(back: () => void, start: () => void) {
-  const section = openPanel('Connessione…', 'Co-op   /   Squadra', back)
-  const code = button(
-    '',
-    async () => {
-      try {
-        await navigator.clipboard.writeText(code.textContent ?? '')
-        notify('Codice copiato')
-      } catch {
-        notify('Codice stanza  ' + code.textContent)
-      }
-    },
-    'copy',
-  )
-  const pilots = el('div')
-  const launch = action('Avvia missione', start)
-  const status = el('p', 'muted')
-  return (data: Lobby) => {
-    const mission = data.mission ? getMission(data.mission) : undefined
-    section.querySelector('h2')!.textContent = mission?.name ?? sectors[data.map].name
-    section.querySelector('.kicker')!.textContent = mission
-      ? 'Co-op   /   Missione ' + two(mission.id) + ' · ' + sectors[mission.map].name
-      : 'Co-op   /   Arena · ' + sectors[data.map].type
-    if (!section.contains(code))
-      section.append(
-        el('p', 'muted', 'Condividi il codice con gli altri hacker.'),
-        code,
-        pilots,
-        status,
-        launch,
-      )
-    code.textContent = data.code
-    code.append(icon('copy'))
-    pilots.replaceChildren()
-    for (const pilot of data.pilots) {
-      const row = el('div', 'option', pilot.name + (data.id === pilot.id ? ' (tu)' : ''))
-      row.append(
-        gunStrip(pilot.loadout.guns),
-        el('span', 'meta', (pilot.id === data.host ? 'Host · ' : '') + modules.role[pilot.loadout.role]),
-      )
-      pilots.append(row)
-    }
-    launch.hidden = data.id !== data.host
-    launch.disabled = data.pilots.length < 2 || data.ready !== data.pilots.length
-    status.textContent =
-      data.pilots.length +
-      '/4  ·  ' +
-      (data.ready < data.pilots.length
-        ? data.ready + ' pronti a partire'
-        : launch.hidden
-          ? 'In attesa dell’host'
-          : launch.disabled
-            ? 'In attesa di un compagno'
-            : 'Squadra pronta')
-  }
 }

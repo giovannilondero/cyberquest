@@ -1,0 +1,105 @@
+@layer components {
+  .lobby-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    gap: clamp(18px, 3vw, 40px);
+    align-items: start;
+  }
+  .lobby-team {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 12px;
+  }
+  .lobby-team > .meta {
+    color: var(--muted);
+  }
+  .lobby-pilot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 8px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .lobby-pilot div {
+    display: grid;
+    gap: 4px;
+    grid-row: span 2;
+  }
+  .lobby-pilot div .meta {
+    text-align: left;
+    color: var(--muted);
+    font-size: 10px;
+  }
+  .lobby-pilot strong {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  .lobby-pilot > .meta {
+    font-size: 10px;
+  }
+  .lobby-pilot .ready {
+    color: var(--ready);
+  }
+  .lobby-pilot .editing {
+    color: #ffad77;
+  }
+  .lobby-pilot .gun-strip .weapon {
+    width: 24px;
+  }
+  .lobby .campaign-hero {
+    min-height: 132px;
+  }
+  .lobby .campaign-map {
+    max-height: 160px;
+  }
+  .lobby .campaign-brief {
+    gap: 12px;
+  }
+  .lobby .campaign-text {
+    font-size: 15px;
+  }
+  .lobby-destination {
+    display: none;
+  }
+  .lobby .campaign-goals li {
+    font-family: Barlow, sans-serif;
+    font-size: 14px;
+  }
+  @media (max-width: 850px) {
+    .lobby-destination {
+      display: block;
+      font: 700 22px/1.1 var(--display);
+      text-transform: uppercase;
+    }
+    .sheet.lobby {
+      gap: 12px;
+    }
+    .lobby .sheet-head {
+      flex-wrap: nowrap;
+    }
+    .lobby .sheet-head .flat {
+      white-space: nowrap;
+      gap: 4px;
+    }
+    .lobby .sheet-head .kicker {
+      letter-spacing: 0.04em;
+    }
+    .lobby .row {
+      font-size: clamp(16px, 4.7vw, 21px);
+      padding-inline: 14px;
+    }
+    .lobby .lobby-team {
+      gap: 9px;
+    }
+    .lobby-pilot {
+      padding-block: 8px;
+    }
+    .lobby-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .sheet.lobby {
+      width: min(600px, 94vw);
+    }
+  }
+}

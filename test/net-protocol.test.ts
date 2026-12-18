@@ -179,3 +179,12 @@ test('gear is a one-tick action like dash and hack', () => {
   assert.equal(normalizeControls(neutral).gear, false, 'absent gear is relayed as false')
   assert.equal(normalizeControls({ ...neutral, gear: true }).gear, true)
 })
+
+test('equipment changes use the same schema as joining and support cancellation', () => {
+  const change = { _tag: 'equip', loadout: { ...standard, guns: [0, 1, 2, 7] } }
+  for (const message of [change, { _tag: 'edit' }, { _tag: 'equip' }])
+    assert.deepEqual(parseClientMessage(JSON.stringify(message)), message)
+  for (const loadout of [null, {}, { ...standard, guns: [1, 1, 2, 3] }, { ...standard, role: 'pilot' }]) {
+    assert.equal(parseClientMessage(JSON.stringify({ ...change, loadout })), undefined)
+  }
+})

@@ -99,9 +99,10 @@ pnpm start
 La porta predefinita è 8080. Puoi impostare `HOST` e `PORT`. Per limitare l’ascolto alla macchina locale usa `HOST=127.0.0.1 pnpm start` su una shell POSIX. In LAN ogni partecipante apre lo stesso indirizzo, per esempio `http://192.168.1.25:8080`, sostituendo l’IP con quello del computer che ospita la partita.
 
 1. Un pilota seleziona **Co-op → Crea stanza**, sceglie la missione o l’arena e comunica il codice di sei caratteri.
-2. Gli altri inseriscono il codice in **Co-op**. L’host avvia la missione.
-3. Per rianimare un compagno, rimani accanto a lui per tre secondi. Attivando due Brecce vicine entro un secondo, la seconda guadagna il 50% di raggio.
-4. Avete 15 secondi per scegliere il modulo al passaggio di livello o tra le ondate. Allo scadere il gioco installa la prima opzione gratuita per chi non ha scelto. Dopo una vittoria scegliete **Prossima missione** per continuare insieme con lo stesso codice e le stesse armi. Dopo una sconfitta, nell’ultima missione o in Arena, **Rivincita** ripropone lo stesso livello. L’host può avviare la partita quando tutti i piloti ancora connessi sono pronti.
+2. Gli altri inseriscono il codice in **Co-op**. In stanza tutti possono leggere il briefing, vedere la mappa e scegliere **Modifica equipaggiamento**. Puoi cambiare classe, armatura, locomozione e armi, compreso lo slot iniziale. **Conferma** salva nel profilo e aggiorna la squadra. **Annulla** o **Esc** scarta i cambiamenti.
+3. Per partire servono almeno due piloti. L’host può avviare la partita quando tutti sono pronti. Se vedi **In armeria** o **Risultati** accanto a un nome, aspetta che quel pilota torni in stanza.
+4. Per rianimare un compagno, rimani accanto a lui per tre secondi. Attivando due Brecce vicine entro un secondo, la seconda guadagna il 50% di raggio.
+5. Avete 15 secondi per scegliere il modulo al passaggio di livello o tra le ondate. Allo scadere il gioco installa la prima opzione gratuita per chi non ha scelto. Dopo una vittoria scegliete **Prossima missione** per continuare insieme con lo stesso codice. Prima di ripartire potete cambiare equipaggiamento. Dopo una sconfitta, nell’ultima missione o in Arena, **Rivincita** ripropone lo stesso livello.
 
 Il menu in co-op lascia proseguire lo scontro. La partita continua se l’host si disconnette. Non è previsto il rientro a missione iniziata. Le stanze vivono in memoria e si perdono al riavvio del server. Per il gioco via Internet servono un server raggiungibile e il supporto WebSocket su `/coop`. Il codice stanza serve per riunire la squadra e non autentica i giocatori.
 

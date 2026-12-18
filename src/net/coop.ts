@@ -216,6 +216,8 @@ export function createCoop(options: CoopOptions): Coop {
       }
     } else if (message._tag === 'loaded') room.loaded(seat)
     else if (message._tag === 'rematch') room.rematch(seat)
+    else if (message._tag === 'edit') room.edit(seat)
+    else if (message._tag === 'equip') room.equip(seat, message.loadout)
     else room.input(seat, normalizeControls(message.controls))
   }
 

@@ -3,7 +3,13 @@ import { parseName } from '../net/protocol.ts'
 import type { Profile } from '../profile.ts'
 
 const panel = get<HTMLDialogElement>('panel')
-export function openPanel(title: string, kicker: string, back: (() => void) | null, cls = '') {
+export function openPanel(
+  title: string,
+  kicker: string,
+  back: (() => void) | null,
+  cls = '',
+  backLabel = 'Indietro',
+) {
   const section = el('section', 'sheet ' + cls)
   const head = el('div', 'sheet-head')
   const heading = el('h2', '', title)
@@ -11,7 +17,7 @@ export function openPanel(title: string, kicker: string, back: (() => void) | nu
   const top = el('div')
   top.append(el('div', 'kicker', kicker), heading)
   head.append(top)
-  if (back) head.append(button('Indietro', back, 'flat', 'back'))
+  if (back) head.append(button(backLabel, back, 'flat', 'back'))
   section.append(head)
   panel.replaceChildren(section)
   panel.oncancel = (e) => {

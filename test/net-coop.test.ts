@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { neutral, standard } from '../src/game.ts'
-import type { Biome, Command, Run, Simulation, View } from '../src/game.ts'
+import type { Biome, Command, Loadout, Run, Simulation, View } from '../src/game.ts'
 import { connect } from '../src/net/client.ts'
 import type { Lobby, Request } from '../src/net/client.ts'
 import { createCoop } from '../src/net/coop.ts'
@@ -201,9 +201,9 @@ test('players create and join rooms; the host migrates when it leaves', async ()
     host: 1,
     map: 'lava',
     pilots: [
-      { id: 1, name: 'Host', loadout: standard },
-      { id: 2, name: 'Guest0', loadout: standard },
-      { id: 3, name: 'Guest1', loadout: standard },
+      { id: 1, name: 'Host', loadout: standard, state: 'ready' },
+      { id: 2, name: 'Guest0', loadout: standard, state: 'ready' },
+      { id: 3, name: 'Guest1', loadout: standard, state: 'ready' },
     ],
     ready: 3,
   })
@@ -393,6 +393,119 @@ test('pilots who never ask for a rematch are dropped silently with the lobby lif
     { kind: 'error', message: messages.expired },
     'until they ask to play again',
   )
+})
+
+// ------------------------------------------------------------------ changing loadouts in the lobby
+
+const heavy: Loadout = { role: 'engineer', armor: 'heavy', legs: 'spider', guns: [7, 5, 3, 1] }
+
+/** Every pilot's lobby state, e.g. `1:ready 2:editing`, once `ready` agrees with it. */
+function states(lobby: Lobby | undefined): string | undefined {
+  if (!lobby) return undefined
+  assert.equal(lobby.ready, lobby.pilots.filter((pilot) => pilot.state === 'ready').length)
+  return lobby.pilots.map((pilot) => `${pilot.id}:${pilot.state}`).join(' ')
+}
+
+/** Resolves when every player's lobby shows `expected` states. */
+const seen = (players: Player[], expected: string) =>
+  Promise.all(
+    players.map((player) => player.until((self) => states(self.lobby()) === expected && self.lobby())),
+  )
+
+const loadouts = (run: Run) => run.pilots.map((pilot) => pilot.loadout)
+
+test('a pilot changing loadout locks the start until it confirms; everyone sees the new kit', async () => {
+  const { url } = await hub()
+  const { host, players } = await lobby(url)
+  const guest = players[1] as Player
+
+  guest.connection.edit()
+  await seen(players, '1:ready 2:editing')
+  host.connection.start()
+  await delay(100)
+  assert.equal(host.of('start').length + guest.of('start').length, 0, 'no start while a pilot edits')
+
+  guest.connection.equip(heavy)
+  for (const lobby of await seen(players, '1:ready 2:ready')) {
+    assert.deepEqual(
+      lobby.pilots.map((pilot) => pilot.loadout),
+      [standard, heavy],
+    )
+  }
+  host.connection.start()
+  const [first, second] = await Promise.all(
+    players.map((player) => player.until((self) => self.of('start')[0])),
+  )
+  assert.ok(first && second)
+  assert.deepEqual(first.run, second.run)
+  assert.deepEqual(loadouts(first.run), [standard, heavy], 'the new run uses the confirmed kit')
+  for (const player of players) assert.equal(player.of('error').length, 0)
+})
+
+test('cancelling an edit keeps the old kit; the host editing cannot start either', async () => {
+  const { url } = await hub()
+  const { host, players } = await lobby(url)
+  const guest = players[1] as Player
+
+  guest.connection.edit()
+  await seen(players, '1:ready 2:editing')
+  guest.connection.equip()
+  for (const lobby of await seen(players, '1:ready 2:ready'))
+    assert.deepEqual(lobby.pilots[1]?.loadout, standard)
+
+  host.connection.edit()
+  await seen(players, '1:editing 2:ready')
+  host.connection.start()
+  await delay(100)
+  assert.equal(host.of('start').length, 0)
+  host.connection.equip(heavy)
+  await seen(players, '1:ready 2:ready')
+  host.connection.start()
+  assert.deepEqual(loadouts((await guest.until((self) => self.of('start')[0])).run), [heavy, standard])
+})
+
+test('after a game, pilots edit their kit before the rematch', async () => {
+  const { url } = await hub({}, fakeSimulation(10))
+  const { host, players } = await lobby(url)
+  const guest = players[1] as Player
+  host.connection.start()
+  await Promise.all(players.map((player) => player.until((self) => self.of('frame').length === 10)))
+
+  host.connection.rematch()
+  await seen([host], '1:ready 2:results')
+  host.connection.edit()
+  await seen([host], '1:editing 2:results')
+  guest.connection.rematch()
+  await seen(players, '1:editing 2:ready')
+  host.connection.start()
+  await delay(100)
+  assert.equal(host.of('start').length, 1, 'still locked by the editing host')
+
+  host.connection.equip(heavy)
+  await seen(players, '1:ready 2:ready')
+  host.connection.start()
+  const rematch = await guest.until((self) => self.of('start')[1])
+  assert.deepEqual(loadouts(rematch.run), [heavy, standard])
+})
+
+test('an editing pilot who inherits the host keeps editing and must confirm before starting', async () => {
+  const { url } = await hub()
+  const { host, players } = await lobby(url, 2)
+  const [, first, second] = players as [Player, Player, Player]
+
+  first.connection.edit()
+  await seen(players, '1:ready 2:editing 3:ready')
+  host.connection.close()
+  const [migrated] = await seen([first, second], '2:editing 3:ready')
+  assert.equal(migrated?.host, 2)
+  first.connection.start()
+  await delay(100)
+  assert.equal(first.of('start').length, 0)
+
+  first.connection.equip(heavy)
+  await seen([first, second], '2:ready 3:ready')
+  first.connection.start()
+  assert.deepEqual(loadouts((await second.until((self) => self.of('start')[0])).run), [heavy, standard])
 })
 
 test('a frame whose view differs from the server checksum is reported as a desync', async () => {

@@ -9,7 +9,7 @@ import './ui/hud.css'
 import { get, mountIcons, button, icon, notify, el } from './ui/elements.ts'
 import { readProfile, save } from './profile.ts'
 import { help, settings, promptName, closePanel, openPanel } from './ui/panel.ts'
-import { garage, mapSelect, networkMenu, room } from './ui/setup.ts'
+import { garage, mapSelect, networkMenu } from './ui/setup.ts'
 import { connect, type Connection } from './net/client.ts'
 import { createAudio } from './audio/index.ts'
 import { getMission } from './campaign.ts'
@@ -25,6 +25,7 @@ const sound = get('sound'),
   fullscreen = get('fullscreen')
 let session: ReturnType<typeof startSession> | undefined
 let connection: Connection | undefined
+let lobbyScreen: ReturnType<typeof import('./ui/lobby.ts').room> | undefined
 let loading = 0
 const variant = new URLSearchParams(location.search).get('models')
 const family =
@@ -71,6 +72,8 @@ function changed() {
 }
 function dispose() {
   loading++
+  lobbyScreen?.dispose()
+  lobbyScreen = undefined
   connection?.close()
   session?.dispose()
   connection = undefined
@@ -143,7 +146,7 @@ function start(create: typeof startSession, models: Awaited<typeof assets>, run:
           session = undefined
           title(true)
           audio.track('menu')
-          updateLobby = room(coop, () => connection?.start())
+          lobbyScreen?.waiting()
           connection.rematch()
         } else {
           home()
@@ -177,15 +180,18 @@ async function solo() {
     if (request === loading) fail(e)
   }
 }
-let updateLobby: ReturnType<typeof room>
 async function lobby(code: string) {
   const request = ++loading
   changed()
-  updateLobby = room(coop, () => connection?.start())
+  openPanel('Connessione…', 'Co-op   /   Squadra', coop)
   try {
-    const [{ startSession }, models] = await Promise.all([import('./session.ts'), sceneModels()])
+    const [{ startSession }, { room }, models] = await Promise.all([
+      import('./session.ts'),
+      import('./ui/lobby.ts'),
+      sceneModels(),
+    ])
     if (request !== loading) return
-    connection = connect(
+    const client: Connection = connect(
       {
         code,
         map: profile.map,
@@ -194,7 +200,7 @@ async function lobby(code: string) {
         loadout: profile.loadout,
       },
       {
-        lobby: (data) => updateLobby(data),
+        lobby: (data) => lobbyScreen?.update(data),
         start: (run, id) => start(startSession, models, run, id),
         frame: (commands, removed) => session?.advance(commands, removed),
         error: (message) => {
@@ -204,6 +210,8 @@ async function lobby(code: string) {
         },
       },
     )
+    connection = client
+    lobbyScreen = room(client, profile, models, changed, coop)
   } catch (e) {
     if (request === loading) fail(e)
   }

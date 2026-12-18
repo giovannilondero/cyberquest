@@ -119,7 +119,7 @@ test('the first pilot hosts, ids are the smallest free ones and the lobby is bro
     id: 1,
     host: 1,
     map: 'forest',
-    pilots: room.pilots,
+    pilots: room.pilots.map((p) => ({ ...p, state: 'ready' })),
     ready: 3,
   })
   assert.equal(peers[2]?.of('lobby').at(-1)?.id, 3)
@@ -284,7 +284,7 @@ test('a rematch needs every remaining pilot; only those who asked see the lobby'
     id: 2,
     host: 1,
     map: 'forest',
-    pilots: room.pilots,
+    pilots: room.pilots.map((p) => ({ ...p, state: p.id === 2 ? 'ready' : 'results' })),
     ready: 1,
   })
   assert.ok(room.rematch(host))
@@ -494,8 +494,38 @@ test('victory advances the same co-op room to the next mission, stopping at thir
       assert.equal(lobby?.map, next.map)
       assert.equal(lobby?.code, 'ABCDEF')
     }
+    const kit = { ...standard, guns: [7, 4, 0, 2] }
+    assert.ok(room.edit(seats[1]!))
+    assert.ok(!room.start(seats[0]!, 25))
+    assert.ok(room.equip(seats[1]!, kit))
     assert.ok(room.start(seats[0]!, 30))
+    assert.deepEqual(sim.runs[1]?.pilots[1]?.loadout, kit)
+    assert.deepEqual(sim.runs[0]?.pilots[1]?.loadout, standard)
     assert.equal(sim.runs[1]?.mission, next.id)
     assert.equal(sim.runs[1]?.map, next.map)
   }
+})
+
+test('room serializes simultaneous edit and start and keeps drafts out of active runs', () => {
+  const { room, seats, peers } = setup(fakeSimulation(1))
+  const [host, guest] = seats as [Seat, Seat]
+  const kit = { ...standard, guns: [7, 1, 2, 3] }
+  assert.ok(!room.equip(guest, kit))
+  assert.ok(room.edit(guest))
+  assert.ok(!room.edit(guest))
+  assert.ok(!room.rematch(guest))
+  assert.ok(!room.start(host, 0))
+  assert.ok(room.equip(guest, kit))
+  kit.guns[0] = 6
+  assert.ok(room.start(host, 0))
+  assert.ok(!room.edit(guest))
+  assert.ok(!room.equip(guest, standard))
+  const pilot = peers[0]!.of('start')[0]!.run.pilots[1]!
+  assert.equal(pilot.loadout.guns?.[0], 7)
+  assert.ok(!('state' in pilot))
+  room.advance(tickMs)
+  assert.ok(!room.edit(guest))
+  assert.ok(!room.equip(guest, standard))
+  room.leave(guest)
+  assert.ok(!room.edit(guest))
 })
