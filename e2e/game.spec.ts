@@ -41,6 +41,7 @@ test('button surfaces survive CSS chunk ordering and keyboard focus stays inside
   await page.goto('/')
   const solo = page.locator('#solo')
   const coop = page.locator('#coop')
+  await expect(solo).toBeVisible()
   // The story stylesheet can load before the reset in production. A bare
   // text button still passes visibility and accessibility checks.
   await expect(solo).toHaveCSS('background-color', 'rgb(255, 89, 38)')
