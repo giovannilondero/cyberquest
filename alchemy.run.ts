@@ -13,7 +13,7 @@ export default Alchemy.Stack(
       compatibility: { date: '2026-10-01' },
       assets: { runWorkerFirst: ['/coop'] },
       env: { ROOMS: Cloudflare.DurableObject('ROOMS', { className: 'Rooms' }) },
-      domain: 'cyberquest.giovannilondero.com',
+      domain: 'cyberquest.giovannilondero.dev',
       observability: { enabled: true },
     })
     return { url: site.url }

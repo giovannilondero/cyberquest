@@ -159,15 +159,15 @@ Il menu in co-op lascia proseguire lo scontro. La partita continua se l’host s
 
 ## Pubblicazione su Cloudflare
 
-[Cyberquest](https://cyberquest.giovannilondero.com) usa Alchemy. Cloudflare distribuisce i file di `dist` e inoltra `/coop` al Worker. Un Durable Object condiviso, con preferenza per l’Europa occidentale, tiene in memoria fino a 64 stanze e 128 connessioni. Un aggiornamento può interrompere le partite in corso. I profili restano nel browser e sono separati per dominio.
+[Cyberquest](https://cyberquest.giovannilondero.dev) usa Alchemy. Cloudflare distribuisce i file di `dist` e inoltra `/coop` al Worker. Un Durable Object condiviso, con preferenza per l’Europa occidentale, tiene in memoria fino a 64 stanze e 128 connessioni. Un aggiornamento può interrompere le partite in corso. I profili restano nel browser e sono separati per dominio.
 
 Per la prova locale, avvia `pnpm cf:dev` e in un secondo terminale esegui `node test/cloudflare-smoke.ts`. Il test apre una stanza con quattro piloti e confronta le simulazioni con quella del server. Se Alchemy indica una porta diversa dalla 1337, passa il suo URL al comando.
 
-Per pubblicare, usa un profilo Alchemy collegato all’account della zona `giovannilondero.com`. Alla prima configurazione usa `pnpm exec alchemy profile edit --add Cloudflare`. Lo stato del deploy di produzione è locale nella directory ignorata `.alchemy/`. Conservala per i prossimi aggiornamenti. Il push su GitHub non avvia il deploy.
+Per pubblicare, usa un profilo Alchemy collegato all’account della zona `giovannilondero.dev`. Alla prima configurazione usa `pnpm exec alchemy profile edit --add Cloudflare`. Lo stato del deploy di produzione è locale nella directory ignorata `.alchemy/`. Conservala per i prossimi aggiornamenti. Il push su GitHub non avvia il deploy.
 
 ```sh
 pnpm cf:deploy
-node test/cloudflare-smoke.ts https://cyberquest.giovannilondero.com
+node test/cloudflare-smoke.ts https://cyberquest.giovannilondero.dev
 ```
 
 ## Verifiche locali
