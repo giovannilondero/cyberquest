@@ -557,8 +557,8 @@ float cl = smoothstep(.45, .75, fbm3(p * .035 + uTime * vec2(.012, .006)));
 alb *= mix(1., .72, cl);
 diffuseColor.rgb = alb;
 `,
-      roughness: `roughnessFactor = mix(mix(.95, .85, path), .59, wetL) - flag * .08;`,
-      normal: /* glsl */ `normal = bumpN(normal, n2 * .03 + path * step(vp.x, .2) * step(.55, vp.z) * .03 - vl.x * woods * .02 + lEdge * lit * .012 + flag * (1. - joint) * .03 + (1. - flag) * trail * n2 * .015, .62);`,
+      roughness: `roughnessFactor = mix(mix(.95, .85, path), .45, wetL) - flag * .12;`,
+      normal: /* glsl */ `normal = bumpN(normal, n2 * .03 + path * step(vp.x, .2) * step(.55, vp.z) * .03 - vl.x * woods * .02 + lEdge * lit * .012 + flag * (1. - joint) * .03 + (1. - flag) * trail * n2 * .015, .86);`,
       emissive: /* glsl */ `
 float edge = 1. - smoothstep(0., .05, abs(sd + .05));
 totalEmissiveRadiance += vec3(1., .85, .45) * edge * .35;`,

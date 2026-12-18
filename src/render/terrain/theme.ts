@@ -31,7 +31,7 @@ export function theme(biome: Biome, element: Element, accentHex?: string): Theme
       return {
         biome,
         fog: tint(0x1a0b07, 0.06),
-        fogDensity: 0.012,
+        fogDensity: 0.009,
         sun: new T.Color(0xffb27a),
         sunIntensity: 1.5,
         sunDir: new T.Vector3(-0.45, 1, 0.35),
@@ -49,7 +49,7 @@ export function theme(biome: Biome, element: Element, accentHex?: string): Theme
       return {
         biome,
         fog: tint(0x13211b, 0.05),
-        fogDensity: 0.014,
+        fogDensity: 0.009,
         sun: new T.Color(0xffe2b0),
         sunIntensity: 2.1,
         sunDir: new T.Vector3(0.55, 1, -0.25),
@@ -67,7 +67,7 @@ export function theme(biome: Biome, element: Element, accentHex?: string): Theme
       return {
         biome,
         fog: tint(0x041a26, 0.08),
-        fogDensity: 0.017,
+        fogDensity: 0.014,
         sun: new T.Color(0x8fd8ff),
         sunIntensity: 1.6,
         sunDir: new T.Vector3(0.2, 1, 0.15),
@@ -85,7 +85,7 @@ export function theme(biome: Biome, element: Element, accentHex?: string): Theme
       return {
         biome,
         fog: tint(0x10161f, 0.07),
-        fogDensity: 0.012,
+        fogDensity: 0.009,
         sun: new T.Color(0xb7c8ff),
         sunIntensity: 1.25,
         sunDir: new T.Vector3(-0.3, 1, 0.45),

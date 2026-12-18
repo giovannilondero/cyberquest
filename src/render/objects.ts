@@ -490,7 +490,7 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
       tmpM.compose(
         vP.set(d.x, 0.78 + Math.sin(time * 2.6 + ph) * 0.1, d.z),
         qR.setFromEuler(eR.set(0, time * (d.kind === 'credits' ? 2.4 : 1.4) + ph, 0)),
-        vS.setScalar(Math.max(0.001, s * (d.kind === 'credits' ? 0.92 : 1.2))),
+        vS.setScalar(Math.max(0.001, s * (d.kind === 'credits' ? 1.07 : 1.2))),
       )
       set.body.setMatrixAt(set.n, tmpM)
       set.glow.setMatrixAt(set.n, tmpM)
@@ -498,11 +498,11 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
       decals.push(
         d.x,
         d.z,
-        (d.kind === 'credits' ? 0.52 : 0.85) * Math.min(1, pop),
+        (d.kind === 'credits' ? 0.68 : 0.85) * Math.min(1, pop),
         0,
         RING.halo,
         C[d.kind],
-        d.kind === 'credits' ? 0.75 : 1.2,
+        d.kind === 'credits' ? 1 : 1.2,
         d.id * 0.37,
       )
     }

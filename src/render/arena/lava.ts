@@ -278,12 +278,12 @@ float heat = exp(-max(vW.y - ${LAVA_Y}, 0.) * 4.5);
       roughness: `roughnessFactor = mix(mix(.88, .65, crack), .12, obs) + ashA * .08 - ropeA * rope * .2;`,
       normal: /* glsl */ `
 float hh = n2 * .04 - crack * .07 - crack2 * .025 + fbm3(p * .8) * .15 * (1. - inA * .7) + rope * ropeA * .035 - craze * .012 + (1. - smoothstep(0., .4, vo.y)) * vo.y * .12 * inA;
-normal = bumpN(normal, hh, .66);`,
+normal = bumpN(normal, hh, .88);`,
       emissive: /* glsl */ `
 float pl = pulse(p, uTime);
 float vein = crack * mix((.05 + 1.3 * pl) * live, (.3 + 1.2 * pl) * (.25 + live), 1. - inA);
 float hot = smoothstep(.3, 1., crack) * (1. - inA * .55);
-totalEmissiveRadiance += vec3(1., .28, .04) * vein * (.6 + hot) * (1. - .46 * inA) * (1. - obs * .8);
+totalEmissiveRadiance += vec3(1., .28, .04) * vein * (.6 + hot) * (1. - .32 * inA) * (1. - obs * .8);
 totalEmissiveRadiance += vec3(1., .25, .05) * crack2 * .08 * (1. - inA) * pl * live;
 // lava underglow on cliffs
 totalEmissiveRadiance += vec3(1., .3, .06) * heat * (.35 + .25 * pl) * (1. - up * .5);

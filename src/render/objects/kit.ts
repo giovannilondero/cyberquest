@@ -132,7 +132,9 @@ void main() {
     float arc = track * step(u, prog);
     float head = track * (1.0 - smoothstep(0.0, 0.012, abs(u - prog))) * step(0.001, prog) * step(prog, 0.999);
     float fill = (1.0 - step(r, d)) * smoothstep(r * 0.65, r, d) * .06;
-    a = rim * .68 + arc * .74 + head + fill;
+    // Eight fixed ticks give the progress arc a scale without a second HUD ring.
+    float ticks = band(d, r - .26, r - .10) * (1. - smoothstep(.015,.026,abs(fract(u*8.+.5)-.5)));
+    a = rim * .74 + arc * .78 + head + fill + ticks * .52;
   } else if (style < 1.5) {
     float pulse = 0.78 + 0.22 * sin(uTime * 4.0 + seed * 6.3);
     float rim = band(d, r - 0.045, r + 0.045);

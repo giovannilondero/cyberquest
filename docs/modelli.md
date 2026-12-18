@@ -12,7 +12,7 @@ Apri [Officina 3D](http://localhost:5173/models.html) con `pnpm dev`. A sinistra
 - Gli otto nemici comuni hanno un corpo nuovo con segni luminosi leggibili dall’alto. Zampe, ali e altre appendici mantengono le animazioni originali. La vista **Orda** li mostra tutti insieme.
 - Regole, collisioni e messaggi di rete restano uguali.
 
-Il confronto misura il costo delle due direzioni artistiche nel renderer attuale. Le geometrie hanno dettagli diversi. Il risultato dipende dal modello creato e dai suoi materiali, oltre che dalla tecnica di caricamento.
+Il confronto misura il costo delle due direzioni artistiche nel renderer del commit `3812c89`, prima del ritocco dei materiali e della risoluzione adattiva. Le geometrie hanno dettagli diversi. Il risultato dipende dal modello creato e dai suoi materiali, oltre che dalla tecnica di caricamento.
 
 ## Verifica dei modelli
 

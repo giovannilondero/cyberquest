@@ -131,18 +131,19 @@ const FRAG_COLOR = /* glsl */ `
 #include <color_fragment>
 vec3 mP = vLocal * uDetail + vec3(vFx.z * 31.0, 0.0, vFx.z * 17.0);
 float mN1 = vnoise(mP * 2.2);
-// Keep the focus on the luminous organs when a creature spans only a few pixels.
+// Fade subpixel glints while retaining the broad pattern of the carapace.
 float coverage = max(length(dFdx(mP)), length(dFdy(mP)));
-float detail = 1.0 - smoothstep(.012, .065, coverage);
-float mN2 = mix(.5, vnoise(mP * 7.0 + 3.1), .45 + .55 * detail);
+float detail = 1.0 - smoothstep(.018, .048, coverage);
+float mN2 = vnoise(mP * 7.0 + 3.1);
 float mN3 = mix(.5, vnoise(mP * 21.0 - 1.7), detail);
 // chitin: contour seams form organic plate boundaries
-float mSeam = smoothstep(0.015, 0.085, abs(fract(mN1 * 3.0 + mN2 * 0.35) - 0.5));
-mSeam = mix(.94, mSeam, detail);
+float plates = mN1 * 3.0 + mN2 * 0.35;
+float edge = min(.12, fwidth(plates) * .5);
+float mSeam = smoothstep(.015 - edge, .085 + edge, abs(fract(plates) - .5));
 vec3 mShell = uShell * (0.6 + 0.65 * mN2) * mix(0.28, 1.0, mSeam);
 mShell += uShell * 0.9 * pow(mN3, 5.0);
 // flesh: mottled with dark sinew and veins
-float mVein = detail * (1.0 - smoothstep(0.0, 0.06, abs(mN2 - 0.5)));
+float mVein = (1.0 - smoothstep(0.0, 0.06, abs(mN2 - 0.5)));
 vec3 mFlesh = uFlesh * (0.5 + 0.8 * mN1) * (0.8 + 0.4 * mN3);
 mFlesh = mix(mFlesh, uFlesh * 0.25, mVein * 0.7);
 diffuseColor.rgb = mix(mFlesh, mShell, vPart.y);
@@ -153,7 +154,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), vFx.x * vFx.x * 0.075);
 const FRAG_ROUGH = /* glsl */ `
 #include <roughnessmap_fragment>
 roughnessFactor = mix(0.58 - 0.25 * uWet, 0.34 - 0.2 * uWet + 0.25 * mN3, vPart.y);
-roughnessFactor = clamp(roughnessFactor, mix(.55,.08,detail), 1.0);
+roughnessFactor = clamp(roughnessFactor, mix(.29,.08,detail), 1.0);
 `
 
 const FRAG_METAL = /* glsl */ `
@@ -171,13 +172,13 @@ const FRAG_EMISSIVE = /* glsl */ `
   float g = vPart.x * pulse * (1.0 + charge * 2.8);
   float crack = vPart.z * (1.0 - smoothstep(0.0, 0.045, abs(mN1 - 0.5)));
   crack += vPart.z * 0.55 * (1.0 - smoothstep(0.0, 0.03, abs(mN2 - 0.5)));
-  g += mix(.14,1.,detail) * crack * (0.7 + charge * 1.3) * (0.75 + 0.25 * pulse);
+  g += mix(.62,1.,detail) * crack * (0.7 + charge * 1.3) * (0.75 + 0.25 * pulse);
   g += mVein * (1.0 - vPart.y) * (0.05 + charge * 0.7) * pulse;
   g += (1.0 - mSeam) * vPart.y * charge * 0.3;
   vec3 vd = normalize(vViewPosition);
   float rim = pow(1.0 - clamp(abs(dot(normal, vd)), 0.0, 1.0), 3.0);
   // A broad coloured edge survives the reduction to gameplay scale.
-  totalEmissiveRadiance += uGlow * (.12 * (1.0-detail) * sqrt(rim) + g * uGlowGain);
+  totalEmissiveRadiance += uGlow * (.05 * (1.0-detail) * sqrt(rim) + g * uGlowGain);
   totalEmissiveRadiance += mix(uShell * 2.0, uGlow, 0.55 + 0.45 * charge) * rim * (0.35 + charge * 0.7);
   totalEmissiveRadiance += vec3(1.0, 0.80, 0.67) * flash * flash * (0.035 + 0.8 * rim);
   float dis = vFx.w;

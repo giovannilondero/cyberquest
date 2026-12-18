@@ -156,8 +156,8 @@ if (kd < .5 || (kd > 12.5 && kd < 13.5)) {
   c *= .75 + .3 * pn; rr = .5;
 }
 // Paint belongs to the road. Keep objective colours and white for live signals.
-if (kd < 1.5 || kd > 14.5 || (kd > 12.5 && kd < 13.5)) al *= .25;
-rr = max(.38, rr * uWet);
+if (kd < 1.5 || kd > 14.5 || (kd > 12.5 && kd < 13.5)) al *= kd > 12.5 && kd < 13.5 ? .82 : .48;
+rr = max(.26, rr * uWet);
 diffuseColor.rgb = c;
 diffuseColor.a = al;
 `
@@ -185,7 +185,7 @@ function material(ctx: Ctx, accent: T.Color, hot: number, wet: number, glow: num
     pre: PRE,
     roughness: 'roughnessFactor = rr;',
     metalness: 'metalnessFactor = mm;',
-    normal: 'normal = bumpN(normal, hh, .09);',
+    normal: 'normal = bumpN(normal, hh, .195);',
     emissive: 'totalEmissiveRadiance += em;',
   })
 }
