@@ -10,8 +10,8 @@ import { Terrain } from '../src/sim/terrain.ts'
 // also has). Route: BFS over the grid to the nearest unfinished objective, shoot
 // any live gate on the way, then walk into the boss trigger and kill the boss.
 
-/** A sturdy, high damage build: guns rifle, shotgun, arc, missile. */
-export const botLoadout: Loadout = { role: 'engineer', armor: 'heavy', legs: 'tracks', guns: [0, 1, 6, 7] }
+/** A sturdy pilot who starts with the rifle and seeks weapon drops. */
+export const botLoadout: Loadout = { role: 'engineer', armor: 'heavy', legs: 'tracks', guns: [0] }
 
 /** Player-to-objective distance that counts, from src/sim/expedition.ts. */
 const REACH: Record<Objective['kind'], number> = { hack: 3, defend: 5, destroy: 1.65 }
@@ -25,12 +25,6 @@ const ENGAGE = 18
 const GEAR_DETOUR = 4
 /** Swept radius for "can I walk straight there", a bit under the pilot so wall contact does not count. */
 const SWEEP = PLAYER_RADIUS * 0.8
-/** Weapon slots of `botLoadout.guns`. */
-const RIFLE = 0,
-  SHOTGUN = 1,
-  ARC = 2,
-  MISSILE = 3
-
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 const yawTo = (from: Point, to: Point) => Math.atan2(to.x - from.x, to.z - from.z)
 
@@ -108,6 +102,12 @@ export function expeditionBot(mission: Mission): Bot {
     const here = { x: me.x, z: me.z }
     const field = fieldTo(here)
     const steps = (o: Point) => field[tile(o.z)]?.[tile(o.x)] ?? -1
+    if (me.loadout.guns?.includes(-1) && exp.stage !== 'boss') {
+      const gun = me.weaponDrops
+        ?.filter((d) => steps(d) >= 0 && steps(d) <= GEAR_DETOUR && sees(me, d, SWEEP))
+        .sort((a, b) => dist(a, me) - dist(b, me))[0]
+      if (gun) return { kind: 'drop', at: gun }
+    }
     // Detour for gear lying a few tiles away when our hands are free.
     const gear = exp.drops.find(
       (d) => d.kind !== 'credits' && !me.gear && steps(d) >= 0 && steps(d) <= GEAR_DETOUR,
@@ -128,7 +128,7 @@ export function expeditionBot(mission: Mission): Bot {
       if (boss) return dist(me, boss) < 10 && sees(me, boss, SWEEP) ? { move: undefined } : travel(me, boss)
       return d < BOSS_TRIGGER - 2 && sees(me, at) ? { move: undefined } : travel(me, at)
     }
-    if (goal.kind === 'drop') return travel(me, at)
+    if (goal.kind === 'drop') return sees(me, at, SWEEP) ? { move: at } : travel(me, at)
     const kind = goal.at.kind
     if (kind === 'destroy') {
       if (d < FIRING_RANGE + 2 && sees(me, at)) return { move: d > FIRING_RANGE ? at : undefined, shoot: at }
@@ -168,7 +168,6 @@ export function expeditionBot(mission: Mission): Bot {
     if (target) {
       command.fire = true
       command.yaw = yawTo(me, target)
-      command.weapon = foe ? weaponFor(foe, dist(foe, me)) : RIFLE
     }
 
     // Movement: head for the plan, pushed away from close enemies and incoming shots.
@@ -266,13 +265,6 @@ export function pickUpgrade(me: Player): number {
     if (worth > score) [best, score] = [i, worth]
   })
   return best
-}
-
-function weaponFor(foe: Enemy, d: number): number {
-  if (foe.kind === 'boss') return d < 14 ? ARC : MISSILE
-  if (d < 4) return SHOTGUN
-  if (d < 13) return ARC
-  return RIFLE
 }
 
 function useGear(me: Player, close: number, shots: number, shooting: Point | undefined): boolean {

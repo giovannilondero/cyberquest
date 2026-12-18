@@ -314,13 +314,12 @@ function same(a: Controls, b: Controls): boolean {
 const validMission = (mission: number | undefined): mission is number =>
   Number.isInteger(mission) && mission! >= 1 && mission! <= missionCount
 
-/** Keeps the guns only when they form a valid set: otherwise the server would refuse the join. */
+/** Keeps the starter only when it is a single valid gun: otherwise the server would refuse the join. */
 function sanitizeLoadout(loadout: Loadout): Loadout {
   const { role, armor, legs, guns, chip } = loadout
   const valid =
     Array.isArray(guns) &&
-    guns.length === gunSlots &&
-    new Set(guns).size === gunSlots &&
+    guns.length === 1 &&
     guns.every((gun) => Number.isInteger(gun) && gun >= 0 && gun < gunCount)
   const base: Loadout = valid ? { role, armor, legs, guns: [...guns] } : { role, armor, legs }
   if (isChip(chip) && chip !== 'none') base.chip = chip

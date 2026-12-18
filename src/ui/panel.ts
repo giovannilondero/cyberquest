@@ -169,7 +169,7 @@ export function help(back: () => void) {
     el(
       'p',
       'hint',
-      'Un solo grilletto aziona tutte e quattro le armi. Avvicinati alle armi viola per raccoglierle, poi apri l’inventario con I e scegli quale slot modificare.',
+      'Parti con un’arma. Seleziona uno slot libero prima di raccogliere un’arma viola, oppure lascia che il cyborg scelga il primo libero. Sparano tutte insieme. Premi I per scambiarle.',
     ),
     el(
       'p',

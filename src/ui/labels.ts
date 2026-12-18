@@ -35,7 +35,7 @@ export const traits = {
   ghost: 'Scatto più frequente e più a lungo invulnerabile. Sfiorare i colpi genera più carica.',
   engineer: 'Ripara lo scafo nel tempo. La Breccia colpisce più forte e più lontano.',
 }
-/** Weapon names indexed by gun id 0..7 (a loadout equips four of them). */
+/** Weapon names indexed by gun id 0..7 (one starter and up to three additional weapons). */
 export const arsenal = [
   'Fucile',
   'Pompa',

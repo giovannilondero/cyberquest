@@ -458,10 +458,10 @@
     .hangar-grid .chip {
       padding-block: 9px;
     }
-    .hangar-grid .armory-slot {
+    .hangar-grid .armory-mount {
       padding: 7px;
     }
-    .hangar-grid .armory-slot strong {
+    .hangar-grid .armory-mount strong {
       font-size: clamp(14px, 1.35vw, 17px);
     }
     .hangar-grid .armory-detail {
@@ -476,14 +476,14 @@
     .hangar-grid .stack {
       gap: 7px;
     }
-    .hangar-grid .armory-slot .meta {
+    .hangar-grid .armory-mount .meta {
       display: none;
     }
     .hangar-grid .row {
       min-height: 44px;
       padding-block: 8px;
     }
-    .hangar-grid .armory-slot strong {
+    .hangar-grid .armory-mount strong {
       margin-top: 0;
     }
     .hangar-grid .armory-detail {

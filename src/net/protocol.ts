@@ -11,11 +11,11 @@
 // `rematch` gets the lobby again, and the host can start a new run once every
 // remaining pilot is ready.
 import { Option, Schema } from 'effect'
-import { armors, chips, classes, legs, maps } from '../game.ts'
+import { armors, chips, classes, legs, maps, MOUNT_COUNT } from '../game.ts'
 import type { Controls } from '../game.ts'
 
 /** Bumped whenever the wire format or the lockstep contract changes. */
-export const version = 8
+export const version = 9
 export const path = '/coop'
 export const tickRate = 60
 export const tickMs = 1000 / tickRate
@@ -29,9 +29,12 @@ export const codeLength = 6
 export const checksumInterval = 30
 /** Campaign missions are numbered 1..`missionCount`; a run without one is the classic mode. */
 export const missionCount = 30
-/** Weapons a loadout can equip: ids 0..`gunCount - 1`, exactly `gunSlots` distinct ones. */
+/**
+ * Weapon ids are 0..`gunCount - 1`. A loadout brings exactly one starter gun;
+ * the in-match rack still has `gunSlots` slots, filled from pickups.
+ */
 export const gunCount = 8
-export const gunSlots = 4
+export const gunSlots = MOUNT_COUNT
 
 export const messages = {
   invalid: 'Richiesta non valida',
@@ -64,6 +67,9 @@ const Text = (max: number) => Schema.String.check(Schema.isMaxLength(max))
 const List = <S extends Schema.Top>(item: S, max: number) =>
   Schema.mutable(Schema.Array(item)).check(Schema.isMaxLength(max))
 
+/** A weapon id: an integer in 0..`gunCount - 1`. */
+export const GunSchema = Schema.Int.check(between(0, gunCount - 1))
+
 const ControlsFields = {
   x: Axis,
   z: Axis,
@@ -75,16 +81,13 @@ const ControlsFields = {
   gear: Schema.optionalKey(Schema.Boolean),
   hack: Schema.Boolean,
   choice: Schema.Int.check(between(-1, 2)),
-  /** One-tick: the gun id (0..`gunCount - 1`) to install from the reserve into slot `weapon`. Absent means no swap. */
-  swap: Schema.optionalKey(Schema.Int.check(between(0, gunCount - 1))),
+  /** One-tick: the gun id (0..`gunCount - 1`) to install in slot `weapon`. Absent means no swap. */
+  swap: Schema.optionalKey(GunSchema),
 }
 /** A campaign mission id: an integer in 1..`missionCount`. */
 export const MissionSchema = Schema.Int.check(between(1, missionCount))
-/** Exactly `gunSlots` distinct weapon ids in 0..`gunCount - 1`. */
-export const GunsSchema = Schema.mutable(Schema.Array(Schema.Int.check(between(0, gunCount - 1)))).check(
-  Schema.isBetweenLength(gunSlots, gunSlots),
-  Schema.isUnique(),
-)
+/** The starter gun: exactly one weapon id. Absent on the wire means `[0]`. */
+export const GunsSchema = Schema.mutable(Schema.Array(GunSchema)).check(Schema.isBetweenLength(1, 1))
 const LoadoutSchema = Schema.Struct({
   guns: Schema.optionalKey(GunsSchema),
   role: Schema.Literals(classes),

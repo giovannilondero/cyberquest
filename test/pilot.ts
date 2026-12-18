@@ -6,12 +6,24 @@ export function pilot(state: View, p: Player): Command {
   const nearest = state.enemies
     .map((enemy) => ({ enemy, d: Math.hypot(enemy.x - p.x, enemy.z - p.z) - enemy.radius }))
     .sort((a, b) => a.d - b.d)
+  const loot = p.loadout.guns?.includes(-1)
+    ? p.weaponDrops?.toSorted(
+        (a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z),
+      )[0]
+    : undefined
   const first = nearest[0]
   if (!first) {
     const best = ['gemella', 'sifone', 'calibro', 'nanoriparazione', 'overclock', 'fase', 'piastre']
       .map((id) => p.options.indexOf(id))
       .find((i) => i >= 0)
-    return { ...neutral, id: p.id, choice: best ?? 0 }
+    const length = loot ? Math.hypot(loot.x - p.x, loot.z - p.z) || 1 : 1
+    return {
+      ...neutral,
+      id: p.id,
+      choice: best ?? 0,
+      x: loot ? (loot.x - p.x) / length : 0,
+      z: loot ? (loot.z - p.z) / length : 0,
+    }
   }
   const { enemy, d } = first
   const near = state.bullets.filter((b) => b.kind === 'hostile' && Math.hypot(b.x - p.x, b.z - p.z) < 7)
@@ -35,6 +47,7 @@ export function pilot(state: View, p: Player): Command {
         const range = Math.hypot(b.x + b.vx * t - px, b.z + b.vz * t - pz) - b.radius
         cost += Math.max(0, 2 - range) ** 2 * 28
       }
+      if (loot) cost += Math.hypot(loot.x - px, loot.z - pz) * 1.8
       cost += Math.abs(Math.hypot(enemy.x - px, enemy.z - pz) - enemy.radius - 7)
     }
     if (cost < min) {

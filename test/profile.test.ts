@@ -19,11 +19,11 @@ afterEach(() => {
   else Reflect.deleteProperty(globalThis, 'localStorage')
 })
 
-test('persist the loadout, weapon and local records independently of the defaults', () => {
+test('persist the loadout and local records independently of the defaults', () => {
   storage(null)
   const profile = readProfile()
   profile.loadout.legs = 'spider'
-  profile.weapon = 3
+  assert.equal(profile.weapon, 0)
   profile.zoom = 125
   profile.wins = 2
   assert.equal(save(profile), true)
@@ -61,10 +61,11 @@ test('fresh profiles start the campaign at mission 1 with the default weapons', 
   const profile = readProfile()
   assert.equal(profile.mission, 1)
   assert.equal(profile.completed.length, 0)
-  assert.deepEqual(profile.loadout.guns, [0, 1, 2, 3])
+  assert.deepEqual(profile.loadout.guns, [0])
+  assert.equal(profile.weapon, 0)
   profile.mission = 0
   profile.completed.push(1, 4)
-  profile.loadout.guns = [7, 0, 5, 2]
+  profile.loadout.guns = [7]
   assert.equal(save(profile), true)
   assert.deepEqual(readProfile(), profile)
 })
@@ -87,8 +88,9 @@ test('profiles saved before the campaign migrate without losing anything', () =>
   storage(JSON.stringify(old))
   assert.deepEqual(readProfile(), {
     ...old,
+    weapon: 0,
     zoom: 110,
-    loadout: { ...old.loadout, guns: [0, 1, 2, 3], chip: 'none' },
+    loadout: { ...old.loadout, guns: [2], chip: 'none' },
     mission: 1,
     completed: [],
   })
@@ -96,6 +98,26 @@ test('profiles saved before the campaign migrate without losing anything', () =>
   assert.equal(readProfile().mission, 0, 'classic mode is a valid choice')
   storage(JSON.stringify({ ...old, completed: [30, 2] }))
   assert.deepEqual(readProfile().completed, [30, 2])
+})
+test('old four-gun profiles keep the gun of their selected slot as the single starter', () => {
+  storage(null)
+  const fresh = readProfile()
+  for (const [weapon, guns, starter] of [
+    [0, [7, 0, 5, 2], 7],
+    [1, [7, 0, 5, 2], 0],
+    [3, [7, 0, 5, 2], 2],
+    [3, undefined, 3],
+    [1, undefined, 1],
+    [2, [4], 4],
+  ] as const) {
+    const loadout = guns ? { ...fresh.loadout, guns } : { ...fresh.loadout, guns: undefined }
+    storage(JSON.stringify({ ...fresh, kills: 77, completed: [1, 2], weapon, loadout }))
+    const profile = readProfile()
+    assert.deepEqual(profile.loadout.guns, [starter], JSON.stringify({ weapon, guns }))
+    assert.equal(profile.weapon, 0)
+    assert.equal(profile.kills, 77, 'records survive the migration')
+    assert.deepEqual(profile.completed, [1, 2])
+  }
 })
 test('invalid campaign fields are rejected like any other corrupt value', () => {
   storage(null)
@@ -110,6 +132,11 @@ test('invalid campaign fields are rejected like any other corrupt value', () => 
     { ...fresh, completed: [3, 3] },
     { ...fresh, completed: [2.5] },
     { ...fresh, completed: 'all' },
+    { ...fresh, loadout: { ...fresh.loadout, guns: [] } },
+    { ...fresh, loadout: { ...fresh.loadout, guns: [8] } },
+    { ...fresh, loadout: { ...fresh.loadout, guns: [-1] } },
+    { ...fresh, loadout: { ...fresh.loadout, guns: [1.5] } },
+    { ...fresh, loadout: { ...fresh.loadout, guns: [0, 1] } },
     { ...fresh, loadout: { ...fresh.loadout, guns: [0, 1, 2] } },
     { ...fresh, loadout: { ...fresh.loadout, guns: [0, 1, 2, 2] } },
     { ...fresh, loadout: { ...fresh.loadout, guns: [0, 1, 2, 8] } },
@@ -123,10 +150,10 @@ test('invalid campaign fields are rejected like any other corrupt value', () => 
 test('a read profile never shares state with the defaults', () => {
   storage(null)
   const first = readProfile()
-  first.loadout.guns.reverse()
+  first.loadout.guns[0] = 6
   first.completed.push(5)
   storage(null)
   const second = readProfile()
-  assert.deepEqual(second.loadout.guns, [0, 1, 2, 3])
+  assert.deepEqual(second.loadout.guns, [0])
   assert.deepEqual(second.completed, [])
 })

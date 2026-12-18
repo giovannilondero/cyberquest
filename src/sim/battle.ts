@@ -45,10 +45,11 @@ const TAU = Math.PI * 2
 const FLASH = 15
 const RECOIL = 12
 const REVIVE = 180
-// Four live barrels share a power budget. Preserve their relative rates and
-// apply the same damage scale to direct hits, splash and evolved projectiles.
-const GUN_DAMAGE = 0.55
-const GUN_INTERVAL = 1.5
+// A pickup always adds firepower. The weapon in hand keeps its cadence and
+// damage as auxiliary mounts deploy. Preserve the firing bonus even on delayed blasts.
+const hand = { damage: 0.82, interval: 1.1 }
+const auxiliary = { damage: 0.42, interval: 1.5 }
+const salvageThresholds = [4, 14, 28, 44, 60, 80, 104]
 const muzzleOffsets = [0, 0.46, -0.46, 0.1] as const
 const prices = [0, 20, 45]
 type Random = RandomNs.Random
@@ -146,6 +147,7 @@ interface EnemyState {
 }
 
 interface BulletState {
+  power?: number
   evolved?: boolean
   reflected?: boolean
   id: number
@@ -258,6 +260,7 @@ export class Battle {
   private pulse: { tick: number; id: number; x: number; z: number; radius: number } | undefined
   private readonly solo: boolean
   private salvageKills = 0
+  private readonly dropKills: number[]
 
   constructor(run: Run) {
     if (run.mission) {
@@ -268,6 +271,8 @@ export class Battle {
     this.biome = this.expedition?.mission.map ?? run.map
     const pilots = [...run.pilots].sort((a, b) => a.id - b.id)
     this.solo = pilots.length <= 1
+    const scale = coop(pilots.length).count
+    this.dropKills = salvageThresholds.map((kills) => Math.round(kills * scale))
     pilots.forEach((pilot, i) => {
       const mods = baseMods(pilot.loadout)
       const chip = this.expedition ? pilot.loadout.chip : undefined
@@ -276,8 +281,6 @@ export class Battle {
       if (chip === 'pulse') mods.hackRadius *= 1.15
       const hp = stats(pilot.loadout).hp + (chip === 'hull' ? 15 : 0)
       const rack = new Rack(pilot.loadout, run.seed, pilot.id)
-      // The starting pad and its eight neighbours are guaranteed to be open.
-      rack.drop({ x: start.x, z: start.z - 6 })
       this.players.push({
         pilot: { ...pilot, loadout: { ...pilot.loadout, guns: rack.guns } },
         rack,
@@ -490,7 +493,7 @@ export class Battle {
         vz = p.dashVz
       }
       this.move(p, vx * DT, vz * DT, PLAYER_RADIUS)
-      p.rack.tick(p, this.expedition?.terrain)
+      p.rack.tick(p, this.expedition?.terrain, p.weapon)
       p.spool = p.fire && p.rack.guns.includes(4) ? Math.min(60, p.spool + 1) : 0
       if (p.fire) {
         for (let slot = 0; slot < p.rack.guns.length; slot++) {
@@ -520,10 +523,11 @@ export class Battle {
 
   private shoot(p: PlayerState, random: Random, slot: number): void {
     const gun = p.rack.guns[slot]!
-    const w = weapons[gun] ?? weapons[0]
+    const mount = slot === 0 ? hand : auxiliary
+    const w = weapons[gun]!
     const kind = bulletKinds[gun] ?? 'rifle'
     const delay = w.cooldown + (gun === 4 ? 3 - p.spool * 0.05 : 0)
-    p.rack.fired(slot, Math.max(2, delay * p.mods.fireRate * GUN_INTERVAL))
+    p.rack.fired(slot, Math.max(2, delay * p.mods.fireRate * mount.interval))
     if (slot === 0) p.recoil = Math.max(p.recoil, Math.round(w.kick * RECOIL))
     // Converge on the reticle line at ten metres. Retract a mount if a wall
     // separates the muzzle from the pilot, especially when hugging a gate.
@@ -537,7 +541,7 @@ export class Battle {
       lateral = 0
     }
     const aim = p.yaw - lateral / 10
-    const power = p.mods.damage * GUN_DAMAGE
+    const power = p.mods.damage * mount.damage
     const evo = evolved(gun, p.upgrades)
     const pellets =
       kind === 'shotgun'
@@ -565,6 +569,7 @@ export class Battle {
         vx: dirX(a) * speed,
         vz: dirZ(a) * speed,
         radius: w.radius,
+        power,
         damage: w.damage * power,
         life: w.life,
         owner: p.pilot.id,
@@ -599,6 +604,7 @@ export class Battle {
           vx: dirX(a) * 18,
           vz: dirZ(a) * 18,
           radius: 0.22,
+          power,
           damage: 12 * power,
           life: 70,
           homing: 5,
@@ -1378,8 +1384,7 @@ export class Battle {
     this.expedition?.kill(e)
     if (e.kind !== 'boss' && !e.risen) {
       this.salvageKills++
-      if (this.salvageKills === 5 || this.salvageKills === 22 || this.salvageKills === 47)
-        for (const player of this.players) player.rack.drop(e)
+      if (this.dropKills.includes(this.salvageKills)) for (const player of this.players) player.rack.drop(e)
     }
     this.emit('kill', e.x, e.z, kinds.indexOf(e.kind), owner)
     const killer = this.players.find((p) => p.pilot.id === owner)
@@ -1600,7 +1605,7 @@ export class Battle {
   }
 
   private explode(b: BulletState, direct?: number): void {
-    const owner = this.players.find((p) => p.pilot.id === b.owner)
+    const power = b.power ?? 1
     const blast =
       b.kind === 'minigun'
         ? { radius: 2, damage: 3 }
@@ -1620,13 +1625,13 @@ export class Battle {
           vz: dirZ(a) * 24,
           radius: 0.17,
           life: 16,
-          damage: 9 * GUN_DAMAGE * (owner?.mods.damage ?? 1),
+          damage: 9 * power,
           hits: direct === undefined ? [] : [direct],
           owner: b.owner,
         })
       }
     }
-    const dmg = blast.damage * GUN_DAMAGE * (owner?.mods.damage ?? 1)
+    const dmg = blast.damage * power
     this.emit('blast', b.x, b.z, blast.radius, b.owner)
     this.expedition?.blastProps(this, b, blast.radius, dmg, b.owner)
     for (const e of this.enemies.slice()) {

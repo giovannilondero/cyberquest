@@ -1,6 +1,6 @@
 import './campaign.css'
 import './armory.css'
-import { armory, equipped, gunStrip } from './armory.ts'
+import { armory, gunStrip } from './armory.ts'
 import { campaignPicker, chooseMission, completedSet, selectedMission } from './campaign.ts'
 import { missions } from '../campaign.ts'
 import { maps, legs, armors, classes, type Loadout } from '../game.ts'
@@ -112,7 +112,7 @@ export function mapSelect(
     'flat',
     'box',
   )
-  gear.prepend(gunStrip(equipped(profile), profile.weapon))
+  gear.prepend(gunStrip(profile.loadout.guns))
   gear.append(icon('edit'))
   gear.ariaLabel = 'Modifica cyborg: ' + gear.textContent
   bottom.append(gear, action(coop ? 'Crea stanza' : 'Avvia missione', start))
@@ -122,7 +122,10 @@ export function mapSelect(
     arena,
     armory(
       profile,
-      () => gear.querySelector('.gun-strip')?.replaceWith(gunStrip(equipped(profile), profile.weapon)),
+      () => {
+        gear.querySelector('.gun-strip')?.replaceWith(gunStrip(profile.loadout.guns))
+        gear.ariaLabel = 'Modifica cyborg: ' + gear.textContent
+      },
       true,
     ),
     el(

@@ -78,7 +78,8 @@ test('configure a cyborg, play, hack, select a mount and pause', async ({ page }
   await page.mouse.down()
   await page.keyboard.press('3')
   await page.keyboard.press('e')
-  await expect(page.locator('.slot.active')).toContainText('Railgun')
+  await expect(page.locator('.slot').nth(2)).toHaveClass(/active/)
+  await expect(page.locator('.slot.empty')).toHaveCount(3)
   await expect(page.locator('.ability').last()).not.toHaveClass(/ready/)
   await page.mouse.up()
   await page.keyboard.press('Escape')
@@ -115,15 +116,13 @@ test('two browsers enter one room and both see combat', async ({ page, browser }
         await expect(client.locator('.squad')).toHaveText('Squadra · 2/4')
       }),
     )
-    await pickUpGun(guest)
     await guest.keyboard.press('i')
     await expect(guest.getByText('Co-op   /   Partita in corso')).toBeVisible()
     await guest.keyboard.press('2')
-    await fitGun(guest, 2)
-    await Promise.all([
-      expect(page.locator('.slot').nth(1)).toContainText('Pompa'),
-      expect(page.locator('.bag b')).toBeHidden(),
-    ])
+    await expect(action(guest, /^Slot 2 · vuoto/)).toHaveAttribute('aria-pressed', 'true')
+    await guest.keyboard.press('Escape')
+    await expect(guest.locator('.inventory')).toBeHidden()
+    await expect(page.locator('.slot.empty')).toHaveCount(3)
     await page.close()
     await expect(guest.locator('.squad')).toBeVisible()
     await expect(guest.locator('.squad')).toHaveText('Squadra · 1/4')
@@ -169,7 +168,7 @@ test('touch controls stay separate after rotating a phone', async ({ browser }) 
         .toBe(true)
     }
     await page.locator('.slot').last().tap()
-    await expect(page.locator('.slot.active')).toContainText('Plasma')
+    await expect(page.locator('.slot').last()).toHaveClass(/active/)
     await page.locator('.ability').last().tap()
     await expect(page.locator('.ability').last()).not.toHaveClass(/ready/)
   } finally {
@@ -198,7 +197,7 @@ test('standard gamepad selects a mount, triggers both abilities and pauses', asy
     pad.axes = [0.68, -0.68, 1, 0]
     for (const i of [5, 6, 7]) pad.buttons[i] = { pressed: true, touched: true, value: 1 }
   })
-  await expect(page.locator('.slot.active')).toContainText('Pompa')
+  await expect(page.locator('.slot').nth(1)).toHaveClass(/active/)
   await expect(page.locator('.ability.ready')).toHaveCount(0)
   await controller.evaluate((pad) => {
     pad.buttons[9] = { pressed: true, touched: true, value: 1 }
@@ -207,24 +206,24 @@ test('standard gamepad selects a mount, triggers both abilities and pauses', asy
   await controller.dispose()
 })
 
-test('mission thirty keeps four distinct guns and deploys with the selected slot', async ({ page }) => {
+test('mission thirty deploys with the selected starter and three empty mounts', async ({ page }) => {
   const messages = errors(page)
   await prepare(page)
   await action(page, /gioca in solo/i).click()
   const path = page.locator('.campaign-node')
   await expect(path).toHaveCount(30)
   await path.last().click()
-  await page.getByRole('radio', { name: /Slot 2/ }).click()
   await action(page, /^Tesla,/).click()
   await action(page, /avvia missione/i).click()
   await expect(page.locator('.slot')).toHaveCount(4)
   await expect(page.locator('.slot.active')).toContainText('Tesla')
+  await expect(page.locator('.slot.empty')).toHaveCount(3)
   await expect(page.locator('.status')).toContainText('M30')
   await page.keyboard.press('Escape')
   await action(page, /abbandona partita/i).click()
   await page.reload()
   await action(page, /gioca in solo/i).click()
-  await expect(page.getByRole('radio', { name: /Slot 2: Tesla/ })).toBeChecked()
+  await expect(action(page, /^Tesla,/)).toHaveAttribute('aria-pressed', 'true')
   expect(messages).toEqual([])
 })
 
@@ -252,7 +251,7 @@ test('a guest edits gear inside a connected co-op lobby and deploys with it', as
     await guest.setViewportSize({ width: 840, height: 550 })
     // The host's row for the guest is the pilot entry without "(tu)".
     const guestStrip = page.locator('.option', { hasNotText: '(tu)' }).locator('.gun-strip')
-    const initial = 'Armi: Fucile, Pompa, Railgun, Plasma'
+    const initial = 'Arma iniziale: Fucile'
     await expect(guestStrip).toHaveAttribute('aria-label', initial)
 
     const edit = action(guest, /modifica equipaggiamento/i)
@@ -260,9 +259,8 @@ test('a guest edits gear inside a connected co-op lobby and deploys with it', as
     // Cancel with the button: the pick is discarded and the host is unblocked again.
     await edit.click()
     await expect(rack.getByRole('button')).toHaveCount(8)
-    await guest.getByRole('radio', { name: /Slot 2/ }).click()
     await action(guest, /^Tesla,/).click()
-    await expect(guest.getByRole('radio', { name: /Slot 2: Tesla/ })).toBeChecked()
+    await expect(action(guest, /^Tesla,/)).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByText(/In armeria/)).toBeVisible()
     await expect(launch).toBeDisabled()
     await action(guest, /^Annulla$/).click()
@@ -272,8 +270,7 @@ test('a guest edits gear inside a connected co-op lobby and deploys with it', as
 
     // Cancel with Escape: still nothing changes.
     await edit.click()
-    await expect(guest.getByRole('radio', { name: /Slot 1: Fucile/ })).toBeChecked()
-    await guest.getByRole('radio', { name: /Slot 2/ }).click()
+    await expect(action(guest, /^Fucile,/)).toHaveAttribute('aria-pressed', 'true')
     await action(guest, /^Minigun,/).click()
     await guest.keyboard.press('Escape')
     await expect(rack).toBeHidden()
@@ -283,13 +280,12 @@ test('a guest edits gear inside a connected co-op lobby and deploys with it', as
     // Commit: the host sees the new loadout, the room keeps its code.
     await edit.click()
     await expect(rack.getByRole('button')).toHaveCount(8)
-    await guest.getByRole('radio', { name: /Slot 2/ }).click()
     await action(guest, /^Lanciamissili,/).click()
     await expect(page.getByText(/In armeria/)).toBeVisible()
     await expect(launch).toBeDisabled()
     await action(guest, /^Conferma$/).click()
     await expect(rack).toBeHidden()
-    await expect(guestStrip).toHaveAttribute('aria-label', 'Armi: Fucile, Lanciamissili, Railgun, Plasma')
+    await expect(guestStrip).toHaveAttribute('aria-label', 'Arma iniziale: Lanciamissili')
     await expect(page.getByText(/In armeria/)).toBeHidden()
     await expect(guest.locator('.copy')).toHaveText(code!)
     await expect(page.locator('.copy')).toHaveText(code!)
@@ -334,66 +330,70 @@ test('a returning pilot equips a permanent chip, inspects the recipe and starts 
   expect(messages).toEqual([])
 })
 
-async function pickUpGun(page: Page) {
-  await page.keyboard.down('w')
-  try {
-    await expect(page.locator('.bag b')).toHaveText('1')
-  } finally {
-    await page.keyboard.up('w')
-  }
-}
-async function fitGun(page: Page, slot: number) {
-  const confirm = action(page, new RegExp('^Monta .* nello slot ' + slot + '$'))
-  const gun = (await page.locator('.inventory .weapon-compare strong').last().textContent())!
-  await confirm.click()
-  await expect(page.locator('.inventory')).toBeHidden()
-  await expect(page.locator('.slot').nth(slot - 1)).toHaveText(new RegExp(gun, 'i'))
-  return gun
-}
-test('recover a new gun, cancel, refit a mount and return the original without changing the saved rack', async ({
+test('destroy a crate, mount the drop on the back and promote it without changing the saved starter', async ({
   page,
 }) => {
   const messages = errors(page)
+  // Seed 6 puts a crate 6.45 m north and 1.47 m west of the landing pad.
+  // Only the run seed is fixed. Damage, pickup and refit use the normal controls.
+  await page.addInitScript(() => {
+    const random = crypto.getRandomValues.bind(crypto)
+    crypto.getRandomValues = (array) => {
+      if (array instanceof Uint32Array && array.length === 1) {
+        array[0] = 6
+        return array
+      }
+      return random(array)
+    }
+  })
   await prepare(page)
   await action(page, /gioca in solo/i).click()
+  await action(page, /^Railgun,/).click()
   await action(page, /avvia missione/i).click()
-  await expect(page.locator('.slot')).toHaveCount(4)
+  const slots = page.locator('.slot')
+  await expect(page.locator('.slot.empty')).toHaveCount(3)
   await page.keyboard.press('i')
   await expect(page.locator('.empty-rack')).toBeVisible()
   await page.keyboard.press('Escape')
-  await pickUpGun(page)
-  await page.keyboard.press('i')
-  await expect(page.locator('.inventory')).toBeVisible()
   await page.keyboard.press('4')
-  await expect(action(page, /^Monta .* nello slot 4$/)).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.locator('.slot').last()).toContainText('Plasma')
+  await expect(slots.last()).toHaveClass(/active/)
+  await page.mouse.move(465, 150)
+  await page.mouse.down()
+  await page.keyboard.down('w')
+  try {
+    await expect(page.locator('.slot.empty')).toHaveCount(2)
+  } finally {
+    await page.keyboard.up('w')
+    await page.mouse.up()
+  }
+  await expect(slots.last()).toContainText('Pompa')
+  await expect(slots.first()).toContainText('Railgun')
   await page.locator('.bag').click()
-  await action(page, /^Slot 3 · Railgun/).click()
+  await expect(action(page, /^Impugna Pompa/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(slots.last()).toContainText('Pompa')
+  await page.keyboard.press('i')
   await page.setViewportSize({ width: 375, height: 720 })
-  await expect(page.locator('.inventory .primary')).toBeInViewport()
   await expect(page.locator('.inventory')).toBeVisible()
-  expect(await page.locator('dialog').evaluate((n) => n.scrollWidth === n.clientWidth)).toBe(true)
-  await fitGun(page, 3)
+  expect(await page.getByRole('dialog').evaluate((n) => n.scrollWidth === n.clientWidth)).toBe(true)
+  await action(page, /^Impugna Pompa/).click()
+  await expect(slots.first()).toContainText('Pompa')
+  await expect(slots.last()).toContainText('Railgun')
   await page.setViewportSize({ width: 1024, height: 690 })
   await page.keyboard.press('i')
-  await expect(action(page, /^Riserva 1 · Railgun/)).toBeVisible()
-  await fitGun(page, 3)
-  await expect(page.locator('.slot.active')).toContainText('Railgun')
-  await page.keyboard.press('i')
-  await page.keyboard.press('1')
-  // Confirm and pause before a single simulation tick can consume the swap.
-  const finalGun = await page.locator('.inventory .weapon-compare strong').last().innerText()
-  await action(page, /^Monta .* nello slot 1$/).evaluate((node) => {
+  await page.keyboard.press('4')
+  // Confirm and pause before a single simulation tick can consume the exchange.
+  await action(page, /^Impugna Railgun/).evaluate((node) => {
     ;(node as HTMLButtonElement).click()
     for (const type of ['keydown', 'keyup'])
       window.dispatchEvent(new KeyboardEvent(type, { key: 'p', code: 'KeyP', bubbles: true }))
   })
   await action(page, /riprendi/i).click()
-  await expect(page.locator('.slot').first()).toHaveText(new RegExp(finalGun, 'i'))
+  await expect(slots.first()).toContainText('Railgun')
   await page.keyboard.press('Escape')
   await action(page, /abbandona partita/i).click()
   await action(page, /gioca in solo/i).click()
-  await expect(page.getByRole('radio', { name: /Slot 1: Fucile/ })).toBeVisible()
+  await expect(action(page, /^Railgun,/)).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.armory-mount.free')).toHaveCount(3)
   expect(messages).toEqual([])
 })

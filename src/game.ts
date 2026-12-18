@@ -18,6 +18,7 @@ export const chips = [
 export type Chip = (typeof chips)[number]
 export interface Loadout {
   chip?: Chip
+  /** One starter on deployment. The live view contains all four mounts, with EMPTY_GUN for vacancies. */
   guns?: number[]
   role: (typeof classes)[number]
   armor: (typeof armors)[number]
@@ -43,7 +44,7 @@ export interface Controls {
   fire: boolean
   weapon: number // inventory selection, independent of firing
   // one tick actions
-  swap?: number // reserved gun id to fit into the selected slot
+  swap?: number // reserve gun for the selected slot, or mounted gun to promote into the hand
   dash: boolean
   gear?: boolean
   hack: boolean
@@ -163,5 +164,12 @@ export interface Simulation {
   remove(id: number): void
 }
 
-export const defaultGuns = [0, 1, 2, 3] as const
-export const gunAt = (loadout: Loadout, slot: number) => loadout.guns?.[slot] ?? slot
+export const defaultGuns = [0] as const
+export const EMPTY_GUN = -1
+export const MOUNT_COUNT = 4
+export const gunAt = (loadout: Loadout, slot: number) => (loadout.guns ?? defaultGuns)[slot] ?? EMPTY_GUN
+
+/** Shared by pickup simulation and the HUD. A full rack sends finds to reserve. */
+export function freeMount(guns: readonly number[], selected: number): number {
+  return guns[selected] === EMPTY_GUN ? selected : guns.indexOf(EMPTY_GUN)
+}

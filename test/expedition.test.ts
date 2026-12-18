@@ -14,7 +14,7 @@ function expedition(count = 1, id = 1) {
     pilots: Array.from({ length: count }, (_, i) => ({
       id: i + 1,
       name: 'Pilot',
-      loadout: { ...standard, guns: [4, 5, 6, 7] },
+      loadout: { ...standard, guns: [4] },
     })),
   })
   const rng = Random.make(42)
@@ -22,7 +22,10 @@ function expedition(count = 1, id = 1) {
 }
 test('all four mounts fire together regardless of the inventory cursor', () => {
   for (let slot = 0; slot < 4; slot++) {
-    const { b, rng } = expedition()
+    const { b, rng, p } = expedition()
+    for (const gun of [5, 6, 7]) p.rack.drops.push({ id: gun + 1, gun, x: p.x, z: p.z })
+    p.rack.tick(p, undefined)
+    p.rack.reset()
     b.command({ ...neutral, id: 1, fire: true, weapon: slot })
     b.pilots(rng)
     assert.deepEqual(

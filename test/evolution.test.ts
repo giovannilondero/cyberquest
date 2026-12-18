@@ -6,7 +6,7 @@ import { Battle } from '../src/sim/battle.ts'
 import { upgradeIds, upgradeLimit, type UpgradeId } from '../src/sim/catalog.ts'
 import { evolutions, evolved, offer, rarity } from '../src/sim/evolution.ts'
 
-const loadout = (guns: number[] = [0, 1, 2, 3], chip?: Chip): Loadout => ({
+const loadout = (guns: number[] = [0], chip?: Chip): Loadout => ({
   role: 'assault',
   armor: 'medium',
   legs: 'biped',
@@ -392,7 +392,9 @@ test('phoenix: the first lethal hit leaves 25% hull, the second one downs the pi
 
 /** Shots fired by a campaign pilot holding the trigger for ten seconds on `weapon`. */
 const volley = (chip: Chip, weapon: number) => {
-  const b = new Battle(mission(chip))
+  const setup = mission(chip)
+  setup.pilots[0]!.loadout.guns = [weapon]
+  const b = new Battle(setup)
   const rng = Random.make(1)
   b.enemies = []
   let n = 0
@@ -406,7 +408,6 @@ const volley = (chip: Chip, weapon: number) => {
 }
 
 test('surge fires measurably faster over ten campaign seconds than no chip', () => {
-  // Count this barrel alone, independently of the other three.
   assert.ok(volley('surge', 1) > volley('none', 1), `${volley('surge', 1)} vs ${volley('none', 1)}`)
 })
 

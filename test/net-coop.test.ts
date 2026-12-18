@@ -435,7 +435,7 @@ test('pilots who never ask for a rematch are dropped silently with the lobby lif
 
 // ------------------------------------------------------------------ changing loadouts in the lobby
 
-const heavy: Loadout = { role: 'engineer', armor: 'heavy', legs: 'spider', guns: [7, 5, 3, 1] }
+const heavy: Loadout = { role: 'engineer', armor: 'heavy', legs: 'spider', guns: [5] }
 
 /** Every pilot's lobby state, e.g. `1:ready 2:editing`, once `ready` agrees with it. */
 function states(lobby: Lobby | undefined): string | undefined {
@@ -616,14 +616,14 @@ test('four pilots play a campaign mission in lockstep on the canonical map', asy
   const wrong = map === 'rain' ? 'lava' : 'rain'
   const host = new Player(url, '', 'Host', wrong, undefined, {
     mission,
-    loadout: { ...standard, chip: 'medic', guns: [7, 6, 5, 4] },
+    loadout: { ...standard, chip: 'medic', guns: [7] },
   })
   const code = (await host.until((player) => player.lobby())).code
   const guests = [
     // Guests cannot change the room: their mission and map are ignored.
     new Player(url, code, 'G1', wrong, undefined, { mission: 3 }),
     new Player(url, code, 'G2', 'abyss', undefined, {
-      loadout: { ...standard, chip: 'pulse', guns: [0, 2, 4, 6] },
+      loadout: { ...standard, chip: 'pulse', guns: [6] },
     }),
     new Player(url, code, 'G3', 'forest'),
   ]
@@ -644,7 +644,7 @@ test('four pilots play a campaign mission in lockstep on the canonical map', asy
   assert.equal(starts[0]?.run.map, map)
   assert.deepEqual(
     starts[0]?.run.pilots.map((pilot) => pilot.loadout.guns),
-    [[7, 6, 5, 4], undefined, [0, 2, 4, 6], undefined],
+    [[7], undefined, [6], undefined],
   )
 
   assert.deepEqual(
@@ -683,7 +683,7 @@ test('invalid missions and weapon sets never reach a room', async () => {
   // The client drops what the server would refuse and falls back to the defaults.
   const sloppy = new Player(url, '', 'Sloppy', 'forest', undefined, {
     mission: 31,
-    loadout: { ...standard, guns: [1, 1, 2, 3] },
+    loadout: { ...standard, guns: [1, 2, 3, 4] },
   })
   const lobby = await sloppy.until((player) => player.lobby())
   assert.equal(lobby.mission, undefined)
@@ -696,12 +696,27 @@ test('invalid missions and weapon sets never reach a room', async () => {
     { ...join, mission: 0 },
     { ...join, mission: 31 },
     { ...join, mission: 1.5 },
-    { ...join, loadout: { ...standard, guns: [0, 1, 2, 9] } },
+    { ...join, loadout: { ...standard, guns: [9] } },
+    { ...join, loadout: { ...standard, guns: [] } },
+    { ...join, loadout: { ...standard, guns: [0, 1] } },
     { ...join, loadout: { ...standard, guns: [0, 1, 2] } },
+    { ...join, loadout: { ...standard, guns: [0, 1, 2, 3] } },
   ]) {
     const client = await raw(url)
     client.socket.send(JSON.stringify(message))
     assert.equal(await client.error(), messages.invalid, JSON.stringify(message))
+  }
+  for (const guns of [
+    [0, 1],
+    [0, 1, 2],
+    [7, 6, 5, 4],
+  ]) {
+    const forger = await raw(url)
+    forger.join()
+    await waitFor(() => forger.received.length > 0)
+    forger.socket.send(JSON.stringify({ _tag: 'edit' }))
+    forger.socket.send(JSON.stringify({ _tag: 'equip', loadout: { ...standard, guns } }))
+    assert.equal(await forger.error(), messages.invalid, `forged equip ${JSON.stringify(guns)}`)
   }
   const cheater = await raw(url)
   cheater.join()
@@ -749,6 +764,18 @@ test('malformed messages and protocol violations disconnect with an error', asyn
   twice.join()
   assert.equal(await twice.error(), messages.invalid)
 
+  for (const guns of [
+    [0, 1],
+    [0, 1, 2],
+    [7, 6, 5, 4],
+  ]) {
+    const forger = await raw(url)
+    forger.join()
+    await waitFor(() => forger.received.length > 0)
+    forger.socket.send(JSON.stringify({ _tag: 'edit' }))
+    forger.socket.send(JSON.stringify({ _tag: 'equip', loadout: { ...standard, guns } }))
+    assert.equal(await forger.error(), messages.invalid, `forged equip ${JSON.stringify(guns)}`)
+  }
   const cheater = await raw(url)
   cheater.join()
   await waitFor(() => cheater.received.length > 0)

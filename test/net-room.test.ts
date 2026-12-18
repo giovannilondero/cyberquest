@@ -424,7 +424,7 @@ test('four pilots share the mission in the lobby, the run and every frame, gear 
   const room = campaignRoom(12, 'rain', simulation)
   const { map } = getMission(12)
   const peers = Array.from({ length: 4 }, () => new FakePeer())
-  const guns = [[4, 5, 6, 7], undefined, [0, 7, 1, 6], [3, 2, 1, 0]]
+  const guns = [[4], undefined, [7], [3]]
   const seats = peers.map(
     (peer, index) =>
       room.join(`P${index}`, guns[index] ? { ...standard, guns: guns[index] } : standard, peer) as Seat,
@@ -437,7 +437,7 @@ test('four pilots share the mission in the lobby, the run and every frame, gear 
     assert.equal(lobby?.id, index + 1)
   }
   guns[0]![0] = 0
-  assert.deepEqual(room.pilots[0]?.loadout.guns, [4, 5, 6, 7], 'the room keeps its own copy of the guns')
+  assert.deepEqual(room.pilots[0]?.loadout.guns, [4], 'the room keeps its own copy of the starter')
   assert.equal('guns' in (room.pilots[1]?.loadout ?? {}), false, 'an omitted set stays omitted')
 
   assert.ok(room.start(seats[0]!, 0))
@@ -501,7 +501,7 @@ test('victory advances the same co-op room to the next mission, stopping at thir
       assert.equal(lobby?.map, next.map)
       assert.equal(lobby?.code, 'ABCDEF')
     }
-    const kit = { ...standard, guns: [7, 4, 0, 2] }
+    const kit = { ...standard, guns: [7] }
     assert.ok(room.edit(seats[1]!))
     assert.ok(!room.start(seats[0]!, 25))
     assert.ok(room.equip(seats[1]!, kit))
@@ -516,7 +516,7 @@ test('victory advances the same co-op room to the next mission, stopping at thir
 test('room serializes simultaneous edit and start and keeps drafts out of active runs', () => {
   const { room, seats, peers } = setup(fakeSimulation(1))
   const [host, guest] = seats as [Seat, Seat]
-  const kit = { ...standard, guns: [7, 1, 2, 3] }
+  const kit = { ...standard, guns: [7] }
   assert.ok(!room.equip(guest, kit))
   assert.ok(room.edit(guest))
   assert.ok(!room.edit(guest))

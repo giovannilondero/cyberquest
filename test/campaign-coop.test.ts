@@ -9,7 +9,7 @@ import { expeditionBot, botLoadout } from './expedition-bot.ts'
 
 // Advance the authoritative room with a virtual clock. Network serialization,
 // the simulation and the four pilots' inputs are the same as in an online run.
-test('a squad completes three missions without a new code, carrying its guns but resetting its wallets', () => {
+test('a squad completes three missions without a new code, resetting its mounts and wallets', () => {
   let active: Simulation | undefined
   const room = new Room({
     code: 'ABCDEF',
@@ -37,7 +37,8 @@ test('a squad completes three missions without a new code, carrying its guns but
     assert.ok(active)
     let view = active.view()
     for (const p of view.players) {
-      assert.deepEqual(p.loadout.guns, botLoadout.guns)
+      assert.deepEqual(p.loadout.guns, [0, -1, -1, -1])
+      assert.deepEqual(p.reserve, [])
       assert.equal(p.credits, 0)
       assert.deepEqual(p.upgrades, [])
     }
@@ -48,6 +49,7 @@ test('a squad completes three missions without a new code, carrying its guns but
     }
     assert.equal(view.phase, 'won', mission.name)
     assert.ok(view.players.every((p) => p.upgrades.length > 0))
+    assert.ok(view.players.every((p) => p.loadout.guns!.filter((gun) => gun >= 0).length > 1))
     assert.equal(room.code, 'ABCDEF')
     for (const seat of seats) assert.ok(room.rematch(seat))
   }

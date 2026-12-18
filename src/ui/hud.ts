@@ -3,7 +3,7 @@ import { evolved, evolutions } from '../sim/evolution.ts'
 import { weaponIcon } from './weapon.ts'
 import { el, button, icon } from './elements.ts'
 import { arsenal, sectors } from './labels.ts'
-import { gunAt, type Biome, type Player, type View } from '../game.ts'
+import { freeMount, gunAt, type Biome, type Player, type View } from '../game.ts'
 import type { World } from '../render/world.ts'
 import type { Input } from '../input.ts'
 import type { Expedition, Gear, Mission, Objective } from '../mission.ts'
@@ -89,9 +89,9 @@ export function hud(
     const name = el('span')
     let lastCooldown = -1,
       selected: boolean | undefined,
-      gun = -1,
+      gun: number | undefined,
       upgraded = false
-    slot.append(el('kbd', '', String(i + 1)), weaponIcon(i), name)
+    slot.append(el('kbd', '', String(i + 1)), name)
     const charge = el('i', 'reload')
     slot.append(charge)
     guns.append(slot)
@@ -107,13 +107,18 @@ export function hud(
       }
       if (id === gun && upgraded === evo) return
       upgraded = evo
-      slot.classList.toggle('evolved', evo)
-      slot.title = (evo ? evolutions[id]!.effect + ' ' : '') + 'Seleziona lo slot per l’inventario [I]'
       gun = id
-      const label = evo ? evolutions[id]!.name : (arsenal[id] ?? 'Arma ' + (id + 1))
-      slot.querySelector('svg')?.replaceWith(weaponIcon(id))
+      const empty = id < 0
+      slot.classList.toggle('evolved', evo)
+      slot.classList.toggle('empty', empty)
+      slot.title = empty
+        ? 'Seleziona lo slot per la prossima arma raccolta'
+        : (evo ? evolutions[id]!.effect + ' ' : '') + 'Seleziona lo slot per l’inventario [I]'
+      const label = empty ? 'Vuoto' : evo ? evolutions[id]!.name : (arsenal[id] ?? 'Arma ' + (id + 1))
+      slot.querySelector('svg')?.remove()
+      if (!empty) name.before(weaponIcon(id))
       text(name, label)
-      slot.ariaLabel = i + 1 + ' ' + label
+      slot.ariaLabel = i + 1 + ' ' + (empty ? 'Slot vuoto' : label)
     }
   })
   const skills = el('div', 'skills')
@@ -310,10 +315,12 @@ export function hud(
     }
     ctx.clearRect(0, 0, w, h)
     if (view.expedition) missionMarks(view.expedition, view, p, w, h)
+    const free = freeMount(p.loadout.guns!, p.weapon)
     for (const d of p.weaponDrops ?? []) {
       if (near(p, d) > 10) continue
       const pos = world.project(d.x, 1.9, d.z)
-      if (onScreen(pos, w, h)) caption(arsenal[d.gun] + ' · raccogli', pos.x, pos.y, '#e0b0ff', 15)
+      const where = free < 0 ? ' · in riserva' : ' · monta nello slot ' + (free + 1)
+      if (onScreen(pos, w, h)) caption(arsenal[d.gun] + where, pos.x, pos.y, '#e0b0ff', 15)
     }
     ctx.font = 'bold 14px "Barlow Condensed"'
     ctx.textAlign = 'center'
@@ -509,7 +516,7 @@ export function hud(
         : view.tick < 355
           ? coarse
             ? 'Leva sx · Muovi   /   Leva dx · Spara'
-            : 'WASD  Muovi   /   Mouse  Fuoco ×4   /   Spazio  Scatto' + (campaign ? '   /   F  Gadget' : '')
+            : 'WASD  Muovi   /   Mouse  Spara   /   Spazio  Scatto' + (campaign ? '   /   F  Gadget' : '')
           : (coarse ? 'Breccia' : '[E] Breccia') + '   /   Converti i colpi nemici vicini',
     )
     mark(view, p)

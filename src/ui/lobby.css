@@ -44,8 +44,16 @@
   .lobby-pilot .editing {
     color: #ffad77;
   }
+  .lobby-pilot .gun-strip {
+    padding: 4px 8px;
+    border: 1px solid var(--line);
+    background: var(--tint);
+  }
   .lobby-pilot .gun-strip .weapon {
-    width: 24px;
+    width: 30px;
+  }
+  .lobby-pilot .gun-strip-name {
+    display: inline;
   }
   .lobby .campaign-hero {
     min-height: 132px;

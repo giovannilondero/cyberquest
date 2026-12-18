@@ -3,7 +3,7 @@ import { evolved, evolutions } from './sim/evolution.ts'
 import { inventory } from './ui/inventory.ts'
 import { arsenal } from './ui/labels.ts'
 import type { Models } from './render/baku.ts'
-import { defaultGuns, neutral, type Run, type Command } from './game.ts'
+import { defaultGuns, EMPTY_GUN, neutral, type Run, type Command } from './game.ts'
 import { getMission, missions } from './campaign.ts'
 import { createSimulation } from './sim/index.ts'
 import { DRAFT_INTRO, DRAFT_SECONDS, HZ } from './sim/catalog.ts'
@@ -186,22 +186,28 @@ export function startSession({
     if (bag && now.hp <= 0) resume()
     const count = old?.reserve?.length ?? 0
     const reserve = now.reserve ?? []
-    const found = reserve.length > count
-    const refitted = old && now.loadout.guns?.some((g, i) => g !== old.loadout.guns?.[i])
-    if (found || refitted) bag?.refresh(now)
-    if (found) {
+    const guns = now.loadout.guns!
+    const refitted = old && guns.some((g, i) => g !== old.loadout.guns?.[i])
+    if (reserve.length > count || refitted) {
+      bag?.refresh(now)
+      const changes: string[] = []
+      if (refitted) {
+        guns.forEach((gun, i) => {
+          if (gun === EMPTY_GUN || gun === old.loadout.guns?.[i]) return
+          const name = evolved(gun, now.upgrades) ? evolutions[gun]!.name : arsenal[gun]
+          changes.push('Slot ' + (i + 1) + ' · ' + name)
+        })
+      }
+      if (reserve.length > count) {
+        changes.push(
+          reserve
+            .slice(count)
+            .map((gun) => arsenal[gun])
+            .join(' · ') + ' in riserva  ·  Inventario [I]',
+        )
+      }
       audio.ui('click')
-      const names = reserve.slice(count).map((gun) => arsenal[gun])
-      notify(names.join(' · ') + ' in riserva  ·  Inventario [I]')
-    }
-    if (refitted) {
-      const gun = now.loadout.guns![now.weapon]!
-      notify(
-        'Slot ' +
-          (now.weapon + 1) +
-          '  ·  ' +
-          (evolved(gun, now.upgrades) ? evolutions[gun]!.name : arsenal[gun]),
-      )
+      notify(changes.join('   /   '))
     }
     const exp = view.expedition
     if (exp?.incident && previous.expedition?.incident?.state !== exp.incident.state) {

@@ -528,13 +528,18 @@
       align-self: start;
       gap: 12px;
     }
-    .campaign-sheet .armory-slots {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+    .campaign-sheet .armory-mount {
+      padding: 6px;
+      gap: 3px;
+    }
+    .campaign-sheet .armory-mount .meta {
+      letter-spacing: normal;
+      white-space: nowrap;
     }
     .campaign-sheet .armory-rack {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
-    .campaign-sheet .armory-slot .weapon {
+    .campaign-sheet .armory-mount .weapon {
       max-width: 62px;
     }
     .campaign-sheet .armory-gun strong {
@@ -603,7 +608,7 @@
     .campaign-sheet .campaign-tab {
       padding-block: 6px;
     }
-    .campaign-sheet .armory-slot {
+    .campaign-sheet .armory-mount {
       padding-block: 5px;
     }
     .campaign-sheet .campaign-brief {

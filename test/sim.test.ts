@@ -154,8 +154,10 @@ test('loadout stats differ meaningfully', () => {
 })
 
 test('each weapon fires its own bullets and deals damage', () => {
-  for (const weapon of [0, 1, 2, 3]) {
-    const b = new Battle(run(3))
+  for (let weapon = 0; weapon < 8; weapon++) {
+    const setup = run(3)
+    setup.pilots[0]!.loadout = { ...standard, guns: [weapon] }
+    const b = new Battle(setup)
     const rng = Random.make(1)
     tickBattle(b, rng)
     quiet(b, rng)
@@ -166,7 +168,7 @@ test('each weapon fires its own bullets and deals damage', () => {
     let shots = 0
     let hits = 0
     for (let t = 0; t < 90; t++) {
-      tickBattle(b, rng, [{ ...idle(1), fire: true, weapon, yaw: 0 }])
+      tickBattle(b, rng, [{ ...idle(1), fire: true, weapon: 3, yaw: 0 }])
       shots += b.events.filter((ev) => ev.kind === 'shot' && ev.value === weapon).length
       hits += b.events.filter((ev) => ev.kind === 'hit' && ev.value > 0).length
     }

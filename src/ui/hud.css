@@ -669,3 +669,22 @@
     }
   }
 }
+@layer components {
+  .guns .slot.empty {
+    border-style: dashed;
+    background: #0d1116c2;
+    color: #8b98a3;
+  }
+  .guns .slot.empty::before {
+    content: '+';
+    height: 20px;
+    font: 500 18px/20px var(--mono);
+  }
+  .guns .slot.empty .reload {
+    display: none;
+  }
+  .guns .slot.empty.active {
+    color: #ffad82;
+    background: #1d1512d9;
+  }
+}

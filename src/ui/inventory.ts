@@ -48,13 +48,15 @@ export function inventory(
       },
       'armory-slot',
     )
+    const empty = gun < 0
     item.append(
       el('kbd', '', current ? String(i + 1) : 'R' + (i + 1)),
       weaponIcon(gun),
-      el('strong', '', arsenal[gun]),
+      el('strong', '', empty ? 'Vuoto' : arsenal[gun]),
       el('span', 'meta', current ? mountNames[i] : arsenalTag[gun]),
     )
-    item.ariaLabel = (current ? 'Slot ' : 'Riserva ') + (i + 1) + ' · ' + arsenal[gun]
+    item.ariaLabel = (current ? 'Slot ' : 'Riserva ') + (i + 1) + ' · ' + (empty ? 'vuoto' : arsenal[gun])
+    if (empty) item.classList.add('empty')
     if (evolved(gun, player.upgrades)) item.classList.add('upgraded')
     return item
   }
@@ -77,22 +79,52 @@ export function inventory(
     )
     return block
   }
+  function vacant() {
+    const block = el('div')
+    block.append(
+      el('span', 'meta', 'Slot ' + (slot + 1) + ' · ' + mountNames[slot]),
+      el('strong', '', 'Vuoto'),
+      el('p', 'muted', 'Seleziona questo slot in combattimento per assegnargli la prossima arma.'),
+    )
+    return block
+  }
+  function promote() {
+    const gun = gunAt(player.loadout, slot)
+    if (slot > 0 && gun >= 0) install(0, gun)
+  }
+  const main = button('', promote, 'row', 'rotate')
+  const mainLabel = el('span')
+  main.append(mainLabel)
   function paint() {
     slots.forEach((s, i) => s.setAttribute('aria-pressed', String(i === slot)))
     choices.forEach((s, i) => s.setAttribute('aria-pressed', String(i === pick)))
     const gun = reserve[pick]
     const current = gunAt(player.loadout, slot)
-    compare.replaceChildren(detail(current, gun === undefined ? 'Montata' : 'Torna in riserva'))
+    main.hidden = slot === 0 || current < 0
+    if (!main.hidden)
+      mainLabel.textContent =
+        'Impugna ' + arsenal[current] + ' al posto di ' + arsenal[gunAt(player.loadout, 0)]
+    compare.replaceChildren(
+      current < 0 ? vacant() : detail(current, gun === undefined ? 'Montata' : 'Torna in riserva'),
+    )
     if (gun !== undefined) {
       compare.append(detail(gun, 'Da montare'))
       title.textContent = 'Monta ' + arsenal[gun] + ' nello slot ' + (slot + 1)
     }
   }
   const row = el('div', 'inventory-set')
-  row.append(el('div', 'meta', 'Montate · Fuoco simultaneo'), mounted)
+  row.append(
+    el('div', 'meta', 'Montate · Fuoco simultaneo'),
+    mounted,
+    el(
+      'p',
+      'mount-rule',
+      'L’arma in mano spara più forte e più in fretta. Seleziona un’altra arma montata per impugnarla.',
+    ),
+  )
   const bag = el('div', 'inventory-set')
   const resume = button('Riprendi', close, 'row primary', 'play')
-  sheet.append(row, bag, compare)
+  sheet.append(row, bag, compare, main)
   // In co-op an in-flight swap or pickup can arrive while the panel is open.
   // Keep the selected mount and reserve weapon when they are still available.
   function refresh(next: Player) {
@@ -112,7 +144,7 @@ export function inventory(
         : el(
             'p',
             'empty-rack',
-            'Avvicinati a un’arma sull’alone viola per raccoglierla. La prima si trova poco a nord del punto di partenza.',
+            'Raccogli le armi viola lasciate dai nemici o dalle casse. Riempi i quattro slot e le successive andranno in riserva.',
           ),
     )
     const primary = choices.length ? confirm : resume
@@ -124,7 +156,7 @@ export function inventory(
   }
   function navigate(action: InventoryKey) {
     if (action === 'close') return close()
-    if (action === 'confirm') return choices.length ? submit() : close()
+    if (action === 'confirm') return choices.length ? submit() : main.hidden ? close() : promote()
     if (action === 'prevSlot' || action === 'nextSlot') slot = (slot + (action === 'nextSlot' ? 1 : 3)) % 4
     else if (choices.length) pick = (pick + (action === 'nextGun' ? 1 : -1) + choices.length) % choices.length
     paint()

@@ -98,8 +98,8 @@ export function draft(
     const combos = el('span', 'combos')
     if (!p.upgrades.includes(key))
       for (const gun of p.loadout.guns ?? defaultGuns) {
-        const evo = evolutions[gun]!
-        if (!evo.pair.some((id) => id === key)) continue
+        const evo = evolutions[gun]
+        if (!evo || !evo.pair.some((id) => id === key)) continue
         const other = evo.pair.find((id) => id !== key)!
         const ready = p.upgrades.includes(other)
         const hint = el(

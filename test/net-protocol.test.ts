@@ -121,8 +121,12 @@ test('server messages are validated by schema', () => {
 
 test('campaign missions, weapon sets and the gear action are part of the contract', () => {
   const join = { _tag: 'join', version, code: '', map: 'lava', name: 'Neo', loadout: standard }
-  const campaign = { ...join, mission: 30, loadout: { ...standard, guns: [7, 0, 4, 2] } }
+  const campaign = { ...join, mission: 30, loadout: { ...standard, guns: [7] } }
   assert.deepEqual(parseClientMessage(JSON.stringify(campaign)), campaign)
+  for (const gun of [0, 3, 7]) {
+    const single = { ...join, loadout: { ...standard, guns: [gun] } }
+    assert.deepEqual(parseClientMessage(JSON.stringify(single)), single)
+  }
   assert.deepEqual(parseClientMessage(JSON.stringify({ ...join, mission: 1 })), { ...join, mission: 1 })
   const geared = { _tag: 'input', controls: { ...neutral, gear: true } }
   assert.deepEqual(parseClientMessage(JSON.stringify(geared)), geared)
@@ -132,12 +136,15 @@ test('campaign missions, weapon sets and the gear action are part of the contrac
     { ...join, mission: 2.5 },
     { ...join, mission: '3' },
     { ...join, mission: null },
+    { ...join, loadout: { ...standard, guns: [] } },
+    { ...join, loadout: { ...standard, guns: [8] } },
+    { ...join, loadout: { ...standard, guns: [-1] } },
+    { ...join, loadout: { ...standard, guns: [3.5] } },
+    { ...join, loadout: { ...standard, guns: [0, 1] } },
     { ...join, loadout: { ...standard, guns: [0, 1, 2] } },
+    { ...join, loadout: { ...standard, guns: [0, 1, 2, 3] } },
     { ...join, loadout: { ...standard, guns: [0, 1, 2, 3, 4] } },
-    { ...join, loadout: { ...standard, guns: [0, 1, 1, 3] } },
-    { ...join, loadout: { ...standard, guns: [0, 1, 2, 8] } },
-    { ...join, loadout: { ...standard, guns: [-1, 1, 2, 3] } },
-    { ...join, loadout: { ...standard, guns: [0, 1, 2, 3.5] } },
+    { ...join, loadout: { ...standard, guns: 3 } },
     { ...join, loadout: { ...standard, guns: 'all' } },
     { _tag: 'input', controls: { ...neutral, gear: 1 } },
   ]
@@ -220,10 +227,17 @@ test('swap is an optional one-tick action that keeps its destination slot', () =
 })
 
 test('equipment changes use the same schema as joining and support cancellation', () => {
-  const change = { _tag: 'equip', loadout: { ...standard, guns: [0, 1, 2, 7] } }
+  const change = { _tag: 'equip', loadout: { ...standard, guns: [7] } }
   for (const message of [change, { _tag: 'edit' }, { _tag: 'equip' }])
     assert.deepEqual(parseClientMessage(JSON.stringify(message)), message)
-  for (const loadout of [null, {}, { ...standard, guns: [1, 1, 2, 3] }, { ...standard, role: 'pilot' }]) {
+  for (const loadout of [
+    null,
+    {},
+    { ...standard, guns: [1, 2] },
+    { ...standard, guns: [1, 2, 3] },
+    { ...standard, guns: [0, 1, 2, 7] },
+    { ...standard, role: 'pilot' },
+  ]) {
     assert.equal(parseClientMessage(JSON.stringify({ ...change, loadout })), undefined)
   }
 })

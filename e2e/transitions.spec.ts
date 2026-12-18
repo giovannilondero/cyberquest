@@ -1,6 +1,6 @@
-import { expect, test, type WebSocketRoute } from '@playwright/test'
+import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
 import { getMission } from '../src/campaign.ts'
-import { neutral, type Run } from '../src/game.ts'
+import { neutral, type Controls, type Run } from '../src/game.ts'
 import { encode, parseClientMessage } from '../src/net/protocol.ts'
 import { createSimulation } from '../src/sim/index.ts'
 import { botLoadout, expeditionBot } from '../test/expedition-bot.ts'
@@ -44,17 +44,17 @@ test('a failed download offers a working retry even before the UI mounts', async
   await expect(page.locator('#solo')).toBeVisible()
 })
 
-// Replay real 60 Hz commands through the browser client. Hold the server clock
-// on each side of the announcement to exercise input carried across the modal.
-test('a dash cannot buy a module or skip the defeat sequence', async ({ page }) => {
-  const mission = getMission(1)
+// Replay real commands through a browser while controlling the server clock.
+async function replay(page: Page, missionId: number, seed: number) {
+  const mission = getMission(missionId)
   const pilots = [1, 2].map((id) => ({ id, name: 'Bot ' + id, loadout: botLoadout }))
-  const run: Run = { mission: 1, map: mission.map, seed: 7, pilots }
+  const run: Run = { mission: missionId, map: mission.map, seed, pilots }
   const sim = createSimulation(run)
   const bots = pilots.map(() => expeditionBot(mission))
   let view = sim.view()
   const ready = deferred<WebSocketRoute>()
   const choices: number[] = []
+  const swaps: Controls[] = []
   await page.routeWebSocket('**/coop', (socket) => {
     socket.onMessage((raw) => {
       const msg = parseClientMessage(String(raw))
@@ -67,14 +67,17 @@ test('a dash cannot buy a module or skip the defeat sequence', async ({ page }) 
             ready: 2,
             code: 'ABCDEF',
             map: run.map,
-            mission: 1,
+            mission: missionId,
             pilots: pilots.map((p) => ({ ...p, state: 'ready' })),
           }),
         )
       }
       if (msg?._tag === 'start') socket.send(encode({ _tag: 'start', run, id: 1 }))
       if (msg?._tag === 'loaded') ready.resolve(socket)
-      if (msg?._tag === 'input' && msg.controls.choice >= 0) choices.push(msg.controls.choice)
+      if (msg?._tag === 'input') {
+        if (msg.controls.choice >= 0) choices.push(msg.controls.choice)
+        if (msg.controls.swap !== undefined) swaps.push(msg.controls)
+      }
     })
   })
   await page.goto('/')
@@ -87,14 +90,44 @@ test('a dash cannot buy a module or skip the defeat sequence', async ({ page }) 
   await button(/crea stanza/i).click()
   await button(/avvia missione/i).click()
   const socket = await ready.promise
-  function step(playing = false, choice = -1) {
+  function step(playing = false, choice = -1, swap?: Controls) {
     const commands = pilots.map(({ id }, i) => (playing ? bots[i]!(view, id) : { ...neutral, id, choice }))
+    if (swap) commands[0] = { ...swap, id: 1 }
     view = sim.step(commands)
     socket.send(encode({ _tag: 'frame', tick: view.tick, commands, removed: [] }))
   }
+  return { step, choices, swaps, socket, button, view: () => view }
+}
+
+test('the fifth weapon goes to reserve and can replace a mounted gun without losing it', async ({ page }) => {
+  const { step, swaps, view, button } = await replay(page, 24, 13)
+  await expect(page.locator('.slot.empty')).toHaveCount(3)
+  for (let i = 0; i < 3000 && !view().players[0]!.reserve?.length; i++) step(true)
+  expect(view().players[0]!.reserve).toEqual([5])
+  await expect(page.locator('.bag b')).toHaveText('1')
+  await expect(page.locator('.slot.empty')).toHaveCount(0)
+  await page.keyboard.press('i')
+  await expect(button(/^Riserva 1 · Criocannone/)).toBeVisible()
+  await page.keyboard.press('3')
+  await expect(button(/^Monta Criocannone nello slot 3/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect(swaps).toHaveLength(0)
+  await page.keyboard.press('i')
+  await button(/^Slot 3 · Railgun/).click()
+  await button(/^Monta Criocannone nello slot 3/).click()
+  await expect.poll(() => swaps.length).toBe(1)
+  expect(swaps[0]).toMatchObject({ weapon: 2, swap: 5 })
+  step(false, -1, swaps[0])
+  await expect(page.locator('.slot').nth(2)).toContainText('Criocannone')
+  await page.keyboard.press('i')
+  await expect(button(/^Riserva 1 · Railgun/)).toBeVisible()
+})
+
+test('a dash cannot buy a module or skip the defeat sequence', async ({ page }) => {
+  const { step, choices, socket, button, view } = await replay(page, 1, 7)
   await page.keyboard.down('Space')
-  for (let i = 0; i < 2400 && view.phase === 'fight'; i++) step(true)
-  expect(view.phase).toBe('draft')
+  for (let i = 0; i < 2400 && view().phase === 'fight'; i++) step(true)
+  expect(view().phase).toBe('draft')
   const cue = page.locator('.interlude')
   await expect(cue).toContainText('Livello 2')
   await expect(page.getByRole('dialog')).toBeHidden()
@@ -122,8 +155,8 @@ test('a dash cannot buy a module or skip the defeat sequence', async ({ page }) 
   step(false, 0)
   await expect(page.getByRole('dialog')).toBeHidden()
   await page.keyboard.down('Space')
-  for (let i = 0; i < 4000 && view.phase !== 'lost'; i++) step(false, 0)
-  expect(view.phase).toBe('lost')
+  for (let i = 0; i < 4000 && view().phase !== 'lost'; i++) step(false, 0)
+  expect(view().phase).toBe('lost')
   socket.send(encode({ _tag: 'end' }))
   await expect(cue).toContainText('Sconfitta')
   await expect(page.getByRole('dialog')).toBeHidden()

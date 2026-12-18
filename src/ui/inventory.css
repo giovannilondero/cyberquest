@@ -29,6 +29,17 @@
   .inventory .armory-slot:hover {
     border-color: var(--text);
   }
+  .inventory .armory-slot.empty {
+    border-style: dashed;
+    color: #8b98a3;
+    background: #0d1116a8;
+  }
+  .mount-rule {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.35;
+    color: #b9c7cf;
+  }
   .empty-rack {
     padding: 16px;
     border: 1px dashed var(--line);
@@ -75,7 +86,8 @@
       max-width: 45px;
     }
     .weapon-compare p,
-    .weapon-compare .recipe {
+    .weapon-compare .recipe,
+    .mount-rule {
       font-size: 13px;
     }
     .inventory .flat {

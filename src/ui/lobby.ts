@@ -107,7 +107,7 @@ export function room(
   let render: ReturnType<typeof roster> | undefined
   let preview: ReturnType<typeof studio> | undefined
   let editing = false
-  let confirmedSlot: number | undefined
+  let confirmed = false
   function dispose() {
     preview?.dispose()
     preview = undefined
@@ -121,7 +121,7 @@ export function room(
     const draft = structuredClone(profile)
     const canvas = el('canvas')
     function finish(save: boolean) {
-      confirmedSlot = save ? draft.weapon : undefined
+      confirmed = save
       waiting()
       connection.equip(save ? draft.loadout : undefined)
     }
@@ -154,13 +154,12 @@ export function room(
       editing = false
       dispose()
       // Persist only after the server makes our seat ready again.
-      if (confirmedSlot !== undefined && me?.loadout.guns) {
+      if (confirmed && me) {
         const chip = clampChip(me.loadout.chip, new Set(profile.completed).size)
-        profile.loadout = { ...me.loadout, guns: [...me.loadout.guns], chip }
-        profile.weapon = confirmedSlot
+        profile.loadout = { ...me.loadout, guns: [me.loadout.guns?.[0] ?? 0], chip }
         changed()
       }
-      confirmedSlot = undefined
+      confirmed = false
     }
     render ??= roster(data, connection, back)
     render(data)
