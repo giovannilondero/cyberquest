@@ -1,56 +1,35 @@
 // Campaign mini-map: the mission grid drawn once, then objectives, gates, loot,
 // the boss and every body on top, each frame. North of the arena (-Z) is up,
 // matching the camera.
-import { distanceField, route, tile } from '../route.ts'
-import { TILE, type Expedition, type Mission, type Point } from '../mission.ts'
+import { objectiveColor, type Trail } from './navigation.ts'
+import { TILE, type Expedition, type Mission } from '../mission.ts'
 import type { Enemy, Player } from '../game.ts'
 import { el } from './elements.ts'
 
-export const objectiveColor = { hack: '#5cf3ff', defend: '#f6ff3a', destroy: '#ff7a3d' } as const
 export const lootColor = '#64ffe4'
 export const creditColor = '#ffd34d'
 const box = { w: 176, h: 132 }
 
-export function radar(parent: HTMLElement) {
+export function radar(parent: HTMLElement, expanded = false) {
   const canvas = el('canvas', 'radar-map')
   canvas.setAttribute('aria-hidden', 'true')
   parent.append(canvas)
   const ctx = canvas.getContext('2d')
   let walls: HTMLCanvasElement | undefined
   let current: Mission | undefined
-  let fields: number[][][] = []
   let small = false
   const compactScreen = matchMedia('(max-width: 640px), (max-height: 510px)')
-  let lastCell = -1
-  let trail: Point[] = []
-  function trace(e: Expedition, p: Point) {
-    if (!ctx || e.stage === 'boss') return
-    const x = tile(p.x),
-      z = tile(p.z)
-    let goal = fields.length - 1,
-      distance = Number.MAX_VALUE
-    for (const [i, o] of e.objectives.entries()) {
-      const d = fields[i]?.[z]?.[x]
-      if (o.progress < 1 && d !== undefined && d >= 0 && d < distance) {
-        goal = i
-        distance = d
-      }
-    }
-    const key = (goal * 32 + z) * 32 + x
-    if (key !== lastCell) {
-      lastCell = key
-      trail = route(fields[goal]!, p, 1024)
-    }
-    if (!trail.length) return
+  function trace(trail: Trail | undefined, p: Player) {
+    if (!ctx || !trail) return
     ctx.save()
-    ctx.strokeStyle = '#c9fff5'
+    ctx.strokeStyle = trail.target.color
     ctx.globalAlpha = 0.85
-    ctx.lineWidth = 1.5
-    ctx.setLineDash([3, 2])
+    ctx.lineWidth = expanded ? 3 : 1.75
+    ctx.setLineDash(expanded ? [7, 4] : [3, 2])
 
     ctx.beginPath()
     ctx.moveTo(px(p.x), pz(p.z))
-    for (const point of trail) ctx.lineTo(px(point.x), pz(point.z))
+    for (const point of trail.points) ctx.lineTo(px(point.x), pz(point.z))
     ctx.stroke()
     ctx.restore()
   }
@@ -63,15 +42,17 @@ export function radar(parent: HTMLElement) {
     const rows = mission.grid.length
     const cols = Math.max(1, ...mission.grid.map((row) => row.length))
     small = compactScreen.matches
-    const limit = small ? { w: 112, h: 84 } : box
+    const limit = expanded ? { w: 512, h: 458 } : small ? { w: 112, h: 84 } : box
     scale = Math.min(limit.w / cols, limit.h / rows)
     w = Math.ceil(cols * scale)
     h = Math.ceil(rows * scale)
     ratio = Math.min(2, devicePixelRatio || 1)
     canvas.width = Math.round(w * ratio)
     canvas.height = Math.round(h * ratio)
-    canvas.style.width = w + 'px'
-    canvas.style.height = h + 'px'
+    if (!expanded) {
+      canvas.style.width = w + 'px'
+      canvas.style.height = h + 'px'
+    }
     walls = document.createElement('canvas')
     walls.width = canvas.width
     walls.height = canvas.height
@@ -80,6 +61,12 @@ export function radar(parent: HTMLElement) {
     g.scale(ratio, ratio)
     g.fillStyle = '#0c1a22'
     g.fillRect(0, 0, w, h)
+    if (expanded) {
+      g.strokeStyle = '#23343e'
+      g.lineWidth = 0.8
+      for (let j = 0; j < rows; j++)
+        for (let i = 0; i < cols; i++) g.strokeRect(i * scale, j * scale, scale, scale)
+    }
     g.fillStyle = '#5d7c8e'
     mission.grid.forEach((row, r) => {
       for (let c = 0; c < row.length; c++)
@@ -91,7 +78,7 @@ export function radar(parent: HTMLElement) {
   const pz = (z: number) => (z / TILE + 0.5) * scale
   function glyph(x: number, z: number, color: string, letter: string, done: boolean, pulse: number) {
     if (!ctx) return
-    const r = Math.max(5, scale * 0.9)
+    const r = expanded ? 10 : Math.max(5, scale * 0.9)
     ctx.globalAlpha = done ? 0.45 : 1
     if (!done) {
       ctx.strokeStyle = color
@@ -122,17 +109,15 @@ export function radar(parent: HTMLElement) {
     enemies: Enemy[],
     self: Player,
     tick: number,
+    trail: Trail | undefined,
+    discovered: boolean,
   ) {
     if (!ctx) return
-    if (current !== mission) {
-      fields = [...e.objectives, e.boss].map((o) => distanceField(mission.grid, o))
-      lastCell = -1
-    }
     if (current !== mission || small !== compactScreen.matches) prepare(mission)
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     ctx.clearRect(0, 0, w, h)
     if (walls) ctx.drawImage(walls, 0, 0, w, h)
-    trace(e, self)
+    trace(trail, self)
     const pulse = (Math.sin(tick / 9) + 1) / 2
     for (const gate of e.gates) {
       if (gate.hp <= 0) continue
@@ -155,6 +140,14 @@ export function radar(parent: HTMLElement) {
       ctx.fillStyle = '#edafff'
       ctx.fillRect(px(drop.x) - 3, pz(drop.z) - 1, 6, 2)
       ctx.fillRect(px(drop.x) - 1, pz(drop.z) - 3, 2, 6)
+    }
+    // A nearby vault leaks a weak signal. Completing the three beats
+    // triangulates it for this pilot even across the map.
+    const vault = e.props?.find((prop) => prop.kind === 'vault' && prop.hp > 0)
+    if (vault && discovered) {
+      const beat = tick % 150
+      const elapsed = beat < 14 ? beat : beat < 62 ? beat - 14 : beat - 62
+      glyph(vault.x, vault.z, '#ffce75', 'V', false, Math.max(0, 1 - elapsed / 14))
     }
     const site = e.incident
     if (site && e.stage !== 'boss' && (site.state === 'active' || site.state === 'waiting'))
@@ -180,6 +173,12 @@ export function radar(parent: HTMLElement) {
       )
     const boss = enemies.find((b) => b.kind === 'boss') ?? (e.stage !== 'explore' ? e.boss : undefined)
     if (boss) glyph(boss.x, boss.z, '#ff3b5c', '☠', false, e.stage === 'explore' ? 0 : pulse)
+    if (trail && expanded) {
+      const { x, z, color } = trail.target
+      ctx.strokeStyle = color
+      ctx.lineWidth = 2.5
+      ctx.strokeRect(px(x) - 17, pz(z) - 17, 34, 34)
+    }
     for (const p of players) {
       if (p.id === self.id) continue
       ctx.fillStyle = p.hp > 0 ? '#64ffe4' : '#ffc667'
@@ -190,6 +189,7 @@ export function radar(parent: HTMLElement) {
     // Self: white arrow along the aim, black outline for contrast.
     ctx.save()
     ctx.translate(px(self.x), pz(self.z))
+    if (expanded) ctx.scale(1.7, 1.7)
     ctx.rotate(-self.yaw)
     ctx.beginPath()
     ctx.moveTo(0, 6)

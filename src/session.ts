@@ -1,6 +1,9 @@
-import { playStory } from './ui/story.ts'
+import { recordingId, recordings, recoverRecording } from './recordings.ts'
+import { playStory, playRecording } from './ui/story.ts'
 import { chipsUnlockedBy } from './chips.ts'
 import { evolved, evolutions } from './sim/evolution.ts'
+import { navigation, events } from './ui/navigation.ts'
+import { tacticalMap } from './ui/tactical.ts'
 import { inventory } from './ui/inventory.ts'
 import { arsenal } from './ui/labels.ts'
 import type { Models } from './render/baku.ts'
@@ -51,9 +54,22 @@ export function startSession({
   const world = createWorld(canvas, run, id, profile, models)
   const controls = input(canvas, overlay, world)
   controls.weapon(profile.weapon)
-  const display = hud(overlay, world, controls, run.map, pause, !!online, openInventory)
+  const nav = run.mission ? navigation(getMission(run.mission)) : undefined
+  const display = hud(
+    overlay,
+    world,
+    controls,
+    run.map,
+    pause,
+    !!online,
+    openInventory,
+    profile.runs < 3 && !profile.wins,
+    nav,
+    openMap,
+  )
   let firstDraw = true
   let stopStory: (() => void) | undefined
+  let recovered: number | undefined
   let waiting: HTMLElement | undefined
   let view = simulation.view()
   let paused = false,
@@ -71,6 +87,23 @@ export function startSession({
   const local = () => view.players.find((p) => p.id === id)!
   let bag: ReturnType<typeof inventory> | undefined
   let fitting: { weapon: number; swap: number } | undefined
+  let mapPanel: ReturnType<typeof tacticalMap> | undefined
+  function openMap() {
+    if (
+      !nav ||
+      !view.expedition ||
+      view.expedition.stage === 'boss' ||
+      view.phase !== 'fight' ||
+      finished ||
+      waiting ||
+      local().hp <= 0
+    )
+      return
+    paused = true
+    controls.clear()
+    online?.send({ ...neutral, weapon: local().weapon })
+    mapPanel = tacticalMap(getMission(view.expedition.mission), nav, !!online, resume, view, local())
+  }
   function openInventory() {
     if (view.phase !== 'fight' || finished || waiting || local().hp <= 0) return
     paused = true
@@ -86,6 +119,7 @@ export function startSession({
   }
   function resume() {
     bag = undefined
+    mapPanel = undefined
     closePanel()
     canvas.focus()
     last = elapsed = 0
@@ -106,6 +140,9 @@ export function startSession({
     panel.append(
       button('Riprendi', resume, 'row primary', 'play'),
       ...(local().hp > 0 ? [button('Inventario', openInventory, 'row', 'box')] : []),
+      ...(view.expedition && view.expedition.stage !== 'boss' && local().hp > 0
+        ? [button('Mappa tattica', openMap, 'row', 'target')]
+        : []),
       button('Comandi', () => help(pause), 'row', 'keyboard'),
       button('Impostazioni', () => settings(profile, changed, pause), 'row', 'settings'),
       button('Abbandona partita', exit, 'flat', 'back'),
@@ -127,6 +164,7 @@ export function startSession({
     dismiss()
     progress = undefined
     bag = undefined
+    mapPanel = undefined
     fitting = undefined
     controls.clear()
     paused = false
@@ -162,6 +200,7 @@ export function startSession({
       changed()
       audio.track('off')
       audio.ui(view.phase)
+      const track = recovered
       showReport = () =>
         outcome(
           view,
@@ -172,6 +211,16 @@ export function startSession({
           !!online,
           next,
           chipsUnlockedBy(completed, profile.completed.length),
+          track
+            ? {
+                title: recordings[track - 1]!.title,
+                play: () => {
+                  stopStory = playRecording(track, profile, () => {
+                    stopStory = undefined
+                  })
+                },
+              }
+            : undefined,
         )
     }
   }
@@ -198,7 +247,16 @@ export function startSession({
     view = simulation.step(commands)
     const now = local()
     const old = previous.players.find((p) => p.id === id)
-    if (bag && now.hp <= 0) resume()
+    if ((bag || mapPanel) && now.hp <= 0) resume()
+    if (mapPanel && view.phase === 'fight') {
+      if (view.expedition?.stage === 'boss') resume()
+      else if (
+        view.tick % 10 === 0 ||
+        previous.expedition?.incident?.state !== view.expedition?.incident?.state ||
+        previous.expedition?.stage !== view.expedition?.stage
+      )
+        mapPanel.refresh(view, now)
+    }
     const count = old?.reserve?.length ?? 0
     const reserve = now.reserve ?? []
     const guns = now.loadout.guns!
@@ -218,7 +276,7 @@ export function startSession({
           reserve
             .slice(count)
             .map((gun) => arsenal[gun])
-            .join(' · ') + ' in riserva  ·  Inventario [I]',
+            .join(' · ') + ' in riserva  ·  Inventario',
         )
       }
       audio.ui('click')
@@ -226,14 +284,20 @@ export function startSession({
     }
     const exp = view.expedition
     if (exp?.incident && previous.expedition?.incident?.state !== exp.incident.state) {
-      if (exp.incident.state === 'won') notify('Evento completato · +30 CR e rifornimenti')
+      if (exp.incident.state === 'won')
+        notify('Evento completato · +30 CR · ' + events[exp.incident.kind].perk)
       if (exp.incident.state === 'lost') notify('Segnale perso · Evento terminato')
     }
     if (
       exp?.props?.some((p) => p.kind === 'vault' && p.hp === 0) &&
       previous.expedition?.props?.some((p) => p.kind === 'vault' && p.hp > 0)
-    )
-      notify('Deposito segreto · +45 CR e torretta')
+    ) {
+      if (recoverRecording(profile.recordings, exp.mission)) {
+        recovered = recordingId(exp.mission)
+        notify('Canale 3 · Trasmissione recuperata · +45 CR e torretta')
+        changed()
+      } else notify('Deposito segreto · +45 CR e torretta')
+    }
     if (phase === 'draft' && view.phase === 'fight') {
       const player = local()
       const acquired = (player.loadout.guns ?? defaultGuns).filter(
@@ -242,6 +306,9 @@ export function startSession({
       if (acquired.length) notify('Evoluzione · ' + acquired.map((g) => evolutions[g]!.name).join(' / '))
     }
     if (view.events.length) {
+      if (old && now.kills > old.kills) controls.confirmHit(true)
+      else if (view.events.some((e) => e.kind === 'hit' && e.playerId === id && e.value > 0))
+        controls.confirmHit(false)
       audio.play(view.events, id)
       if (view.expedition && view.events.some((e) => e.kind === 'wave' && e.value === 4)) audio.track('boss')
       world.emit(view)
@@ -265,6 +332,7 @@ export function startSession({
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
     last = now
     if (bag) controls.menu(bag.navigate)
+    else if (mapPanel) controls.menu(mapPanel.navigate)
     if (!paused && !finished && !waiting) {
       if (!online) elapsed += dt * HZ
       // Consume pressed edges only when the simulation can accept them.
@@ -273,11 +341,13 @@ export function startSession({
           controls: state,
           pause: requested,
           inventory: refit,
+          map: plan,
         } = controls.sample(local(), view.phase === 'fight')
         // Consume a confirmed refit only when a tick actually runs. Opening a
         // menu in the same frame must not discard the pending command.
         if (requested) pause()
         else if (refit) openInventory()
+        else if (plan && nav && view.expedition?.stage !== 'boss') openMap()
         else if (online) online.send(state)
         else {
           const command = { ...state, ...fitting, id }

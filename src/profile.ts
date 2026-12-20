@@ -1,5 +1,6 @@
 import { Effect, Schema } from 'effect'
 import { classes, armors, legs, standard, maps, defaultGuns, type Chip } from './game.ts'
+import { recordings } from './recordings.ts'
 import { clampChip } from './chips.ts'
 import { GunSchema, GunsSchema, MissionSchema, missionCount } from './net/protocol.ts'
 
@@ -40,6 +41,11 @@ const Stored = Schema.Struct({
   shake: Schema.Boolean,
   scenes: Schema.optionalKey(Schema.Boolean),
   introduced: Schema.optionalKey(Schema.mutable(Schema.Array(MissionSchema)).check(Schema.isUnique())),
+  recordings: Schema.optionalKey(
+    Schema.mutable(
+      Schema.Array(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: recordings.length }))),
+    ).check(Schema.isUnique()),
+  ),
   kills: record,
   wins: record,
   runs: record,
@@ -68,6 +74,7 @@ const fresh = (): Profile => ({
   quality: 'auto',
   scenes: true,
   introduced: [],
+  recordings: [],
   shake: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
   kills: 0,
   wins: 0,
@@ -86,6 +93,7 @@ function migrate(stored: typeof Stored.Type): Profile {
     weapon: 0,
     scenes: stored.scenes ?? true,
     introduced: [...(stored.introduced ?? [])],
+    recordings: [...(stored.recordings ?? [])],
     zoom: stored.zoom ?? 110,
     loadout: {
       ...loadout,

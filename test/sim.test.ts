@@ -324,7 +324,12 @@ test('wave 4 is a multi-phase boss that summons adds and ends in victory', () =>
       const p = b.players[0]!
       p.hp = p.maxHp
       const boss = b.enemies.find((e) => e.kind === 'boss')
-      if (boss) phases.add(boss.phase)
+      if (boss) {
+        const status = b.view().enemies.find((e) => e.id === boss.id)!.guardian!
+        assert.equal(status.phase, boss.phase)
+        assert.equal(status.shieldSeconds, boss.invuln / 60)
+        phases.add(status.phase)
+      }
       maxBullets = Math.max(maxBullets, b.bullets.length)
     }
     assert.equal(b.phase, 'won', map)
@@ -403,4 +408,79 @@ test('two nearby pilots can link pulses, but the bonus expires after one second'
     )
     assert.equal(b.bullets.at(-1)?.kind, wait <= 60 ? 'hacked' : 'hostile')
   }
+})
+
+test('Tre colpi counters one shot per dash and releases an extra pulse on every third counter', () => {
+  const b = new Battle(run(8, 2))
+  const rng = Random.make(2)
+  tickBattle(b, rng)
+  quiet(b, rng)
+  const p = b.players[0]!
+  const other = b.players[1]!
+  other.x = -20
+  p.breach = 0.35
+  for (let count = 1; count <= 6; count++) {
+    p.x = p.z = p.dashCd = 0
+    b.bullets = []
+    for (const x of [-4, 0, 0, 4, 12]) b.addBullet({ kind: 'hostile', x, z: 0.4, vx: 0, vz: 0 })
+    tickBattle(b, rng, [{ ...idle(1), dash: true, z: 1 }])
+    const third = count % 3 === 0
+    assert.deepEqual(
+      b.events.filter((e) => e.kind === 'echo').map((e) => e.value),
+      [((count - 1) % 3) + 1],
+    )
+    assert.equal(
+      b.events.some((e) => e.kind === 'hack'),
+      third,
+    )
+    assert.equal(b.bullets.filter((s) => s.kind === 'hacked' && s.owner === 1).length, third ? 4 : 1)
+    assert.equal(b.bullets.at(-1)?.kind, 'hostile')
+    assert.equal(p.breach, 0.35)
+    tickBattle(b, rng)
+    assert.equal(b.view().players[0]!.echoes, count)
+    assert.equal(other.echoes, 0)
+  }
+})
+test('Tre colpi requires contact during movement, not a graze or the protection after a dash', () => {
+  const b = new Battle(run(77))
+  const rng = Random.make(2)
+  tickBattle(b, rng)
+  quiet(b, rng)
+  const p = b.players[0]!
+  b.addBullet({ kind: 'hostile', x: p.x + 1.5, z: p.z, vx: 0, vz: 0 })
+  tickBattle(b, rng, [{ ...idle(1), dash: true, z: 1 }])
+  assert.ok(b.events.some((e) => e.kind === 'graze'))
+  while (p.dashLeft > 0) tickBattle(b, rng)
+  b.addBullet({ kind: 'hostile', x: p.x, z: p.z, vx: 0, vz: 0 })
+  tickBattle(b, rng)
+  assert.ok(p.iframes > 0)
+  assert.equal(p.echoes, 0)
+  assert.ok(b.bullets.every((b) => b.kind === 'hostile'))
+})
+
+test('the third counter can link to a teammate’s pulse without borrowing their progress', () => {
+  const b = new Battle(run(42, 2))
+  const rng = Random.make(2)
+  tickBattle(b, rng)
+  quiet(b, rng)
+  const [pilot, ally] = b.players
+  assert.ok(pilot && ally)
+  pilot.x = pilot.z = ally.z = 0
+  ally.x = -8
+  pilot.echoes = 2
+  pilot.breach = 0
+  b.command({ ...idle(2), hack: true })
+  assert.equal(b.view().players[0]!.breachRadius, 9)
+  const origin = { tx: ally.x, tz: ally.z }
+  ally.x = -15
+  b.addBullet({ kind: 'hostile', x: 0, z: 0.4, vx: 0, vz: 0 })
+  b.addBullet({ kind: 'hostile', x: 8, z: 0.4, vx: 0, vz: 0 })
+  tickBattle(b, rng, [{ ...idle(1), dash: true, z: 1 }])
+  const chain = b.events.find((e) => e.kind === 'chain')
+  assert.ok(chain)
+  assert.deepEqual({ tx: chain.tx, tz: chain.tz }, origin)
+  assert.equal(chain.value, 9)
+  assert.equal(pilot.breach, 0)
+  assert.equal(ally.echoes, 0)
+  assert.equal(b.bullets.at(-1)?.kind, 'hacked')
 })

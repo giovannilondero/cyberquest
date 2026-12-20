@@ -95,9 +95,9 @@ async function replay(page: Page, missionId: number, seed: number, early = false
   await expect(page.locator('.story')).toBeVisible()
   if (!early) await button(/Salta scena/).click()
   const socket = await ready.promise
-  function step(playing = false, choice = -1, swap?: Controls) {
+  function step(playing = false, choice = -1, input?: Controls) {
     const commands = pilots.map(({ id }, i) => (playing ? bots[i]!(view, id) : { ...neutral, id, choice }))
-    if (swap) commands[0] = { ...swap, id: 1 }
+    if (input) commands[0] = { ...input, id: 1 }
     view = sim.step(commands)
     socket.send(encode({ _tag: 'frame', tick: view.tick, commands, removed: [] }))
   }
@@ -139,6 +139,8 @@ test('a dash cannot buy a module or skip the defeat sequence', async ({ page }) 
   for (let i = 0; i < 60; i++) step()
   const first = page.locator('.upgrade').first()
   await expect(first).toBeVisible()
+  await expect(first.locator('.cost')).toHaveText('Gratuito')
+  await expect(page.locator('.upgrade').nth(1).locator('.cost')).toHaveText(/20 CR · (Saldo|Mancano) \d+ CR/)
   await expect(page.locator('#heading')).toBeFocused()
   await page.keyboard.up('Space')
   await page.keyboard.press('Tab')
@@ -184,6 +186,14 @@ test('an authoritative frame interrupts a late introduction without losing its t
 test('the last guardian unlocks the ending after the explosion and before the report', async ({ page }) => {
   test.setTimeout(90000)
   const { step, view, socket, button } = await replay(page, 30, 7)
+  // Stop the authoritative clock on the third reflection and at the
+  // guardian's entrance, even if the browser renders several ticks together.
+  for (let i = 0; i < 3000 && (view().players[0]!.echoes ?? 0) < 3; i++) step(true)
+  await expect(page.locator('.echo-feedback')).toContainText('Breccia gratuita')
+  await expect(page.locator('.echo-meter .lit')).toHaveCount(3)
+  for (let i = 0; i < 20000 && !view().enemies.some((e) => e.kind === 'boss'); i++) step(true)
+  await expect(page.locator('.boss.shielded')).toContainText('Scudo', { timeout: 45000 })
+  await expect(page.locator('.boss-head')).toContainText('Eclisse')
   for (let i = 0; i < 30000 && view().phase !== 'lost' && view().phase !== 'won'; i++) step(true)
   expect(view().phase).toBe('won')
   socket.send(encode({ _tag: 'end' }))
@@ -199,5 +209,37 @@ test('the last guardian unlocks the ending after the explosion and before the re
   await expect(scene).toContainText('Ho portato i semi')
   await button(/^Risultati$/).click()
   await expect(page.locator('.report.won')).toBeVisible()
+  const pulses = Math.floor(view().players[0]!.echoes! / 3)
+  expect(pulses).toBeGreaterThan(0)
+  await expect(page.locator('.echo-result')).toContainText(
+    pulses === 1 ? '1 Breccia gratuita' : pulses + ' Brecce gratuite',
+  )
   await expect(button(/^Prossima missione/)).toHaveCount(0)
+})
+
+test('opening a vault recovers the transmission for the squad before the mission ends', async ({ page }) => {
+  // The vault is visible from the first pilot’s spawn on this seed.
+  const { step, view } = await replay(page, 1, 35)
+  const vault = () => view().expedition!.props!.find((p) => p.kind === 'vault')!
+  const pilot = view().players[0]!
+  const yaw = Math.atan2(vault().x - pilot.x, vault().z - pilot.z)
+  for (let i = 0; i < 160 && vault().hp > 0; i++) step(false, -1, { ...neutral, fire: true, yaw })
+  expect(vault().hp).toBe(0)
+  expect(view().phase).toBe('fight')
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('cyberquest.pilot.v1')!).recordings))
+    .toEqual([1])
+})
+
+test('the Breccia counter matches the shots reflected by the local pilot in co-op', async ({ page }) => {
+  const { step, view } = await replay(page, 1, 42)
+  for (let i = 0; i < 282; i++) step()
+  const counter = page.locator('.pulse-count')
+  await expect(counter).toBeVisible()
+  await expect(page.locator('.tips')).toContainText('Breccia')
+  await expect(counter).toHaveText('6')
+  step(false, -1, { ...neutral, hack: true })
+  const reflected = view().bullets.filter((b) => b.kind === 'hacked').length
+  expect(reflected).toBe(6)
+  await expect(counter).toBeHidden()
 })

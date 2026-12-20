@@ -35,9 +35,17 @@ Segui le missioni dalla 01 alla 30 per leggere i sei atti in ordine. Alla prima 
 
 Usa **Avanti** o **→** per passare alla battuta successiva, **←** per tornare indietro, **Spazio** per la pausa e **Esc** per saltare la scena. In co-op la squadra parte insieme. Durante l’introduzione puoi avanzare o saltare, senza fermare il conto alla rovescia degli altri. In **Impostazioni** puoi disattivare le **Scene della campagna**. L’Arena resta sempre senza scene.
 
+### Canale 3 · Voci dai rifugi
+
+Ogni atto nasconde una trasmissione illustrata. Per recuperarla spara alle crepe dorate di un deposito segreto in una delle cinque missioni dell’atto. Sul radar la **V** dorata appare entro 24 metri. Dopo tre scatti perfetti puoi rilevarla da qualunque distanza. Una volta scoperta, rimane sul tuo radar fino all’apertura del deposito.
+
+Ogni pilota della squadra salva subito la trasmissione sul proprio dispositivo, anche in caso di sconfitta. Puoi rivederla dai risultati della partita in cui l’hai trovata o dalla schermata **Campagna → Canale 3**. Le sei trasmissioni sono facoltative.
+
 ## La prima spedizione
 
 Scegli una missione a piacere. L’anteprima mostra il percorso, le risorse e la regola dell’elemento attivo. Nell’armeria scegli **una delle otto armi**. Parti con quell’arma in mano e tre slot liberi, due sulle spalle e uno sul dorso. Tutte le armi montate sparano insieme nella direzione del mirino. La barra sotto ciascuno slot indica la ricarica. L’arma in mano infligge più danni e spara più in fretta rispetto alla stessa arma montata su un supporto.
+
+A **Portovecchio** puoi provare la Breccia sulla prima raffica. Poi esci dal cerchio del fulmine e tieni a distanza gli inseguitori. Se attivi subito un obiettivo o sfondi un cancello, preparati ai rinforzi.
 
 Segui la traccia sul radar o cerca le risorse nelle diramazioni. Puoi completare gli obiettivi in qualunque ordine. I proiettili si fermano contro le pareti e i cancelli chiusi. Puoi aprirti un varco sparando contro un cancello o usando la saldatrice da vicino.
 
@@ -67,23 +75,39 @@ Premi **I** o tocca il pulsante con la scatola. Seleziona uno slot con **1–4**
 
 A ogni nuova missione o rivincita riparti con la sola arma scelta in armeria. Le armi recuperate e gli scambi valgono per la partita in corso.
 
+## Mappa tattica
+
+Durante l'esplorazione premi **M**, tocca il radar o premi **↑ sulla croce direzionale**. La mappa mette in pausa la partita in solo. In co-op la squadra continua a giocare e i segnali si aggiornano in tempo reale.
+
+Seleziona un simbolo sulla mappa o una voce dell’elenco per fissare la tua destinazione. Usa le frecce e Invio, oppure la croce direzionale e A sul gamepad. I metri indicano la lunghezza del percorso per i corridoi. La mappa conta i cancelli ancora chiusi lungo la strada. Durante le pause nello scontro vedrai anche delle frecce a terra.
+
+La destinazione vale solo per te. Al completamento della tappa il radar riprende la guida automatica. Puoi riattivarla anche scegliendo **Percorso automatico**. La guida dà la precedenza all’evento in corso, poi all’obiettivo più vicino e infine al guardiano.
+
 ## Fuori dal percorso
 
 Ogni spedizione nasconde un deposito dorato e offre una sfida facoltativa. Il seme della partita determina dove trovarli e quale evento affrontare. Sul radar, **?** indica la sfida. Per avviarla fermati per un secondo nel cerchio. In co-op basta un pilota.
 
-| Evento                   | Obiettivo                                                            |
-| ------------------------ | -------------------------------------------------------------------- |
-| Ripristina il ripetitore | Rimani nel cerchio per 6 secondi complessivi entro 18 secondi.       |
-| Assorbi la tempesta      | Accumula 8 secondi nel cerchio entro 18 secondi, evitando i fulmini. |
-| Intercetta la scorta     | Abbatti 5 nemici entro 16 metri dal carico in 25 secondi.            |
+| Evento                   | Obiettivo                                                | Vantaggio per la squadra                                               |
+| ------------------------ | -------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Ripristina il ripetitore | Presidia il cerchio per 6 s complessivi entro 18 s.      | Breccia subito carica, poi recuperi il 2% al secondo.                  |
+| Assorbi la tempesta      | Accumula 8 s nel cerchio entro 18 s, evitando i fulmini. | Scatto subito pronto e tempo di ricarica ridotto del 15%.              |
+| Intercetta la scorta     | Ottieni 5 KO entro 16 m dal carico in 25 s.              | Una torretta aggiuntiva ti copre per i primi 24 s contro il guardiano. |
 
-Un successo dà a ciascun pilota 30 CR. La squadra riceve anche uno strumento e 50 XP fino al livello massimo. Un fallimento lascia proseguire la missione. L’arrivo del guardiano chiude la sfida.
+I vantaggi durano fino alla fine della missione. Ciascun pilota riceve anche 30 CR. La squadra ottiene uno strumento e 50 XP fino al livello massimo. Puoi proseguire anche se fallisci. Per abbandonare un evento in corso e ingaggiare il guardiano, tutti i piloti in vita devono trovarsi a meno di 13 m da lui. Quando l’evento si conclude basta un pilota.
 
 Cerca il **deposito segreto** nelle nicchie fuori dal percorso. Spara alle crepe dorate per ottenere 45 CR a testa, una torretta e 35 XP prima dello scontro finale. Le casse contengono crediti o un medikit. I barili rossi esplodono anche in catena e danneggiano solo i nemici. Muri e cancelli chiusi fermano le esplosioni.
 
 ## Come sopravvivere
 
-Il primo impulso di **Breccia** è già carico. Aspetta che una raffica rosa si avvicini e premi **E**. I colpi nel raggio diventano verdi e inseguono i nemici. Sfiorare i proiettili ed eliminare ostili ricarica l’impulso. Lo scatto concede un breve intervallo di invulnerabilità.
+Il primo impulso di **Breccia** è già carico. Quando una raffica rosa si avvicina, il numero sopra il pulsante indica quanti colpi puoi convertire subito. Premi **E** per attivarla. I colpi nel raggio diventano verdi e inseguono i nemici. Sfiorare i proiettili ed eliminare ostili ricarica l’impulso. Lo scatto concede un breve intervallo di invulnerabilità.
+
+**Tre colpi.** Scatta incontro a una raffica rosa. Durante i primi 0,18 secondi dello scatto, il primo proiettile che ti avrebbe colpito torna verso i nemici. La scia diventa dorata e si accende un segmento sopra Scatto. Ogni tre parate parte una Breccia gratuita che può concatenarsi con quella di un compagno. Conservi la carica manuale e puoi prenderti tutto il tempo che vuoi fra le parate nella stessa partita.
+
+Le cinque linee del mortaio indicano le direzioni di lancio delle tre raffiche. La linea singola del cecchino resta fissa dopo la mira. Le frecce a terra annunciano una carica. Se vedi due anelli concentrici, esci dall’anello esterno prima che quello interno lo raggiunga.
+
+Contro **Forgia** ed **Eclisse** le linee a terra anticipano la prima salva per 0,7 s. La mira può seguirti nei primi 0,5 s. Negli ultimi 0,2 s la direzione è fissa. Cerca il varco fra i raggi e preparati a muoverti di nuovo per la raffica successiva.
+
+Il mirino segna in bianco i colpi a segno e in arancione le eliminazioni. Le due tacche sulla barra del guardiano separano le tre fasi. Quando la barra diventa azzurra, il conto alla rovescia indica quanto dura lo scudo. Approfittane per eliminare i rinforzi.
 
 | Azione                         | Tastiera e mouse                         |
 | ------------------------------ | ---------------------------------------- |
@@ -94,6 +118,7 @@ Il primo impulso di **Breccia** è già carico. Aspetta che una raffica rosa si 
 | Breccia                        | E o pulsante destro                      |
 | Usa strumento                  | F                                        |
 | Installa un modulo             | Clic o 1–3                               |
+| Mappa tattica in campagna      | M oppure clic sul radar                  |
 | Pausa in solo, menu in squadra | Esc o P                                  |
 
 In combattimento puoi anche usare le due levette di un gamepad standard, i dorsali per scegliere lo slot e i grilletti sinistro e destro per scatto e Breccia. Premi Select per aprire l’inventario, scegli con la croce direzionale e conferma con A. Usa Y o triangolo per lo strumento. Su touch usa le due leve a schermo. I menu si gestiscono con puntatore, tocco o tastiera.
@@ -104,7 +129,7 @@ La minigun accelera con il fuoco continuo, il criocannone congela i nemici comun
 
 ## Evoluzioni e chip
 
-In campagna a ogni livello scegli fra moduli comuni, rari ed epici. La prima opzione è sempre gratuita. In Arena sono tutte gratuite. Le carte indicano quale altro modulo abbinare e mostrano in verde le trasformazioni pronte. Basta ottenere entrambi i moduli in qualsiasi ordine per evolvere l’arma equipaggiata fino alla fine della partita.
+In campagna a ogni livello scegli fra moduli comuni, rari ed epici. La prima opzione è sempre gratuita. In Arena sono tutte gratuite. Le carte mostrano il saldo dopo l’acquisto o quanti crediti mancano. Indicano quale altro modulo abbinare e mostrano in verde le trasformazioni pronte. Se l’arma è in riserva, montala per usare la sua evoluzione. Basta ottenere entrambi i moduli in qualsiasi ordine per evolvere l’arma equipaggiata fino alla fine della partita.
 
 | Arma          | Moduli                         | Evoluzione                                                      |
 | ------------- | ------------------------------ | --------------------------------------------------------------- |
@@ -183,4 +208,5 @@ pnpm verify
 - `pnpm e2e` avvia la build sulla porta 5188. Verifica navigazione, accessibilità di menu e settori con axe, profilo, hangar, combattimento, pausa, co-op e replay tra Node e browser. Puoi indicare un eseguibile Chromium compatibile con `CQ_BROWSER`. Su Linux viene rilevato anche Brave.
 - `pnpm format` applica Oxfmt. Per i messaggi Git usa Conventional Commits.
 - `pnpm audio:build` rigenera le tracce e gli effetti con FFmpeg. Gli asset pronti sono inclusi. Vedi [sorgenti audio](audio-source/README.md).
+- [Combattimento](docs/combattimento.md) raccoglie i criteri di design e le prove sul primo incontro, sugli avvisi e sulle carte.
 - [Decisioni tecniche](docs/architettura.md) descrive determinismo, rete, prestazioni e limiti del prototipo.

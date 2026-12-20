@@ -1,3 +1,4 @@
+import './guide.css'
 import { button, el, get, icon, notify } from './elements.ts'
 import { parseName } from '../net/protocol.ts'
 import type { Profile } from '../profile.ts'
@@ -150,67 +151,172 @@ export function settings(profile: Profile, changed: () => void, back: () => void
   )
 }
 export function help(back: () => void) {
-  const section = openPanel('Comandi', 'Guida del pilota', back)
+  const section = openPanel('Comandi', 'Guida del pilota', back, 'guide-sheet')
   section.append(
     el(
       'p',
-      '',
-      'Pilota il cyborg da remoto. In campagna completa gli obiettivi e affronta il guardiano. In Arena resisti a tre ondate prima dello scontro finale.',
+      'guide-intro',
+      'Per raggiungere il guardiano, completa gli obiettivi in campagna o supera tre ondate in Arena. Quando alza lo scudo, punta ai rinforzi.',
     ),
   )
-  const keys = el('div', 'bindings')
-  for (const [name, key] of [
-    ['Movimento', 'W A S D'],
-    ['Mira e spara', 'Clic sx / Frecce'],
-    ['Seleziona slot', '1 – 4 / Rotella'],
-    ['Inventario', 'I / Select'],
-    ['Scatto', 'Spazio'],
-    ['Installa modulo', 'Clic / 1 – 3'],
-    ['Breccia', 'E / Tasto destro'],
-    ['Usa strumento', 'F / Y / △'],
-    ['Pausa / Menu', 'Esc'],
-  ] as const) {
-    const row = el('div', 'option', name)
-    row.append(el('kbd', '', key))
-    keys.append(row)
+  type Scheme = {
+    id: string
+    label: string
+    bindings: readonly (readonly [string, ...string[]])[]
+    note: string
   }
-  section.append(
-    keys,
-    el(
-      'p',
-      'hint',
-      'Parti con un’arma. Seleziona uno slot libero prima di raccogliere un’arma viola, oppure lascia che il cyborg scelga il primo libero. Sparano tutte insieme. Premi I per scambiarle.',
-    ),
-    el(
-      'p',
-      'hint',
-      'Breccia · Sfiora i colpi rossi o elimina nemici per ricaricarti. Premi E per convertire i colpi vicini in fuoco alleato.',
-    ),
-    el(
-      'p',
-      'muted',
-      'Gamepad · Muoviti e spara con le levette, seleziona lo slot con i dorsali. Premi Select per aprire l’inventario, scegli con la croce direzionale e conferma con A. Usa il grilletto sinistro per lo scatto e il destro per la Breccia.',
-    ),
-    el(
-      'p',
-      'muted',
-      'Spedizioni · Spara a cancelli e reattori. Resta nel cerchio per violare o difendere un terminale. Completa gli obiettivi e raggiungi il guardiano.',
-    ),
-    el(
-      'p',
-      'muted',
-      'Il medikit ripara lo scafo. La saldatrice apre un cancello vicino, rianima un compagno o ripara lo scafo più danneggiato. L’estintore blocca i nemici e cancella i colpi nel raggio. La torretta spara per 24 secondi.',
-    ),
-    el(
-      'p',
-      'muted',
-      'Evoluzioni · Combina i due moduli indicati in armeria per trasformare un’arma. Le evoluzioni durano una partita. Le missioni vinte sbloccano chip permanenti nell’hangar.',
-    ),
-    el(
-      'p',
-      'muted',
-      'Esplorazione · Fermati un secondo sul segnale ? per avviare una sfida facoltativa. Spara ai barili rossi per colpire i nemici vicini, alle casse e ai depositi dorati per recuperare risorse.',
-    ),
-    el('p', 'muted', 'Co-op · Rimani accanto a un compagno a terra per rianimarlo.'),
-  )
+  const schemes: readonly Scheme[] = [
+    {
+      id: 'keyboard',
+      label: 'Tastiera',
+      bindings: [
+        ['Movimento', 'W A S D'],
+        ['Mira e fuoco', 'Mouse + clic sx', 'Frecce'],
+        ['Seleziona slot', '1–4', 'Rotella'],
+        ['Scatto', 'Spazio', 'Maiusc'],
+        ['Breccia', 'E', 'Clic destro'],
+        ['Strumento', 'F'],
+        ['Inventario', 'I'],
+        ['Mappa tattica', 'M'],
+        ['Pausa / menu', 'Esc', 'P'],
+      ],
+      note: 'Al passaggio di livello scegli il modulo con clic, 1–3 o Tab + Invio.',
+    },
+    {
+      id: 'gamepad',
+      label: 'Gamepad',
+      bindings: [
+        ['Movimento', 'Levetta sinistra'],
+        ['Mira e fuoco', 'Levetta destra'],
+        ['Slot arma', 'LB / RB'],
+        ['Scatto', 'LT / L2', 'A / ✕'],
+        ['Breccia', 'RT / R2', 'X / □'],
+        ['Strumento', 'Y / △'],
+        ['Inventario', 'Select'],
+        ['Mappa tattica', 'Croce ↑'],
+        ['Pausa / menu', 'Start'],
+      ],
+      note: 'In inventario usa la croce direzionale per scegliere slot e armi. Conferma con A / ✕ o chiudi con B / ○ o Select.',
+    },
+    {
+      id: 'touch',
+      label: 'Touch',
+      bindings: [
+        ['Movimento', 'Leva sinistra'],
+        ['Mira e fuoco', 'Leva destra'],
+        ['Slot arma', 'Tocca lo slot'],
+        ['Scatto', 'Pulsante Scatto'],
+        ['Breccia', 'Pulsante Breccia'],
+        ['Strumento', 'Pulsante strumento'],
+        ['Inventario', 'Icona scatola'],
+        ['Mappa tattica', 'Tocca il radar'],
+        ['Pausa / menu', 'Icona pausa'],
+      ],
+      note: 'Inclina la leva destra per mirare e sparare. Trovi inventario e pausa in alto a destra, gli slot delle armi in basso.',
+    },
+  ]
+  const main = el('div', 'guide-main')
+  const tabs = el('div', 'guide-tabs')
+  tabs.setAttribute('role', 'tablist')
+  tabs.ariaLabel = 'Dispositivo di controllo'
+  const panes = schemes.map((scheme) => {
+    const pane = el('div', 'guide-pane')
+    pane.id = 'guide-pane-' + scheme.id
+    pane.setAttribute('role', 'tabpanel')
+    pane.setAttribute('aria-labelledby', 'guide-tab-' + scheme.id)
+    pane.tabIndex = 0
+    const list = el('ul', scheme.id === 'keyboard' ? 'guide-bindings bindings' : 'guide-bindings')
+    for (const [name, ...keys] of scheme.bindings) {
+      const row = el('li', 'guide-binding')
+      row.append(el('span', 'guide-action', name))
+      const values = el('span', 'guide-keys')
+      keys.forEach((key, i) => {
+        if (i) values.append(el('span', 'guide-alt', '/'))
+        values.append(el('kbd', '', key))
+      })
+      row.append(values)
+      list.append(row)
+    }
+    pane.append(list, el('p', 'guide-note', scheme.note))
+    return pane
+  })
+  const tabButtons = schemes.map((scheme, index) => {
+    const tab = button(scheme.label, () => select(index), 'guide-tab')
+    tab.id = 'guide-tab-' + scheme.id
+    tab.setAttribute('role', 'tab')
+    tab.setAttribute('aria-controls', panes[index]!.id)
+    tab.onkeydown = (e) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+      e.preventDefault()
+      let next = index
+      if (e.key === 'ArrowLeft') next = (index + schemes.length - 1) % schemes.length
+      else if (e.key === 'ArrowRight') next = (index + 1) % schemes.length
+      else if (e.key === 'Home') next = 0
+      else if (e.key === 'End') next = schemes.length - 1
+      select(next)
+      tabButtons[next]?.focus()
+    }
+    tabs.append(tab)
+    return tab
+  })
+  function select(index: number) {
+    tabButtons.forEach((tab, i) => {
+      const active = i === index
+      tab.setAttribute('aria-selected', String(active))
+      tab.tabIndex = active ? 0 : -1
+      panes[i]!.hidden = !active
+    })
+  }
+  select(matchMedia('(pointer:coarse)').matches ? 2 : 0)
+  main.append(tabs, ...panes)
+
+  const tips = el('section', 'guide-tips')
+  tips.setAttribute('aria-labelledby', 'guide-tips-title')
+  const tipsHeading = el('h3', 'guide-tips-title', 'Consigli tattici')
+  tipsHeading.id = 'guide-tips-title'
+  const grid = el('div', 'guide-tip-grid')
+  const cards: readonly {
+    title: string
+    text?: string
+    tools?: readonly (readonly [string, string])[]
+  }[] = [
+    {
+      title: 'Tre colpi',
+      text: 'Scatta dentro una raffica rosa per respingere un colpo. Al terzo scatto perfetto parte una Breccia gratuita. Sfiora i proiettili o elimina nemici per ricaricare quella manuale e convertire i colpi vicini.',
+    },
+    {
+      title: 'Armi e moduli',
+      text: 'Le armi montate sparano insieme. Quella in mano è più potente e veloce. Scegli uno slot libero prima di raccogliere un’arma viola. Combina i due moduli indicati per evolvere l’arma.',
+    },
+    {
+      title: 'Strumenti · uno alla volta',
+      tools: [
+        ['Medikit', 'recupera il 60% dello scafo e cura il veleno.'],
+        ['Saldatrice', 'apre un cancello vicino, rianima o ripara 45 punti.'],
+        ['Torretta', 'spara per 24 s ai nemici visibili.'],
+        ['Estintore', 'annulla proiettili e fulmini e blocca per 3 s i nemici comuni entro 10 m.'],
+      ],
+    },
+    {
+      title: 'Missione e co-op',
+      text: 'Resta 3 s sul terminale o 10 s sul generatore. Spara al nucleo del reattore. Per rianimare un compagno restagli vicino per 3 s. Usate la Breccia a meno di un secondo di distanza per ampliare il secondo impulso.',
+    },
+  ]
+  for (const card of cards) {
+    const box = el('article', 'guide-tip')
+    box.append(el('h4', 'guide-tip-title', card.title))
+    if (card.text) box.append(el('p', '', card.text))
+    if (card.tools) {
+      const list = el('ul', 'guide-tool-list')
+      for (const [name, text] of card.tools) {
+        const item = el('li')
+        item.append(el('strong', '', name), el('span', '', text))
+        list.append(item)
+      }
+      box.append(list)
+    }
+    grid.append(box)
+  }
+  tips.append(tipsHeading, grid)
+  section.append(main, tips)
 }

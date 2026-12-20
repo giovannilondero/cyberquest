@@ -155,6 +155,8 @@ export const follow = (l: Listener, events: readonly GameEvent[], localId: numbe
 
 export interface Plan {
   cues: Cue[]
+  /** One local dash response outside the sprite bank. */
+  echo: 0 | 1 | 2 | 3
   /** Music duck depth for this tick, 0 none .. 1 silent. */
   duck: number
 }
@@ -168,6 +170,7 @@ export const plan = (events: readonly GameEvent[], localId: number, l: Listener)
   const heard = events
   const byKey = new Map<string, Cue>()
   let duck = 0
+  let echo: Plan['echo'] = 0
   const add = (sfx: Sfx, gain: number, pan: number, source: string, rate = 1): void => {
     if (gain < 0.03) return
     const key = `${sfx}:${source}`
@@ -234,6 +237,9 @@ export const plan = (events: readonly GameEvent[], localId: number, l: Listener)
         duck = Math.max(duck, clamp(0.5 * g, 0, 0.5))
         break
       }
+      case 'echo':
+        if (local && (e.value === 1 || e.value === 2 || e.value === 3)) echo = e.value
+        break
       case 'graze':
         if (local) add('graze', 1, p.pan, 'local')
         break
@@ -284,10 +290,18 @@ export const plan = (events: readonly GameEvent[], localId: number, l: Listener)
       }
     }
   }
+  // Reserve one onset for the precise dodge. Supersede a simultaneous
+  // near-miss and leave space above the third hit's automatic pulse.
+  if (echo) {
+    byKey.delete('graze:local')
+    const pulse = byKey.get('hack:local')
+    if (pulse) pulse.gain *= 0.7
+    if (echo === 3) duck = Math.max(duck, 0.2)
+  }
   const cues = [...byKey.values()].sort(
     (a, b) => specs[b.sfx].priority - specs[a.sfx].priority || b.gain - a.gain,
   )
-  return { cues: cues.slice(0, maxPerTick), duck }
+  return { cues: cues.slice(0, echo ? maxPerTick - 1 : maxPerTick), echo, duck }
 }
 
 export interface Voice {

@@ -1,6 +1,7 @@
 import { guardian as specialGuardian, guardianNames } from '../sim/guardians.ts'
 import { evolved, evolutions } from '../sim/evolution.ts'
 import { weaponIcon } from './weapon.ts'
+import { bindings, coach, convertibleShots, type Device } from './coaching.ts'
 import { el, button, icon } from './elements.ts'
 import { arsenal, sectors } from './labels.ts'
 import { freeMount, gunAt, type Biome, type Player, type View } from '../game.ts'
@@ -8,13 +9,9 @@ import type { World } from '../render/world.ts'
 import type { Input } from '../input.ts'
 import type { Expedition, Gear, Mission, Objective } from '../mission.ts'
 import { elements, getMission } from '../campaign.ts'
-import { lootColor, objectiveColor, radar } from './radar.ts'
+import { lootColor, radar } from './radar.ts'
+import { type Navigation, type Trail, events, goals, objectiveColor } from './navigation.ts'
 
-const events = {
-  relay: 'Ripristina il ripetitore',
-  storm: 'Assorbi la tempesta',
-  convoy: 'Intercetta la scorta',
-}
 const eventColor = '#ba9bff'
 const gearNames: Record<Gear, string> = {
   medkit: 'Kit medico',
@@ -22,11 +19,6 @@ const gearNames: Record<Gear, string> = {
   turret: 'Torretta',
   extinguisher: 'Estintore',
 }
-const goals = {
-  hack: { name: 'Hackera', hint: 'resta vicino', radius: 3 },
-  defend: { name: 'Difendi', hint: 'resta nel raggio', radius: 5 },
-  destroy: { name: 'Distruggi', hint: 'spara', radius: 0 },
-} as const
 const stages = {
   explore: 'Completa gli obiettivi',
   hunt: 'Caccia · raggiungi il boss',
@@ -60,6 +52,9 @@ export function hud(
   pause: () => void,
   online: boolean,
   inventory: () => void,
+  novice: boolean,
+  nav: Navigation | undefined,
+  openMap: () => void,
 ) {
   const top = el('div', 'status')
   const level = el('strong'),
@@ -113,7 +108,7 @@ export function hud(
       slot.classList.toggle('empty', empty)
       slot.title = empty
         ? 'Seleziona lo slot per la prossima arma raccolta'
-        : (evo ? evolutions[id]!.effect + ' ' : '') + 'Seleziona lo slot per l’inventario [I]'
+        : (evo ? evolutions[id]!.effect + ' ' : '') + 'Seleziona lo slot per l’inventario'
       const label = empty ? 'Vuoto' : evo ? evolutions[id]!.name : (arsenal[id] ?? 'Arma ' + (id + 1))
       slot.querySelector('svg')?.remove()
       if (!empty) name.before(weaponIcon(id))
@@ -133,15 +128,57 @@ export function hud(
     btn.append(el('kbd', '', key), el('span', '', name))
     const fill = bar(btn)
     skills.append(btn)
-    return (progress: number) => {
-      fill(progress)
-      btn.classList.toggle('ready', progress >= 1)
+    return {
+      btn,
+      update(progress: number) {
+        fill(progress)
+        btn.classList.toggle('ready', progress >= 1)
+      },
     }
   }
   const dash = ability('Scatto', 'Spazio', controls.dash)
+  const dashButton = dash.btn
+  const beats = el('span', 'echo-meter')
+  beats.setAttribute('aria-hidden', 'true')
+  beats.append(el('i'), el('i'), el('i'))
+  dashButton.append(beats)
+  dashButton.title =
+    'Scatta contro un proiettile per respingerlo. Ogni tre scatti perfetti ottieni una Breccia gratuita.'
+  const echo = el('div', 'echo-feedback')
+  echo.setAttribute('role', 'status')
+  echo.hidden = true
+  let counters = 0,
+    echoEnd = 0,
+    shownBeats = -1
+  function rhythm(p: Player, tick: number) {
+    // Read the cumulative count so missed render frames never swallow a counter.
+    const total = p.echoes ?? 0
+    const complete = total % 3 === 0
+    if (total !== counters) {
+      counters = total
+      echoEnd = tick + 63
+      text(echo, complete ? 'Tre colpi  ·  Breccia gratuita' : 'Scatto perfetto  ·  ' + (total % 3) + '/3')
+      echo.classList.toggle('complete', complete)
+    }
+    echo.hidden = tick >= echoEnd || p.hp <= 0
+    const charge = complete && !echo.hidden ? 3 : total % 3
+    if (charge === shownBeats) return
+    shownBeats = charge
+    dashButton.setAttribute('aria-description', 'Tre colpi · ' + charge + ' su 3. ' + dashButton.title)
+    for (let i = 0; i < 3; i++) beats.children[i]!.classList.toggle('lit', i < charge)
+  }
   const breach = ability('Breccia', 'E', controls.hack)
+  const targets = el('span', 'pulse-count')
+  targets.hidden = true
+  targets.setAttribute('aria-hidden', 'true')
+  breach.btn.append(targets)
+  breach.btn.title = 'Il numero indica quanti proiettili puoi convertire con la Breccia.'
   const boss = el('div', 'boss')
-  boss.append(el('span', 'meta', sectors[map].boss))
+  const bossName = el('span', 'meta', sectors[map].boss)
+  const bossStatus = el('span', 'meta')
+  const bossHead = el('div', 'boss-head')
+  bossHead.append(bossName, bossStatus)
+  boss.append(bossHead)
   const enemyHP = bar(boss)
   const tips = el('div', 'tips meta')
   // Campaign widgets, hidden in the classic mode.
@@ -158,17 +195,48 @@ export function hud(
   xp.hidden = true
   life.append(xp)
   const chart = el('div', 'radar')
-  const draw = radar(chart)
+  const mapButton = button('', openMap, 'radar-toggle')
+  const draw = radar(mapButton)
+  const key = el('span', 'map-key')
+  key.append(icon('expand'), el('kbd', '', 'M'))
+  mapButton.append(key)
+  mapButton.ariaLabel = 'Apri mappa tattica'
+  const pin = el('span', 'route-pin')
+  const bonus = el('span', 'event-bonus')
+  let trail: Trail | undefined
+  chart.append(mapButton, pin)
   const list = el('ol', 'objectives')
-  chart.append(list)
+  chart.append(list, bonus)
   chart.hidden = true
   const prompt = el('div', 'prompt')
   prompt.hidden = true
   const alert = el('div', 'alert')
   const dots = el('canvas', 'markers')
   const ctx = dots.getContext('2d')
-  root.append(dots, alert, top, zone, chart, life, guns, skills, tips, prompt, boss)
-  const coarse = matchMedia('(pointer:coarse)').matches
+  root.append(dots, alert, top, zone, chart, life, guns, skills, tips, prompt, boss, echo)
+  const lesson = coach()
+  let previousDevice: Device | undefined
+  let keys = bindings[controls.activity.device]
+  function updateDevice(device: Device) {
+    if (device === previousDevice) return
+    previousDevice = device
+    keys = bindings[device]
+    for (const [btn, label] of [
+      [bag, keys.bag],
+      [gadget, keys.gear],
+      [dash.btn, keys.dash],
+      [breach.btn, keys.hack],
+    ] as const) {
+      const shortcut = btn.querySelector('kbd')!
+      shortcut.hidden = device === 'touch'
+      text(shortcut, label)
+    }
+    bag.title = 'Inventario · ' + keys.bag
+    const mapKey = key.querySelector('kbd')!
+    mapKey.hidden = device === 'touch'
+    text(mapKey, device === 'gamepad' ? '↑' : 'M')
+    mapButton.title = 'Mappa tattica' + (device === 'touch' ? '' : ' · ' + mapKey.textContent)
+  }
   function edge(x: number, y: number, w: number, h: number, inset: number) {
     const angle = Math.atan2(y - h / 2, x - w / 2)
     const dx = Math.cos(angle),
@@ -241,14 +309,69 @@ export function hud(
   function onScreen(s: { x: number; y: number }, w: number, h: number) {
     return s.x > 8 && s.x < w - 8 && s.y > 8 && s.y < h - 8
   }
+  // Point at the next corridor rather than cutting straight through a wall.
+  // Leave the ground clear for attack tells whenever the pilot is under fire.
+  function breadcrumbs(view: View, p: Player, path: Trail) {
+    if (
+      !ctx ||
+      path.metres < 6 ||
+      p.hp <= 0 ||
+      p.flash > 0 ||
+      view.enemies.some((e) => near(e, p) < 10) ||
+      view.bullets.some((b) => b.kind === 'hostile' && near(b, p) < 12) ||
+      view.expedition?.hazards.some((h) => near(h, p) < h.radius + 8)
+    )
+      return
+    let from: { x: number; z: number } = p
+    let travelled = 0,
+      next = 3
+    ctx.save()
+    ctx.lineJoin = 'round'
+    for (const to of path.points) {
+      const length = near(from, to)
+      const end = world.project(to.x, 0.12, to.z)
+      while (travelled + length > next && next <= Math.min(11, path.metres - 1)) {
+        const t = (next - travelled) / length
+        const point = world.project(from.x + (to.x - from.x) * t, 0.12, from.z + (to.z - from.z) * t)
+        ctx.save()
+        ctx.translate(point.x, point.y)
+        ctx.rotate(Math.atan2(end.y - point.y, end.x - point.x))
+        ctx.globalAlpha = 1 - next / 20
+        ctx.beginPath()
+        ctx.moveTo(-3, -6)
+        ctx.lineTo(3, 0)
+        ctx.lineTo(-3, 6)
+        ctx.lineWidth = 5
+        ctx.strokeStyle = '#04121a'
+        ctx.stroke()
+        ctx.lineWidth = 2.5
+        ctx.strokeStyle = path.target.color
+        ctx.stroke()
+        ctx.restore()
+        next += 4
+      }
+      travelled += length
+      from = to
+      if (travelled > 11) break
+    }
+    ctx.restore()
+  }
   function missionMarks(e: Expedition, view: View, p: Player, w: number, h: number) {
     const site = e.incident
+    if (nav?.pinned && trail) {
+      breadcrumbs(view, p, trail)
+      const t = trail.target
+      const pos = world.project(t.x, 2.4, t.z)
+      if (!onScreen(pos, w, h)) guide(pos.x, pos.y, w, h, t.color, t.letter, trail.metres)
+    }
     if (site && e.stage !== 'boss' && (site.state === 'active' || site.state === 'waiting')) {
       const s = world.project(site.x, 3.8, site.z)
       if (onScreen(s, w, h)) {
-        caption(events[site.kind], s.x, s.y - 10, eventColor, 16)
+        caption(events[site.kind].name, s.x, s.y - 10, eventColor, 16)
+        if (site.state === 'waiting' && site.link) meter(s.x, s.y, 80, site.link, eventColor)
         if (site.state === 'active') meter(s.x, s.y, 80, site.progress, eventColor)
-      } else if (site.state === 'active') guide(s.x, s.y, w, h, eventColor, '?', near(site, p))
+      } else if (site.state === 'active' && nav?.pinned !== 'event')
+        guide(s.x, s.y, w, h, eventColor, '?', near(site, p))
     }
     for (const prop of e.props ?? []) {
       if (prop.hp <= 0 || near(prop, p) > 10) continue
@@ -274,7 +397,7 @@ export function hud(
       const s = world.project(o.x, 2.4, o.z)
       const letter = o.kind === 'hack' ? 'H' : o.kind === 'defend' ? 'D' : 'X'
       if (!onScreen(s, w, h)) {
-        if (e.stage === 'explore') guide(s.x, s.y, w, h, color, letter, near(o, p))
+        if (e.stage === 'explore' && !nav?.pinned) guide(s.x, s.y, w, h, color, letter, near(o, p))
         continue
       }
       caption(letter + ' · ' + goal.name + ' · ' + goal.hint, s.x, s.y - 12, color, 16)
@@ -292,7 +415,7 @@ export function hud(
       const s = world.project(drop.x, 1.4, drop.z)
       if (!onScreen(s, w, h)) continue
       caption(
-        gearNames[drop.kind] + (p.gear ? ' · slot pieno, usa F' : ' · raccogli'),
+        gearNames[drop.kind] + (p.gear ? ' · slot pieno' : ' · raccogli'),
         s.x,
         s.y,
         p.gear ? '#b9c7cf' : lootColor,
@@ -302,7 +425,7 @@ export function hud(
     if (e.stage === 'hunt' && !view.enemies.some((b) => b.kind === 'boss')) {
       const s = world.project(e.boss.x, 2.5, e.boss.z)
       if (onScreen(s, w, h)) caption('☠ Boss', s.x, s.y, '#ff3b5c', 18)
-      else guide(s.x, s.y, w, h, '#ff3b5c', '☠', near(e.boss, p))
+      else if (!nav?.pinned) guide(s.x, s.y, w, h, '#ff3b5c', '☠', near(e.boss, p))
     }
   }
   function mark(view: View, p: Player) {
@@ -390,12 +513,39 @@ export function hud(
     const zone = e.hazards.find((h) => near(h, p) < h.radius)
     if (zone)
       return zone.kind === 'storm' ? 'Fulmine in arrivo  ·  esci dal cerchio' : 'Incendio  ·  lascia la zona'
+    if (p.poison)
+      return (
+        'Veleno  ·  ' + p.poison + ' s' + (p.gear === 'medkit' ? '  ·  ' + keys.gear + ' per curarti' : '')
+      )
+    for (const o of e.objectives) {
+      if (o.progress >= 1) continue
+      const goal = goals[o.kind]
+      if (goal.radius && near(o, p) < goal.radius) {
+        const seconds = Math.ceil((1 - o.progress) * (o.kind === 'hack' ? 3 : 10) * 10) / 10
+        return (
+          (o.kind === 'hack' ? 'Accesso automatico' : 'Difesa') +
+          '  ·  Resta nel cerchio  ' +
+          seconds.toFixed(1).replace('.', ',') +
+          ' s'
+        )
+      }
+    }
     const site = e.incident
     if (site && e.stage !== 'boss') {
       const inside = near(site, p) <= 4
       if (site.state === 'waiting' && near(site, p) < 10)
-        return inside ? 'Fermati 1 s per attivare l’evento' : 'Evento facoltativo · entra nel cerchio'
+        return (
+          (inside
+            ? site.link
+              ? 'Collegamento ' + Math.floor(site.link * 100) + '%'
+              : 'Fermati 1 s'
+            : 'Evento facoltativo') +
+          ' · ' +
+          events[site.kind].short
+        )
       if (site.state === 'active') {
+        if (e.stage === 'hunt' && near(e.boss, p) < 13 && online)
+          return 'Evento in corso · Riunitevi qui per abbandonarlo'
         const task =
           site.kind === 'convoy'
             ? Math.round(site.progress * 5) + '/5 KO entro 16 m'
@@ -410,26 +560,24 @@ export function hud(
         return task + ' · ' + site.seconds + ' s'
       }
     }
-    if (p.poison) return 'Veleno  ·  ' + p.poison + ' s' + (p.gear === 'medkit' ? '  ·  F per curarti' : '')
     for (const o of e.objectives) {
       if (o.progress >= 1) continue
-      const goal = goals[o.kind]
-      if (goal.radius && near(o, p) <= goal.radius)
-        return goal.name + '  ' + Math.floor(o.progress * 100) + '%  ·  ' + goal.hint
       if (o.kind === 'destroy' && near(o, p) <= 16) return 'Bersaglio  ·  spara per distruggerlo'
     }
     if (e.gates.some((g) => g.hp > 0 && near(g, p) <= 12)) return 'Cancello sbarrato  ·  spara per aprirlo'
     const loot = e.drops.find((d) => d.kind !== 'credits' && near(d, p) <= 6)
-    if (loot && p.gear) return gearNames[p.gear] + '  ·  F per usare o scambiare sul posto'
+    if (loot && p.gear) return gearNames[p.gear] + '  ·  ' + keys.gear + ' per usare o scambiare sul posto'
     if (e.stage === 'hunt') return 'Obiettivi completati  ·  raggiungi il boss'
     return ''
   }
   return (view: View, p: Player) => {
+    const { device, moved, fired } = controls.activity
+    updateDevice(device)
     const e = view.expedition
     if (e && mission?.id !== e.mission) {
       mission = getMission(e.mission)
       const kind = specialGuardian(mission.id)
-      if (kind) text(boss.querySelector('span')!, guardianNames[kind])
+      if (kind) text(bossName, guardianNames[kind])
     }
     const active = e ? mission : undefined
     const campaign = !!active
@@ -465,9 +613,27 @@ export function hud(
       text(gadgetName, p.gear ? gearNames[p.gear] : 'Nessun gadget')
       gadget.classList.toggle('ready', !!p.gear)
       gadget.disabled = !p.gear
-      gadget.ariaLabel = 'F ' + (p.gear ? gearNames[p.gear] : 'Nessun gadget')
+      gadget.ariaLabel = keys.gear + ' ' + (p.gear ? gearNames[p.gear] : 'Nessun gadget')
       objectives(e.objectives)
-      draw(mission, e, view.players, view.enemies, p, view.tick)
+      trail = nav?.current(e, p)
+      mapButton.disabled = key.hidden = e.stage === 'boss' || p.hp <= 0
+      pin.hidden = !nav?.pinned || !trail
+      if (!pin.hidden && trail) {
+        pin.style.color = trail.target.color
+        text(pin, '▸ ' + trail.target.letter + ' · ' + trail.metres + ' m')
+      }
+      const site = e.incident
+      bonus.hidden = !site || (site.state !== 'won' && site.state !== 'active')
+      if (site && !bonus.hidden) {
+        bonus.classList.toggle('earned', site.state === 'won')
+        text(
+          bonus,
+          site.state === 'won'
+            ? '✓ ' + events[site.kind].short
+            : '? ' + Math.floor(site.progress * 100) + '% · ' + site.seconds + ' s',
+        )
+      }
+      draw(mission, e, view.players, view.enemies, p, view.tick, trail, !!nav?.hasVault)
       const hint = context(e, p)
       prompt.hidden = !hint
       text(prompt, hint)
@@ -491,8 +657,12 @@ export function hud(
     text(health, Math.ceil(p.hp) + ' / ' + p.maxHp)
     text(kills, campaign ? p.kills + ' KO' : 'Lv ' + (p.upgrades.length + 1) + ' · ' + p.kills + ' KO')
     hp(p.hp / p.maxHp)
-    dash(p.dash)
-    breach(p.breach)
+    rhythm(p, view.tick)
+    dash.update(p.dash)
+    breach.update(p.breach)
+    const shots = convertibleShots(view, p)
+    targets.hidden = shots === 0
+    if (shots) text(targets, String(shots))
     const n = p.reserve?.length ?? 0
     bag.disabled = p.hp <= 0
     if (count.textContent !== String(n)) {
@@ -507,18 +677,27 @@ export function hud(
     alert.style.opacity = String(Math.max(p.flash * 0.9, p.hp < p.maxHp * 0.25 ? 0.23 : 0))
     const guardian = view.enemies.find((e) => e.kind === 'boss')
     boss.hidden = !guardian
-    if (guardian) enemyHP(guardian.hp / guardian.maxHp)
-    tips.hidden = (view.tick > 750 && p.hp > 0) || (campaign && !prompt.hidden && p.hp > 0)
-    text(
-      tips,
+    if (guardian?.guardian) {
+      const { phase, shieldSeconds } = guardian.guardian
+      enemyHP(guardian.hp / guardian.maxHp)
+      boss.classList.toggle('shielded', shieldSeconds > 0)
+      boss.classList.toggle('charging', shieldSeconds === 0 && guardian.charge > 0)
+      const state =
+        shieldSeconds > 0
+          ? 'Scudo ' + (Math.ceil(shieldSeconds * 10) / 10).toFixed(1).replace('.', ',') + ' s'
+          : guardian.charge > 0
+            ? 'In carica'
+            : 'Fase ' + phase + ' / 3'
+      text(bossStatus, state)
+    }
+    const tip =
       p.hp <= 0
         ? 'In attesa di rianimazione  ' + Math.round(p.revive * 100) + '%'
-        : view.tick < 355
-          ? coarse
-            ? 'Leva sx · Muovi   /   Leva dx · Spara'
-            : 'WASD  Muovi   /   Mouse  Spara   /   Spazio  Scatto' + (campaign ? '   /   F  Gadget' : '')
-          : (coarse ? 'Breccia' : '[E] Breccia') + '   /   Converti i colpi nemici vicini',
-    )
+        : novice
+          ? lesson(view, p, device, moved, fired, !prompt.hidden || !echo.hidden || !!guardian)
+          : ''
+    tips.hidden = !tip
+    text(tips, tip)
     mark(view, p)
   }
 }

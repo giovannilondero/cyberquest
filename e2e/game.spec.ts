@@ -32,6 +32,13 @@ test('keyboard menu, profile persistence, sector selection and accessibility', a
   await page.keyboard.press('Escape')
   await action(page, /Comandi/i).click()
   await expect(page.locator('.bindings').getByText(/scatto/i)).toBeVisible()
+  await page.getByRole('tab', { name: 'Tastiera' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('tabpanel')).toContainText('LT / L2')
+  await page.keyboard.press('End')
+  await expect(page.getByRole('tabpanel')).toContainText('Leva sinistra')
+  await expect(page.getByRole('heading', { name: 'Tre colpi' })).toBeVisible()
+  await audit(page)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toBeHidden()
 })
@@ -176,6 +183,15 @@ test('touch controls stay separate after rotating a phone', async ({ browser }) 
     await prepare(page)
     await action(page, /gioca in solo/i).tap()
     await action(page, /avvia missione/i).tap()
+    await action(page, /apri mappa tattica/i).tap()
+    await expect(page.locator('.tactical')).toBeVisible()
+    await expect(page.locator('.tactical').getByRole('button', { name: /Reattore/ })).toBeVisible()
+    expect(await page.locator('#panel').evaluate((d) => d.scrollWidth <= d.clientWidth + 1)).toBe(true)
+    await page
+      .locator('.tactical')
+      .getByRole('button', { name: /Reattore/ })
+      .tap()
+    await expect(page.locator('.route-pin')).toContainText('X')
     const controls = page.locator('.stick, .slot, .ability, .gadget')
     await expect(page.locator('.stick')).toHaveCount(2)
     for (const viewport of [
@@ -232,11 +248,22 @@ test('standard gamepad selects a mount, triggers both abilities and pauses', asy
   await action(page, /avvia missione/i).click()
   await expect(page.locator('.ability.ready')).toHaveCount(2)
   await controller.evaluate((pad) => {
+    pad.buttons[12] = { pressed: true, touched: true, value: 1 }
+  })
+  await expect(page.locator('.tactical')).toBeVisible()
+  await controller.evaluate((pad) => {
+    pad.buttons[12] = { pressed: false, touched: false, value: 0 }
+    pad.buttons[0] = { pressed: true, touched: true, value: 1 }
+  })
+  await expect(page.locator('.route-pin')).toContainText('H')
+  await controller.evaluate((pad) => {
+    pad.buttons[0] = { pressed: false, touched: false, value: 0 }
     pad.axes = [0.68, -0.68, 1, 0]
     for (const i of [5, 6, 7]) pad.buttons[i] = { pressed: true, touched: true, value: 1 }
   })
   await expect(page.locator('.slot').nth(1)).toHaveClass(/active/)
   await expect(page.locator('.ability.ready')).toHaveCount(0)
+  await expect(page.locator('.ability kbd')).toHaveText(['LT / L2', 'RT / R2'])
   await controller.evaluate((pad) => {
     pad.buttons[9] = { pressed: true, touched: true, value: 1 }
   })
@@ -435,5 +462,42 @@ test('destroy a crate, mount the drop on the back and promote it without changin
   await action(page, /gioca in solo/i).click()
   await expect(action(page, /^Railgun,/)).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.armory-mount.free')).toHaveCount(3)
+  expect(messages).toEqual([])
+})
+
+test('the tactical map previews a gated detour, keeps the pin on resume and restores automatic routing', async ({
+  page,
+}) => {
+  const messages = errors(page)
+  await prepare(page)
+  await action(page, /gioca in solo/i).click()
+  await action(page, /avvia missione/i).click()
+  const open = action(page, /apri mappa tattica/i)
+  await expect(open).toBeVisible()
+  await page.keyboard.press('m')
+  const panel = page.locator('.tactical')
+  await expect(panel).toBeVisible()
+  const timer = page.locator('.zone .meta')
+  const paused = await timer.textContent()
+  const reactor = panel.getByRole('button', { name: /Reattore/ })
+  await expect(reactor).toContainText('1 cancello')
+  const site = panel.locator('.tactical-stop').filter({ hasText: '?' })
+  await site.focus()
+  await expect(panel.locator('.tactical-detail')).toContainText('+30 CR')
+  await reactor.focus()
+  await expect(panel.locator('.tactical-detail')).toContainText('spara al nucleo')
+  await expect(timer).toHaveText(paused!)
+  await page.keyboard.press('Enter')
+  await expect(panel).toBeHidden()
+  await expect(page.locator('.route-pin')).toContainText('X')
+  await open.click()
+  await expect(reactor).toHaveAttribute('aria-pressed', 'true')
+  await action(page, /Percorso automatico/i).click()
+  await expect(page.locator('.route-pin')).toBeHidden()
+  await page.keyboard.press('m')
+  await expect(panel).toBeVisible()
+  await page.keyboard.press('m')
+  await expect(panel).toBeHidden()
+  await expect(page.locator('.zone .meta')).not.toHaveText(paused!)
   expect(messages).toEqual([])
 })

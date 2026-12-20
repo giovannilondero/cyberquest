@@ -88,6 +88,28 @@ test('offer: arena draws 3 distinct legal upgrades and features a finishing comp
   }
 })
 
+test('offer: an already evolved gun cannot masquerade as a finish for another gun', () => {
+  const rack = loadout([0, 1, 2, -1])
+  const installed: UpgradeId[] = ['fase', 'traccianti', 'servo']
+  // Rifle evolved, shotgun needs Gemella, untouched railgun needs two parts.
+  for (const campaign of [true, false]) {
+    const alternatives = new Set<string>()
+    for (let seed = 1; seed <= 200; seed++) {
+      const rng = Random.make(seed)
+      const options = offer(rng, rack, installed, campaign)
+      assert.equal(options[campaign ? 2 : 0], 'gemella', 'seed ' + seed)
+      assert.equal(new Set(options).size, 3)
+      if (campaign) assert.deepEqual(options.map(rarity), [0, 1, 2])
+      alternatives.add(options.filter((id) => id !== 'gemella').join())
+      // Ranking choices must never take an extra random draw from the battle.
+      const baseline = Random.make(seed)
+      baseline.shuffle(upgradeIds.filter((id) => id !== 'traccianti'))
+      assert.equal(rng.integer(0, 100000), baseline.integer(0, 100000))
+    }
+    assert.ok(alternatives.size > 3)
+  }
+})
+
 test('offer: drops capped upgrades and gun-gated ones the loadout cannot use', () => {
   // Plasma/missile/arc/cryo: no rifle, shotgun or cryo slot for gemella.
   const guns = [2, 3, 6, 6]

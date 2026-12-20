@@ -67,6 +67,8 @@ export interface Prop extends Point {
 export interface Incident extends Point {
   kind: 'relay' | 'storm' | 'convoy'
   state: 'waiting' | 'active' | 'won' | 'lost'
+  /** Fraction of the stationary second needed to start a waiting encounter. */
+  link?: number
   progress: number
   seconds: number
 }

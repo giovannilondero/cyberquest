@@ -1,3 +1,4 @@
+import { radio } from './radio.ts'
 import { playStory } from './story.ts'
 import { guardian, guardianNames } from '../sim/guardians.ts'
 import { maps } from '../game.ts'
@@ -222,7 +223,7 @@ export function campaignPicker(profile: Profile, picked: () => void = () => {}) 
     'flat campaign-jump',
     'next',
   )
-  route.append(tally, list, jump)
+  route.append(tally, list, jump, radio(profile))
 
   const brief = el('article', 'campaign-brief')
   brief.setAttribute('aria-live', 'polite')

@@ -1,0 +1,75 @@
+@layer components {
+  .radio-archive {
+    --accent: #ffce75;
+    gap: 16px;
+  }
+  .radio-link,
+  .radio-track,
+  .echo-result {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #ffce75;
+    font: 700 17px/1.1 var(--display);
+    letter-spacing: 0.04em;
+  }
+  .radio-link {
+    padding: 10px;
+    background: linear-gradient(110deg, #ffbd4619, #ffbd4605);
+    border: 1px solid #ffce7555;
+  }
+  .radio-link .meta {
+    margin-left: auto;
+  }
+  .radio-track:enabled:is(:hover, :focus-visible),
+  .radio-link:is(:hover, :focus-visible) {
+    background-color: #ffce7520;
+    border-color: #ffce75;
+  }
+  .radio-tracks {
+    display: grid;
+    gap: 6px;
+  }
+  .radio-track {
+    background: #071016ad;
+    padding: 5px 15px 5px 5px;
+    border: 1px solid var(--line);
+    text-align: left;
+  }
+  .radio-track svg {
+    margin-left: auto;
+  }
+  .radio-track .meta {
+    font-size: 10px;
+    color: var(--muted);
+    display: block;
+    margin-bottom: 3px;
+  }
+  .radio-track:disabled {
+    color: var(--muted);
+    opacity: 1;
+  }
+  .radio-track strong {
+    font-weight: 700;
+  }
+  .radio-art {
+    flex: none;
+    width: 76px;
+    height: 46px;
+    background: repeating-linear-gradient(-50deg, #23333e 0 1px, #141f27 1px 5px);
+  }
+  .radio-track:enabled .radio-art {
+    background-size: 210% 210%;
+  }
+  @media (max-width: 480px) {
+    .radio-archive .sheet-head {
+      flex-wrap: wrap;
+    }
+    .radio-art {
+      width: 50px;
+    }
+    .radio-track:enabled .radio-art {
+      background-size: 340% 210%;
+    }
+  }
+}

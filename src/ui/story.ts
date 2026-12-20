@@ -1,7 +1,8 @@
 import type { Input } from '../input.ts'
+import { recordings } from '../recordings.ts'
 import { getMission } from '../campaign.ts'
 import type { Profile } from '../profile.ts'
-import { acts, artworks, chapter, duration, type Artwork, type Sequence } from '../story.ts'
+import { acts, artworks, chapter, duration, type Artwork, type Scene, type Sequence } from '../story.ts'
 import { signal } from '../audio/signal.ts'
 import { button, el, icon } from './elements.ts'
 import './story.css'
@@ -26,9 +27,27 @@ export function playStory(
   done: () => void = () => {},
   controls?: Pick<Input, 'menu'>,
 ) {
-  const script = chapter(id)[sequence]
+  return playScene(id, chapter(id)[sequence], getMission(id).name, sequence, profile, mode, done, controls)
+}
+
+export function playRecording(id: number, profile: Profile, done: () => void = () => {}) {
+  const track = recordings[id - 1]!
+  return playScene(id, track.scene, track.title, 'recording', profile, 'archive', done)
+}
+
+function playScene(
+  id: number,
+  script: Scene,
+  title: string,
+  sequence: Sequence | 'recording',
+  profile: Profile,
+  mode: Mode,
+  done: () => void,
+  controls?: Pick<Input, 'menu'>,
+) {
   const intro = sequence === 'intro'
   const live = intro && mode === 'squad'
+  const recovered = sequence === 'recording'
   const dialog = el('dialog', 'story')
   const stage = el('div', 'story-stage')
   stage.setAttribute('aria-hidden', 'true')
@@ -36,10 +55,10 @@ export function playStory(
   stage.append(...stills)
   const info = el('div', 'story-heading')
   const act = acts[Math.floor((id - 1) / 5)]
-  const title = getMission(id).name
-  dialog.ariaLabel = (intro ? 'Introduzione' : 'Epilogo') + ' · ' + title
+  const label = recovered ? 'Canale 3' : intro ? 'Introduzione' : 'Epilogo'
+  dialog.ariaLabel = label + ' · ' + title
   info.append(
-    el('div', 'story-act', 'Atto ' + act),
+    el('div', 'story-act', recovered ? 'Canale 3  /  Voci dai rifugi' : 'Atto ' + act),
     el('h2', '', String(id).padStart(2, '0') + ' / ' + title),
   )
   const line = el('div', 'story-line')
@@ -97,6 +116,12 @@ export function playStory(
     if (index + 1 === script.length) finish()
     else show(index + 1)
   }
+  function playCue(elapsed: number) {
+    cancelSignal?.()
+    const cue = script[index]![3]
+    cancelSignal =
+      cue && pausedAt === undefined && !profile.muted ? signal(cue, profile.sfx ** 2, elapsed) : undefined
+  }
   function toggle() {
     if (live) return
     if (pausedAt !== undefined) {
@@ -104,6 +129,7 @@ export function playStory(
       pausedAt = undefined
     } else pausedAt = performance.now()
     const paused = pausedAt !== undefined
+    playCue((performance.now() - started) / 1000)
     image.classList.toggle('paused', paused)
     hold.replaceChildren(icon(paused ? 'play' : 'pause'))
     hold.ariaLabel = paused ? 'Riprendi scena' : 'Pausa scena'
@@ -113,7 +139,7 @@ export function playStory(
     index = i
     started = performance.now()
     if (pausedAt !== undefined) pausedAt = started
-    const [art, voice, words, cue] = script[i]!
+    const [art, voice, words] = script[i]!
     image.dataset.weather =
       art === 'tower' || art === 'harbor' || art === 'bell' ? 'rain' : art === 'forge' ? 'ash' : ''
     stills.forEach((s, j) => s.classList.toggle('show', j === i))
@@ -121,13 +147,12 @@ export function playStory(
     speaker.replaceChildren(icon('radio'), voice)
     speaker.dataset.voice = voice
     text.textContent = words
-    number.textContent = (intro ? 'Trasmissione' : 'Epilogo') + '  ' + (i + 1) + ' / ' + script.length
+    number.textContent = (intro ? 'Trasmissione' : label) + '  ' + (i + 1) + ' / ' + script.length
     previous.disabled = !i
     const last = i === script.length - 1
     const end = mode === 'archive' ? 'Chiudi' : intro ? 'Inizia' : 'Risultati'
     next.replaceChildren(last ? end : 'Avanti', icon(last ? 'next' : 'arrow'))
-    cancelSignal?.()
-    cancelSignal = cue ? signal(cue, profile.muted ? 0 : profile.sfx) : undefined
+    playCue(0)
   }
   function hide() {
     if (document.hidden && pausedAt === undefined) toggle()

@@ -98,6 +98,9 @@ export class Encounter {
     this.site = site
     this.remaining = site.seconds * HZ
   }
+  get linkProgress() {
+    return this.link / HZ
+  }
   kill(enemy: Point) {
     const s = this.site
     if (s.kind === 'convoy' && s.state === 'active' && distance2(s, enemy) <= 16 ** 2) this.units++

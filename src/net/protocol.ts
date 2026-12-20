@@ -15,7 +15,7 @@ import { armors, chips, classes, legs, maps, MOUNT_COUNT } from '../game.ts'
 import type { Controls } from '../game.ts'
 
 /** Bumped whenever the wire format or the lockstep contract changes. */
-export const version = 9
+export const version = 11
 export const path = '/coop'
 export const tickRate = 60
 export const tickMs = 1000 / tickRate

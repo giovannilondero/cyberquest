@@ -3,6 +3,7 @@ import type { Controls, Player } from './game.ts'
 import type { World } from './render/world.ts'
 import { el } from './ui/elements.ts'
 import type { InventoryKey } from './ui/inventory.ts'
+import type { Device } from './ui/coaching.ts'
 import { reticle } from './ui/reticle.ts'
 
 function stick(parent: HTMLElement, side: 'left' | 'right') {
@@ -52,6 +53,7 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     hack: ['e'],
     gear: ['f'],
     inventory: ['i'],
+    map: ['m'],
     pause: ['Escape', 'p'],
     one: ['1'],
     two: ['2'],
@@ -67,6 +69,7 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     next: ['rightBumper'],
     previous: ['leftBumper'],
     inventory: ['select'],
+    map: ['dpadUp'],
     pause: ['start'],
   })
   const left = stick(hud, 'left'),
@@ -95,6 +98,25 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
   }
   const stop = new AbortController()
   const opts = { signal: stop.signal }
+  const activity = {
+    device: (matchMedia('(pointer:coarse)').matches ? 'touch' : 'keyboard') as Device,
+    moved: false,
+    fired: false,
+  }
+  window.addEventListener(
+    'keydown',
+    () => {
+      activity.device = 'keyboard'
+    },
+    opts,
+  )
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      activity.device = e.pointerType === 'touch' ? 'touch' : 'keyboard'
+    },
+    opts,
+  )
   function point(e: PointerEvent) {
     mouse = true
     directional = false
@@ -165,6 +187,8 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
   }
   return {
     clear,
+    activity,
+    confirmHit: sight.confirm,
     weapon: (index: number) => {
       weapon = index
     },
@@ -224,10 +248,30 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
         hack: active && (hack || actions.hack.pressed || buttons.hack.pressed),
         gear: active && (gear || actions.gear.pressed || buttons.gear.pressed),
       }
+      if (active) {
+        if (
+          analog.x ||
+          analog.y ||
+          gamepad.vectors.move.x ||
+          gamepad.vectors.move.y ||
+          buttons.hack.pressed ||
+          buttons.dash.pressed ||
+          buttons.gear.pressed ||
+          buttons.next.pressed ||
+          buttons.previous.pressed ||
+          buttons.inventory.pressed ||
+          buttons.map.pressed ||
+          buttons.pause.pressed
+        )
+          activity.device = 'gamepad'
+        activity.moved ||= !!(controls.x || controls.z)
+        activity.fired ||= controls.fire
+      }
       choice = -1
       tapped = dash = hack = gear = false
       return {
         controls,
+        map: active && (buttons.map.pressed || actions.map.pressed),
         inventory: active && (buttons.inventory.pressed || actions.inventory.pressed),
         pause: active && (actions.pause.pressed || buttons.pause.pressed),
       }

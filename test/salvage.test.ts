@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Random } from '@typeonce/ritmo'
 import { missions, getMission } from '../src/campaign.ts'
-import { standard } from '../src/game.ts'
+import { neutral, standard } from '../src/game.ts'
 import { type Incident, TILE } from '../src/mission.ts'
 import { Battle } from '../src/sim/battle.ts'
 import { HZ } from '../src/sim/catalog.ts'
@@ -12,12 +12,16 @@ import { planLandmarks } from '../src/render/terrain/landmarks.ts'
 import { heightFn } from '../src/render/terrain/surface.ts'
 import { theme } from '../src/render/terrain/theme.ts'
 
-function squad(id = 1, seed = 11) {
+function squad(id = 1, seed = 11, count = 2) {
   const battle = new Battle({
     mission: id,
     map: getMission(id).map,
     seed,
-    pilots: [1, 2].map((id) => ({ id, name: 'Test' + id, loadout: standard })),
+    pilots: Array.from({ length: count }, (_, i) => ({
+      id: i + 1,
+      name: 'Test' + (i + 1),
+      loadout: standard,
+    })),
   })
   const expedition = battle.expedition!
   const rng = Random.make(seed)
@@ -64,8 +68,8 @@ test('landmark footprints leave the route open in all 30 missions', () => {
   }
 })
 
-function atSite(kind: Incident['kind']) {
-  const setup = squad()
+function atSite(kind: Incident['kind'], count = 2) {
+  const setup = squad(1, 11, count)
   const { site, pilot, battle, expedition, rng } = setup
   site.kind = kind
   pilot.x = site.x
@@ -81,27 +85,146 @@ function atSite(kind: Incident['kind']) {
   assert.equal(site.state, 'waiting')
   tick(1)
   assert.equal(site.state, 'active')
-  return { ...setup, tick }
-}
-for (const kind of ['storm', 'relay', 'convoy'] as const)
-  test(kind + ' side encounter rewards both pilots once without completing the mission', () => {
-    const { battle, expedition, site, tick } = atSite(kind)
+  function complete() {
     if (kind === 'convoy') {
       assert.ok(battle.enemies.length)
       for (let i = 0; i < 5; i++) expedition.kill({ ...site, kind: 'swarm' })
       tick(1)
-    } else {
-      if (kind === 'storm') {
-        const p = battle.players[0]!
-        for (const side of [1, -1, 1, -1]) {
-          assert.ok(expedition.fields.view().some((h) => h.radius === 2.4))
-          p.x = site.x + side * 3
-          tick(2 * HZ)
-        }
-        assert.ok(!p.downed)
-      } else tick(6 * HZ)
-    }
+    } else if (kind === 'storm') {
+      for (const side of [1, -1, 1, -1]) {
+        assert.ok(expedition.fields.view().some((h) => h.radius === 2.4))
+        pilot.x = site.x + side * 3
+        tick(2 * HZ)
+      }
+      assert.ok(!pilot.downed)
+    } else tick(6 * HZ)
     assert.equal(site.state, 'won')
+  }
+  return { ...setup, tick, complete }
+}
+
+test('the link meter is a snapshot, resets on movement, and disappears at activation', () => {
+  const { battle, expedition, site, pilot, rng } = squad()
+  Object.assign(pilot, { x: site.x, z: site.z })
+  const tick = (n: number) => {
+    for (let i = 0; i < n; i++) expedition.tick(battle, rng)
+    return expedition.view().incident!
+  }
+  const half = tick(HZ / 2)
+  assert.equal(half.link, 0.5)
+  assert.equal(half.progress, 0)
+  pilot.move.z = 1
+  assert.equal(tick(1).link, 0)
+  pilot.move.z = 0
+  assert.equal(tick(HZ - 1).link, (HZ - 1) / HZ)
+  assert.equal(tick(1).link, undefined)
+  assert.equal(site.state, 'active')
+  assert.equal(half.link, 0.5)
+})
+
+for (const kind of ['relay', 'storm'] as const)
+  test(kind + ' reward survives revival and stacks once with earlier and later modules', () => {
+    const { battle, tick, rng, complete } = atSite(kind)
+    const [pilot, mate] = battle.players
+    assert.ok(pilot && mate)
+    const base = pilot.mods.dashCooldown
+    const module = kind === 'relay' ? 'condensatore' : 'propulsori'
+    battle.grant(pilot, module)
+    battle.hurt(mate, mate.hp)
+    for (const p of battle.players) {
+      p.breach = 0
+      p.dashCd = 20
+    }
+    complete()
+    assert.equal(mate.hp, 0)
+    battle.revive(mate)
+    battle.grant(mate, module)
+    tick(1)
+    for (const p of battle.players) {
+      assert.deepEqual(p.upgrades, [module])
+      assert.equal(p.dashCd, kind === 'storm' ? 0 : 20)
+      assert.equal(p.breach, kind === 'relay' ? 1 : 0)
+      if (kind === 'relay') battle.hack(p)
+      else battle.command({ ...neutral, id: p.pilot.id, dash: true })
+    }
+    if (kind === 'relay') {
+      for (let i = 0; i < HZ; i++) battle.pilots(rng)
+      for (const p of battle.players) assert.ok(Math.abs(p.breach - 0.05) < 1e-8)
+    } else {
+      for (const p of battle.players) assert.equal(p.dashCd, Math.round(base * 0.75 * 0.85 * HZ))
+    }
+  })
+
+test('a secured convoy deploys one extra 24 s turret at the guardian without consuming gear', () => {
+  const { battle, expedition, pilot, tick, complete } = atSite('convoy')
+  complete()
+  assert.equal(expedition.view().turrets.length, 0)
+  pilot.gear = 'medkit'
+  battle.enemies.length = 0
+  expedition.stage = 'hunt'
+  expedition.level = 10
+  Object.assign(pilot, expedition.boss)
+  tick(1)
+  assert.equal(expedition.stage, 'boss')
+  assert.equal(pilot.gear, 'medkit')
+  tick(12)
+  assert.equal(expedition.view().turrets.length, 1)
+  assert.ok(battle.bullets.some((b) => b.kind === 'minigun' && b.owner === pilot.pilot.id))
+  tick(24 * HZ - 12)
+  assert.equal(expedition.view().turrets.length, 0)
+})
+
+test('both convoy flanks have an unobstructed shot in every guardian arena', () => {
+  for (const m of missions)
+    for (const side of [-1, 1]) {
+      const { battle, expedition, site, pilot, rng } = squad(m.id)
+      site.kind = 'convoy'
+      site.state = 'won'
+      expedition.stage = 'hunt'
+      const { boss, terrain } = expedition
+      pilot.x = boss.x + side * 7
+      pilot.z = boss.z
+      expedition.tick(battle, rng)
+      const [gun] = expedition.view().turrets
+      assert.ok(gun)
+      assert.equal(gun.x, boss.x - side * TILE)
+      assert.ok(!terrain.blocked(gun.x, gun.z, 1))
+      assert.ok(terrain.clear(gun, boss, 0.15))
+    }
+})
+
+test('a pilot at the guardian cannot cancel an active relay while a teammate holds it', () => {
+  const { battle, expedition, site, tick } = atSite('relay')
+  expedition.stage = 'hunt'
+  Object.assign(battle.players[1]!, expedition.boss)
+  tick(1)
+  assert.equal(expedition.stage, 'hunt')
+  assert.equal(site.state, 'active')
+  tick(6 * HZ)
+  assert.equal(site.state, 'won')
+  assert.equal(expedition.stage, 'boss')
+})
+
+test('the whole living squad can leave an active encounter for the guardian', () => {
+  for (const mode of ['solo', 'together', 'downed']) {
+    const { battle, expedition, site, pilot, tick } = atSite('relay', mode === 'solo' ? 1 : 2)
+    expedition.stage = 'hunt'
+    Object.assign(pilot, expedition.boss)
+    const mate = battle.players[1]
+    if (mate) {
+      if (mode === 'downed') battle.hurt(mate, mate.hp)
+      else Object.assign(mate, expedition.boss)
+    }
+    tick(1)
+    assert.equal(site.state, 'lost')
+    assert.equal(expedition.stage, 'boss')
+    assert.equal(pilot.mods.breachRegen, 0)
+  }
+})
+for (const kind of ['storm', 'relay', 'convoy'] as const)
+  test(kind + ' side encounter rewards both pilots once without completing the mission', () => {
+    const { battle, expedition, site, tick, complete } = atSite(kind)
+    complete()
     assert.equal(site.progress, 1)
     assert.equal(expedition.stage, 'explore')
     assert.ok(expedition.xp >= 50)

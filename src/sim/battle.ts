@@ -3,11 +3,23 @@ import { Angle } from '@typeonce/ritmo-math'
 import { getMission } from '../campaign.ts'
 import type { Gear, Point } from '../mission.ts'
 import { evolved, offer } from './evolution.ts'
-import { guardian, barrage } from './guardians.ts'
+import { guardian, barrage, barrageCycle, openingSalvo } from './guardians.ts'
 import { signature } from './signatures.ts'
 import { ExpeditionDirector } from './expedition.ts'
 import { Rack } from './rack.ts'
-import type { Biome, Bullet, Command, Enemy, GameEvent, Loadout, Pilot, Player, Run, View } from '../game.ts'
+import type {
+  Biome,
+  Bullet,
+  Command,
+  DamageCause,
+  Enemy,
+  GameEvent,
+  Loadout,
+  Pilot,
+  Player,
+  Run,
+  View,
+} from '../game.ts'
 import {
   ARENA,
   BOSS_WAVE,
@@ -89,6 +101,8 @@ export interface PlayerState {
   flash: number
   recoil: number
   weapon: number
+  echoes: number
+  echoUntil: number
   breach: number
   revive: number
   kills: number
@@ -107,6 +121,7 @@ export interface PlayerState {
   mercy: number
   protection: number
   downed: boolean
+  downedBy?: DamageCause
   mods: Mods
 }
 
@@ -136,6 +151,7 @@ interface EnemyState {
   seed: number
   spin: number
   burst: number
+  openingVolley?: boolean
   dashLeft: number
   // boss only
   phase: number
@@ -299,6 +315,8 @@ export class Battle {
         flash: 0,
         recoil: 0,
         weapon: 0,
+        echoes: 0,
+        echoUntil: 0,
         breach: 1,
         revive: 0,
         kills: 0,
@@ -370,6 +388,7 @@ export class Battle {
     p.dashVx = dx * burst
     p.dashVz = dz * burst
     p.dashLeft = ticks(0.18)
+    p.echoUntil = this.tick + p.dashLeft
     p.iframes = ticks(p.mods.iframes)
     p.dashTotal = ticks(p.mods.dashCooldown * (this.expedition?.mission.element === 'ice' ? 0.7 : 1))
     p.dashCd = p.dashTotal
@@ -380,6 +399,10 @@ export class Battle {
   hack(p: PlayerState): void {
     if (p.breach < 1) return
     p.breach = 0
+    this.releasePulse(p)
+  }
+
+  private pulseRadius(p: PlayerState) {
     // Two different pilots can link overlapping pulses for one second.
     // Use the unboosted radius for the next link so a chain cannot grow forever.
     const last = this.pulse
@@ -389,24 +412,28 @@ export class Battle {
       this.tick - last.tick <= HZ &&
       last.id !== p.pilot.id &&
       (last.x - p.x) ** 2 + (last.z - p.z) ** 2 <= (last.radius + radius) ** 2
-    const r = linked ? radius * 1.5 : radius
+    return linked ? radius * 1.5 : radius
+  }
+
+  private releasePulse(p: PlayerState): void {
+    const r = this.pulseRadius(p)
+    const radius = p.mods.hackRadius
+    const last = this.pulse
     this.pulse = { tick: this.tick, id: p.pilot.id, x: p.x, z: p.z, radius }
-    if (linked) this.emit('chain', p.x, p.z, r, p.pilot.id)
+    if (last && r > radius)
+      this.events.push({
+        kind: 'chain',
+        x: p.x,
+        z: p.z,
+        tx: last.x,
+        tz: last.z,
+        value: r,
+        playerId: p.pilot.id,
+      })
     const role = roles[p.pilot.loadout.role]
     for (const b of this.bullets) {
       if (b.kind !== 'hostile' || (b.x - p.x) ** 2 + (b.z - p.z) ** 2 > r * r) continue
-      const target = this.nearestEnemy(b.x, b.z)
-      const a = target ? heading(target.x - b.x, target.z - b.z) : heading(b.x - p.x, b.z - p.z)
-      b.kind = 'hacked'
-      b.owner = p.pilot.id
-      b.damage = 14 * p.mods.damage * role.hackDamage
-      b.vx = dirX(a) * 26
-      b.vz = dirZ(a) * 26
-      b.homing = 3
-      b.accel = 0
-      b.maxSpeed = 26
-      b.life = ticks(2)
-      b.radius = Math.max(b.radius, 0.3)
+      this.reflect(b, p)
     }
     for (const e of this.enemies.slice()) {
       if ((e.x - p.x) ** 2 + (e.z - p.z) ** 2 > (r + e.radius) ** 2) continue
@@ -416,6 +443,21 @@ export class Battle {
       this.damageEnemy(e, 45 * p.mods.damage * role.hackDamage, p.pilot.id, e.x - p.x, e.z - p.z)
     }
     this.emit('hack', p.x, p.z, r, p.pilot.id)
+  }
+
+  private reflect(b: BulletState, p: PlayerState) {
+    const target = this.nearestEnemy(b.x, b.z)
+    const a = target ? heading(target.x - b.x, target.z - b.z) : heading(b.x - p.x, b.z - p.z)
+    b.kind = 'hacked'
+    b.owner = p.pilot.id
+    b.damage = 14 * p.mods.damage * roles[p.pilot.loadout.role].hackDamage
+    b.vx = dirX(a) * 26
+    b.vz = dirZ(a) * 26
+    b.homing = 3
+    b.accel = 0
+    b.maxSpeed = 26
+    b.life = ticks(2)
+    b.radius = Math.max(b.radius, 0.3)
   }
 
   private choose(p: PlayerState, choice: number): void {
@@ -476,7 +518,7 @@ export class Battle {
           p.quiet = p.fire ? 0 : p.quiet + 1
           if (p.quiet > 2 * HZ && p.quiet % (HZ / 2) === 0) p.hp = Math.min(p.maxHp, p.hp + 1)
         }
-        if (p.poison > 0 && --p.poison % HZ === 0 && this.hurt(p, 3, 'ambient') && p.downed) continue
+        if (p.poison > 0 && --p.poison % HZ === 0 && this.hurt(p, 3, 'poison') && p.downed) continue
         if (element === 'water') {
           vx *= 0.85
           vz *= 0.85
@@ -805,6 +847,7 @@ export class Battle {
     if (!this.expedition) this.bullets = []
     for (const p of this.players) {
       p.dashLeft = 0
+      p.echoUntil = 0
       p.rack.reset()
       p.dashCd = 0
       if (!this.expedition && p.downed) {
@@ -1000,7 +1043,11 @@ export class Battle {
         )
         if (e.burst > 0) {
           e.burst--
-          if (e.burst % 7 === 0) this.hostile(e.x, e.z, aim + random.range(-0.05, 0.05), 11)
+          if (e.burst % 7 === 0) {
+            // Only the introductory burst gives a longer window to reflect all three shots.
+            this.hostile(e.x, e.z, aim + random.range(-0.05, 0.05), e.openingVolley ? 7.5 : 11)
+            if (e.burst === 0) e.openingVolley = false
+          }
         }
         if (!this.attackReady(e)) break
         if (biome === 'rain') e.burst = 21
@@ -1127,7 +1174,8 @@ export class Battle {
 
   private shockwave(x: number, z: number, radius: number, damage: number): void {
     this.emit('blast', x, z, radius, -1)
-    for (const p of this.players) if ((p.x - x) ** 2 + (p.z - z) ** 2 < radius * radius) this.hurt(p, damage)
+    for (const p of this.players)
+      if ((p.x - x) ** 2 + (p.z - z) ** 2 < radius * radius) this.hurt(p, damage, 'shockwave')
   }
 
   /**
@@ -1195,7 +1243,7 @@ export class Battle {
     if (special) {
       const step = e.slotTicks++
       // Bring the barrels onto target during the wind-up, then commit.
-      if (step % (3 * HZ) < 30) e.locked = heading(t.x - e.x, t.z - e.z)
+      if (step % barrageCycle < 30) e.locked = heading(t.x - e.x, t.z - e.z)
       e.yaw = Angle.turnToward(e.yaw, e.locked, 6 * DT)
       e.charge = barrage(special, phase, step, e.locked, (a, speed, radius, accel) =>
         this.hostile(e.x, e.z, a, speed, { radius, accel, maxSpeed: 12, life: ticks(4.5) }),
@@ -1339,12 +1387,13 @@ export class Battle {
 
   /** Environmental damage neither consumes nor grants post-hit immunity.
    * Dashes and protected transitions still cover all damage sources. */
-  hurt(p: PlayerState, damage: number, source: 'impact' | 'ambient' = 'impact'): boolean {
+  hurt(p: PlayerState, damage: number, source: DamageCause = 'contact'): boolean {
     if (p.downed || p.iframes > 0 || p.protection > 0 || this.phase !== 'fight') return false
-    if (source === 'impact' && p.mercy > 0) return false
+    const impact = source === 'shot' || source === 'contact' || source === 'shockwave'
+    if (impact && p.mercy > 0) return false
     p.hp -= damage
     p.flash = FLASH
-    if (source === 'impact') p.mercy = ticks(0.6)
+    if (impact) p.mercy = ticks(0.6)
     this.emit('hurt', p.x, p.z, damage, p.pilot.id)
     if (p.hp <= 0 && p.phoenix) {
       p.phoenix = false
@@ -1356,6 +1405,7 @@ export class Battle {
     if (p.hp <= 0) {
       p.hp = 0
       p.downed = true
+      p.downedBy = source
       p.poison = 0
       p.revive = 0
       p.dashLeft = 0
@@ -1430,6 +1480,7 @@ export class Battle {
     // Bullets born during this pass (shrapnel, lava pops) collect here and move next tick.
     this.bullets = []
     const keep: BulletState[] = []
+    const echoes: PlayerState[] = []
     const element = this.expedition?.mission.element
     const wind = Math.floor(this.tick / (10 * HZ)) % 4
     for (const b of current) {
@@ -1473,11 +1524,14 @@ export class Battle {
         if (b.kind === 'plasma' || b.kind === 'missile') this.explode(b)
         continue
       }
-      if (b.kind === 'hostile' ? this.hitPlayers(b) : this.hitEnemies(b)) continue
+      if (b.kind === 'hostile' ? this.hitPlayers(b, echoes) : this.hitEnemies(b)) continue
       keep.push(b)
     }
     const merged = [...keep, ...this.bullets]
     this.bullets = (this.purged ? merged.filter((b) => b.kind !== 'hostile') : merged).slice(0, MAX_BULLETS)
+    // Resolve only after merging: the pulse must see shots on both sides
+    // of the intercepted one, including shots already advanced this tick.
+    for (const p of echoes) this.releasePulse(p)
   }
 
   private purged = false
@@ -1514,12 +1568,22 @@ export class Battle {
     b.vz = dirZ(a) * speed
   }
 
-  private hitPlayers(b: BulletState): boolean {
+  private hitPlayers(b: BulletState, echoes: PlayerState[]): boolean {
     for (const p of this.players) {
       if (p.downed) continue
       const d2 = (p.x - b.x) ** 2 + (p.z - b.z) ** 2
       const r = PLAYER_RADIUS + b.radius
-      if (d2 < r * r && this.hurt(p, b.damage)) {
+      // Only a direct collision during the burst counts. The longer
+      // invulnerability tail, grazes and post-hit mercy cannot parry.
+      if (d2 < r * r && this.tick < p.echoUntil) {
+        p.echoUntil = 0
+        const beat = (p.echoes++ % 3) + 1
+        this.reflect(b, p)
+        this.emit('echo', b.x, b.z, beat, p.pilot.id)
+        if (beat === 3) echoes.push(p)
+        return false
+      }
+      if (d2 < r * r && this.hurt(p, b.damage, 'shot')) {
         if (!p.downed && !p.protection && this.expedition?.mission.element === 'toxin') p.poison = 4 * HZ
         return true
       }
@@ -1642,6 +1706,13 @@ export class Battle {
 
   // ── View ──────────────────────────────────────────────────────────────
 
+  private guardianView(e: EnemyState) {
+    // slotTicks already points to the next tick, even on the last charge frame.
+    const opening =
+      e.invuln || e.stun ? undefined : openingSalvo(this.expedition?.mission.id, e.slotTicks - 1, e.locked)
+    return { phase: e.phase, shieldSeconds: e.invuln / HZ, ...(opening ? { opening } : {}) }
+  }
+
   view(): View {
     return {
       ...(this.expedition ? { expedition: this.expedition.view() } : {}),
@@ -1654,6 +1725,7 @@ export class Battle {
         id: p.pilot.id,
         name: p.pilot.name,
         ...(this.expedition ? { credits: p.credits, prices: prices.slice(0, p.options.length) } : {}),
+        ...(p.downed && p.downedBy ? { downedBy: p.downedBy } : {}),
         ...(p.poison ? { poison: Math.ceil(p.poison / HZ) } : {}),
         ...(p.gear ? { gear: p.gear } : {}),
         loadout: { ...p.pilot.loadout, guns: [...p.rack.guns] },
@@ -1669,7 +1741,9 @@ export class Battle {
         recoil: p.recoil / RECOIL,
         weapon: p.weapon,
         dash: p.dashTotal > 0 ? 1 - p.dashCd / p.dashTotal : 1,
+        echoes: p.echoes,
         breach: p.breach,
+        breachRadius: this.pulseRadius(p),
         revive: p.revive / REVIVE,
         dodging: p.iframes > 0,
         kills: p.kills,
@@ -1687,6 +1761,7 @@ export class Battle {
         maxHp: e.maxHp,
         flash: e.flash / FLASH,
         charge: e.charge,
+        ...(e.kind === 'boss' ? { guardian: this.guardianView(e) } : {}),
         ...(e.frost > 0 ? { frost: e.frost / HZ } : {}),
       })),
       bullets: this.bullets.map((b): Bullet => ({

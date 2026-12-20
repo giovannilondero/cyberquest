@@ -26,6 +26,7 @@ test('persist the loadout and local records independently of the defaults', () =
   assert.equal(profile.weapon, 0)
   profile.scenes = false
   profile.introduced = [1, 4]
+  profile.recordings = [6, 1]
   profile.zoom = 125
   profile.wins = 2
   assert.equal(save(profile), true)
@@ -94,6 +95,7 @@ test('profiles saved before the campaign migrate without losing anything', () =>
     zoom: 110,
     scenes: true,
     introduced: [],
+    recordings: [],
     loadout: { ...old.loadout, guns: [2], chip: 'none' },
     mission: 1,
     completed: [],
@@ -136,6 +138,8 @@ test('invalid campaign fields are rejected like any other corrupt value', () => 
     { ...fresh, completed: [3, 3] },
     { ...fresh, completed: [2.5] },
     { ...fresh, completed: 'all' },
+    { ...fresh, recordings: [1, 1] },
+    { ...fresh, recordings: [7] },
     { ...fresh, loadout: { ...fresh.loadout, guns: [] } },
     { ...fresh, loadout: { ...fresh.loadout, guns: [8] } },
     { ...fresh, loadout: { ...fresh.loadout, guns: [-1] } },

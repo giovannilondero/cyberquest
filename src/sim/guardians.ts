@@ -16,6 +16,17 @@ export function guardian(mission?: number) {
 }
 export const guardianNames = { forge: 'Forgia', eclipse: 'Eclisse' } as const
 type Guardian = keyof typeof guardianNames
+export const barrageCycle = 3 * HZ
+const windup = 42
+
+/** Project only the first salvo of the current cycle. The rendering code can
+ * run barrage at that exact step without replaying any combat or RNG. */
+export function openingSalvo(mission: number | undefined, step: number, angle: number) {
+  const kind = guardian(mission)
+  const elapsed = step % barrageCycle
+  if (!kind || step < 0 || elapsed >= windup) return
+  return { kind, angle, release: step - elapsed + windup } as const
+}
 
 /** A cycle alternates between a sustained sweep and a short volley.
  * The next angle locks before release, leaving a gap to dodge into. */
@@ -26,10 +37,10 @@ export function barrage(
   locked: number,
   fire: (angle: number, speed: number, radius: number, acceleration: number) => void,
 ) {
-  const cycle = Math.floor(tick / (3 * HZ))
-  const elapsed = tick % (3 * HZ)
-  if (elapsed < 42) return elapsed / 42
-  const t = elapsed - 42
+  const cycle = Math.floor(tick / barrageCycle)
+  const elapsed = tick % barrageCycle
+  if (elapsed < windup) return elapsed / windup
+  const t = elapsed - windup
   if (kind === 'forge') {
     // Siege cannons cross the locked line. Between sweeps they fire
     // a pair of converging walls with a safe lane down the middle.

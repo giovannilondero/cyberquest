@@ -210,3 +210,18 @@ test('steering and sentry target the visible enemy instead of a closer one acros
   for (let i = 0; i < 12; i++) run.tick(b, rng)
   assert.ok(b.bullets.some((shot) => shot.owner === 1))
 })
+
+test('starting the Portovecchio terminal early brings reinforcements on the objective timer', () => {
+  const { b, run, rng, p } = expedition()
+  const terminal = run.view().objectives.find((o) => o.kind === 'hack')!
+  p.x = terminal.x
+  p.z = terminal.z
+  for (let i = 0; i < 15; i++) run.tick(b, rng)
+  const before = b.enemies.length
+  run.tick(b, rng)
+  assert.ok(b.enemies.length > before)
+  assert.equal(
+    b.enemies.some((e) => e.openingVolley),
+    false,
+  )
+})

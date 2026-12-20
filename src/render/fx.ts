@@ -1,7 +1,10 @@
 import type * as THREE from 'three'
 import type { Turret } from '../mission.ts'
-import type { Bullet, Enemy, GameEvent, Player, View } from '../game.ts'
+import type { Biome, Bullet, Enemy, GameEvent, Player, View } from '../game.ts'
 import { Decals, G, S, Sprites } from './fx/batch.ts'
+import { kinds, enemyStats } from '../sim/catalog.ts'
+import { createWarnings } from './fx/warnings.ts'
+import { createManeuvers } from './fx/maneuvers.ts'
 import { createFinale } from './fx/finale.ts'
 import { Particles, Rings, type Rgb } from './fx/pools.ts'
 
@@ -72,18 +75,6 @@ const chestY: Record<Enemy['kind'], number> = {
   mortar: 1.2,
   swarm: 0.45,
 }
-const laneLength: Record<Enemy['kind'], number> = {
-  crawler: 4,
-  spitter: 6,
-  brute: 7.5,
-  wisp: 5,
-  boss: 9,
-  reaper: 3.5,
-  sniper: 22,
-  mortar: 9,
-  swarm: 2.5,
-}
-
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v)
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a)
 const hash = (n: number): number => {
@@ -143,17 +134,11 @@ interface Track {
   acc: number // seconds since the last trail puff
 }
 
-interface Dash {
-  t: number
-  lx: number
-  lz: number
-  acc: number
-}
-
 export function createEffects(
   scene: THREE.Scene,
   high: boolean,
   onPilotShot?: (event: GameEvent) => void,
+  biome?: Biome,
 ): Effects {
   let previousTurrets: readonly Turret[] | undefined
   const q = high ? 1 : 0.5
@@ -172,7 +157,8 @@ export function createEffects(
 
   const tracks = new Map<number, Track>()
   const spare: Track[] = []
-  const dashes = new Map<number, Dash>()
+  const warnings = createWarnings(ground, biome)
+  const maneuvers = createManeuvers(sparks, rings, high)
   /** Full kill explosions this emit; a mass swarm death falls back to pops. */
   let blasts = 0
   let hits = 0
@@ -1071,10 +1057,11 @@ export function createEffects(
   }
 
   const kill = (ev: GameEvent): void => {
-    const e = nearestEnemy(ev.x, ev.z, 2.5)
-    const kind = e?.kind ?? 'crawler'
-    const r = e?.radius ?? 0.7
-    if (kind === 'swarm' || blasts >= 6) {
+    // Kills carry the victim's kind. A nearby survivor can be a different
+    // species, especially in a swarm or on the last tick of a boss fight.
+    const kind = kinds[ev.value] ?? 'crawler'
+    const r = enemyStats[kind].radius
+    if (kind === 'swarm' || (blasts >= 6 && kind !== 'boss')) {
       pop(ev.x, ev.z, kind === 'swarm' ? 0.55 : clamp(0.4 + r * 0.4, 0.5, 1))
       return
     }
@@ -1172,13 +1159,6 @@ export function createEffects(
         drag: 0.9,
       })
     }
-  }
-
-  const dash = (ev: GameEvent): void => {
-    dashes.set(ev.playerId, { t: 0.3, lx: ev.x, lz: ev.z, acc: 1 })
-    flare(ev.x, 0.9, ev.z, 0.7, CYAN, 1.4, 0.08)
-    rings.add({ x: ev.x, z: ev.z, r0: 0.3, r1: 1.7, life: 0.3, c: CYAN_HOT, a: 1.1, th: 0.06 })
-    rings.add({ x: ev.x, z: ev.z, r0: 1.2, life: 0.15, c: CYAN, a: 0.5, shape: G.pool })
   }
 
   const hack = (ev: GameEvent): void => {
@@ -1927,9 +1907,8 @@ export function createEffects(
 
   const chargeTell = (e: Enemy, dt: number): void => {
     const c = clamp(e.charge, 0, 1)
-    if (c < 0.02) return
+    if (c <= 0 || e.frost || e.guardian?.shieldSeconds) return
     const r = e.radius
-    const blink = c > 0.8 ? (Math.sin(now * 45) > 0 ? 1 : 0.45) : 1
     const fx = Math.sin(e.yaw)
     const fz = Math.cos(e.yaw)
     const cy = chestY[e.kind]
@@ -1947,7 +1926,7 @@ export function createEffects(
       HOSTILE[0],
       HOSTILE[1],
       HOSTILE[2],
-      (0.6 + 1.4 * c) * blink,
+      0.6 + 1.4 * c,
       (0.18 + 0.45 * c) * scale,
       S.orb,
       0,
@@ -1980,63 +1959,12 @@ export function createEffects(
         HOSTILE_HOT[0],
         HOSTILE_HOT[1],
         HOSTILE_HOT[2],
-        (c - 0.6) * 3.5 * blink,
+        (c - 0.6) * 3.5,
         (0.5 + r * 0.4) * c * 1.4,
         S.flare,
         0,
         now * 0.3,
       )
-    const rr = r * (1.15 + 2.4 * (1 - c))
-    ground.push(
-      e.x,
-      0.035,
-      e.z,
-      HOSTILE[0],
-      HOSTILE[1],
-      HOSTILE[2],
-      0.9 * c * blink,
-      rr,
-      G.ring,
-      0.05 / rr,
-      0,
-    )
-    ground.push(e.x, 0.03, e.z, HOSTILE[0], HOSTILE[1], HOSTILE[2], 0.25 * c, r * 1.8, G.pool, 0, 0)
-    const lane = laneLength[e.kind]
-    const sx = e.x + fx * r
-    const sz = e.z + fz * r
-    glow.push(
-      sx + fx * lane,
-      0.07,
-      sz + fz * lane,
-      -fx * lane,
-      0,
-      -fz * lane,
-      HOSTILE[0],
-      HOSTILE[1],
-      HOSTILE[2],
-      0.28 * c,
-      0.06,
-      S.spark,
-      0,
-      0,
-    )
-    const f = lane * c
-    glow.push(
-      sx + fx * f,
-      0.07,
-      sz + fz * f,
-      -fx * f,
-      0,
-      -fz * f,
-      HOSTILE_HOT[0],
-      HOSTILE_HOT[1],
-      HOSTILE_HOT[2],
-      1.1 * c * blink,
-      0.07,
-      S.spark,
-      0.6,
-      0,
-    )
     if (c > 0.15 && Math.random() < dt * (10 + 50 * c) * q) {
       const a = rnd(0, TAU)
       const u = rnd(-0.6, 0.8)
@@ -2092,20 +2020,6 @@ export function createEffects(
         })
       }
     }
-  }
-
-  /** Mortar crews mark where the round will land: a closing reticle at range. */
-  const mortarMark = (e: Enemy): void => {
-    const c = clamp(e.charge, 0, 1)
-    if (c < 0.05) return
-    const d = laneLength.mortar
-    const x = e.x + Math.sin(e.yaw) * d
-    const z = e.z + Math.cos(e.yaw) * d
-    const blink = c > 0.8 ? (Math.sin(now * 40) > 0 ? 1 : 0.4) : 1
-    const rr = 0.6 + 2.2 * (1 - c)
-    ground.push(x, 0.04, z, HOSTILE[0], HOSTILE[1], HOSTILE[2], 0.9 * c * blink, rr, G.ring, 0.06 / rr, 0)
-    ground.push(x, 0.035, z, HOSTILE[0], HOSTILE[1], HOSTILE[2], 0.7 * c, 2, G.sigil, 0, c)
-    ground.push(x, 0.03, z, HOSTILE[0], HOSTILE[1], HOSTILE[2], 0.25 * c, 2.4, G.pool, 0, 0)
   }
 
   // --------------------------------------------------------------- players
@@ -2230,83 +2144,6 @@ export function createEffects(
     }
   }
 
-  const updateDashes = (view: View, dt: number): void => {
-    for (const [id, d] of dashes) {
-      d.t -= dt
-      let p: Player | undefined
-      for (const c of view.players) if (c.id === id) p = c
-      if (p === undefined || d.t <= 0) {
-        dashes.delete(id)
-        continue
-      }
-      const mx = p.x - d.lx
-      const mz = p.z - d.lz
-      const m = Math.hypot(mx, mz)
-      if (m > 0.04) {
-        sparks.add({
-          x: p.x,
-          y: 0.12,
-          z: p.z,
-          ax: -mx,
-          ay: 0,
-          az: -mz,
-          life: 0.35,
-          size: 0.16,
-          c: CYAN_HOT,
-          c1: CYAN,
-          a: 1.1,
-          shape: S.spark,
-          tail: 0.2,
-          fade: 1.3,
-        })
-        d.acc += dt
-        if (d.acc >= 0.028) {
-          d.acc = 0
-          sparks.add({
-            x: p.x,
-            y: 0.2,
-            z: p.z,
-            ax: 0,
-            ay: 1.8,
-            az: 0,
-            life: 0.32,
-            size: 0.42,
-            c: CYAN_HOT,
-            c1: [0.1, 0.2, 1],
-            a: 0.9,
-            shape: S.ghost,
-            tail: 0,
-            fade: 1.4,
-          })
-        }
-        const px = -mz / m
-        const pz = mx / m
-        for (let i = 0; i < Math.round(2 * q) + 1; i++) {
-          const o = rnd(-0.6, 0.6)
-          const l = rnd(1.5, 3)
-          sparks.add({
-            x: p.x + px * o,
-            y: rnd(0.3, 1.9),
-            z: p.z + pz * o,
-            ax: -mx * l,
-            ay: 0,
-            az: -mz * l,
-            life: 0.14,
-            size: 0.018,
-            c: WHITE,
-            c1: CYAN,
-            a: 1.2,
-            shape: S.spark,
-            tail: 1,
-            fade: 1,
-          })
-        }
-      }
-      d.lx = p.x
-      d.lz = p.z
-    }
-  }
-
   const runFinale = createFinale({
     sparks,
     smoke,
@@ -2337,7 +2174,13 @@ export function createEffects(
             kill(ev)
             break
           case 'dash':
-            dash(ev)
+            maneuvers.dash(ev)
+            break
+          case 'echo':
+            maneuvers.echo(ev)
+            break
+          case 'chain':
+            maneuvers.chain(ev)
             break
           case 'hack':
             hack(ev)
@@ -2392,16 +2235,14 @@ export function createEffects(
       for (const b of batches) b.begin()
       if (!inFinale()) {
         updateBullets(view, dt, ext)
-        for (const e of view.enemies) {
-          chargeTell(e, dt)
-          if (e.kind === 'mortar') mortarMark(e)
-        }
+        warnings(view)
+        for (const e of view.enemies) chargeTell(e, dt)
         frost(view, dt)
         for (const p of view.players) {
           if (p.hp <= 0) beacon(p, dt)
           else if (p.id === localId) localMarkers(p)
         }
-        updateDashes(view, dt)
+        maneuvers.update(view)
       }
       sparks.update(dt, glow)
       smoke.update(dt, smokeBatch)
@@ -2419,7 +2260,7 @@ export function createEffects(
       for (const b of batches) b.dispose()
       tracks.clear()
       spare.length = 0
-      dashes.clear()
+      maneuvers.dispose()
       last = undefined
     },
   }

@@ -79,7 +79,9 @@ export interface WeaponDrop {
   x: number
   z: number
 }
+export type DamageCause = 'shot' | 'contact' | 'shockwave' | 'fire' | 'storm' | 'poison'
 export interface Player extends Body, Pilot {
+  downedBy?: DamageCause
   reserve?: number[]
   weaponDrops?: WeaponDrop[]
   recharge?: number[] // fraction of cycle remaining, in mount order
@@ -91,7 +93,10 @@ export interface Player extends Body, Pilot {
   recoil: number // normalized 0..1
   weapon: number
   dash: number
+  /** Hostile shots countered by precise dashes this run. Every third releases a free pulse. */
+  echoes?: number
   breach: number
+  breachRadius: number
   revive: number // ready at 1
   dodging: boolean
   kills: number
@@ -101,6 +106,12 @@ export interface Player extends Body, Pilot {
 export interface Enemy extends Body {
   kind: 'crawler' | 'spitter' | 'brute' | 'wisp' | 'boss' | 'reaper' | 'sniper' | 'mortar' | 'swarm'
   charge: number
+  guardian?: {
+    phase: number
+    shieldSeconds: number
+    /** First salvo during wind-up. Its bearing can differ from the rig's yaw. */
+    opening?: { kind: 'forge' | 'eclipse'; angle: number; release: number }
+  }
   frost?: number // seconds of actual cryo immobilization remaining
 }
 export interface Bullet {
@@ -140,6 +151,7 @@ export interface GameEvent {
     | 'lightning'
     | 'blast'
     | 'graze'
+    | 'echo'
     | 'chain'
   x: number
   z: number

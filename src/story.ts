@@ -19,7 +19,8 @@ export const artworks = [
 ] as const
 export type Artwork = (typeof artworks)[number]
 export type Speaker = 'Hacker' | 'Custode' | 'CQ-07' | 'Ada' | 'Canale 3' | 'Registro' | 'Rifugio'
-export type Beat = readonly [Artwork, Speaker, string, ('knocks' | 'bell')?]
+export type StoryCue = 'knocks' | 'reply' | 'toll' | 'bell' | 'door'
+export type Beat = readonly [Artwork, Speaker, string, StoryCue?]
 export type Scene = readonly [Beat, Beat, ...Beat[]]
 export type Sequence = 'intro' | 'victory'
 interface Chapter {
@@ -275,6 +276,7 @@ export const chapters: readonly Chapter[] = [
         'wood',
         'Hacker',
         'La torre mi restituisce tre colpi. Poi, dalla palude, ne arrivano quattro. È lì che devo andare.',
+        'reply',
       ],
     ],
   },
@@ -494,7 +496,7 @@ export const chapters: readonly Chapter[] = [
         'Hacker',
         'Cerco la procedura manuale. Il Duca teneva un registro perfino delle chiavi delle biciclette.',
       ],
-      ['bell', 'Ada', 'Sbrigati. Qui ad ogni rintocco le squadre morte si rimettono in marcia.'],
+      ['bell', 'Ada', 'Sbrigati. Qui ad ogni rintocco le squadre morte si rimettono in marcia.', 'toll'],
     ],
     victory: [
       [
@@ -665,7 +667,7 @@ export const chapters: readonly Chapter[] = [
     victory: [
       ['bell', 'CQ-07', 'Cessato allarme. Comando restituito ai rifugi. Fine del turno.', 'bell'],
       ['door', 'Ada', 'A Valnera aspettano la bassa marea. Qui al porto abbiamo deciso di aprire.'],
-      ['pilot', 'Hacker', 'Tolgo le cuffie. Stavolta i tre colpi vengono dalla porta di casa.', 'knocks'],
+      ['pilot', 'Hacker', 'Tolgo le cuffie. Stavolta i tre colpi vengono dalla porta di casa.', 'door'],
       ['dawn', 'Ada', 'Apri, fratellino. Ho portato i semi.'],
     ],
   },

@@ -5,6 +5,7 @@
 import { Howl, Howler } from 'howler'
 import type { GameEvent } from '../game.ts'
 import { Voices, follow, pick, plan, specs, type Cue, type Listener } from './plan.ts'
+import { signal } from './signal.ts'
 import { sprite, type Sfx } from './sprites.ts'
 
 export type Track = 'menu' | 'battle' | 'boss' | 'off'
@@ -170,6 +171,11 @@ export const createAudio = (options: AudioOptions = {}): GameAudio => {
 
   // ------------------------------------------------------------ effects
 
+  let cancelEcho: (() => void) | undefined
+  function stopEcho() {
+    cancelEcho?.()
+    cancelEcho = undefined
+  }
   const start = (cue: Cue): void => {
     if (!fx || fx.state() !== 'loaded' || sfxVolume <= 0) return
     const t = now()
@@ -226,6 +232,7 @@ export const createAudio = (options: AudioOptions = {}): GameAudio => {
     volume(m, s) {
       music = curve(m)
       sfxVolume = curve(s)
+      if (!sfxVolume) stopEcho()
       if (playing !== 'off') {
         const d = decks.get(playing)
         if (d && d.id !== null) {
@@ -237,6 +244,7 @@ export const createAudio = (options: AudioOptions = {}): GameAudio => {
 
     track(mode) {
       if (disposed) return
+      if (mode === 'off' || mode === 'menu') stopEcho()
       wanted = mode
       apply()
     },
@@ -250,13 +258,18 @@ export const createAudio = (options: AudioOptions = {}): GameAudio => {
       if (!unlocked || disposed || events.length === 0) return
       follow(listener, events, localId)
       const p = plan(events, localId, listener)
+      if (p.echo) {
+        stopEcho()
+        cancelEcho = signal(p.echo, sfxVolume)
+      }
       for (const c of p.cues) start(c)
-      if (p.duck > 0) duck(p.duck)
+      if (sfxVolume > 0 && p.duck > 0) duck(p.duck)
     },
 
     dispose() {
       if (disposed) return
       disposed = true
+      stopEcho()
       for (const t of timers) clearTimeout(t)
       timers.clear()
       for (const d of decks.values()) d.howl.unload()

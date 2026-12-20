@@ -58,6 +58,7 @@ function fakeSimulation(endAt = Infinity, failAt = Infinity) {
         weapon: 0,
         dash: 0,
         breach: 0,
+        breachRadius: 6,
         revive: 0,
         dodging: false,
         kills: 0,

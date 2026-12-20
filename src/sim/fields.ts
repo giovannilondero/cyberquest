@@ -72,7 +72,7 @@ export class Fields {
           // Stacked patches share a damage interval, even when a group dies together.
           const id = p.pilot.id
           if (!storm && this.tick - (this.lastBurn.get(id) ?? -HZ) < HZ) continue
-          if (b.hurt(p, storm ? 25 : 8, 'ambient') && !storm) this.lastBurn.set(id, this.tick)
+          if (b.hurt(p, storm ? 25 : 8, zone.kind) && !storm) this.lastBurn.set(id, this.tick)
         }
       }
       return zone.age < duration

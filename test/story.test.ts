@@ -30,3 +30,15 @@ test('each mission has two unique sequences with valid artwork and time to read 
   assert.throws(() => chapter(0), RangeError)
   assert.throws(() => chapter(31), RangeError)
 })
+
+test('a vault in any mission unlocks its act’s recording exactly once, in any order', async () => {
+  const { recordings, recoverRecording } = await import('../src/recordings.ts')
+  const album: number[] = []
+  for (let id = 30; id >= 1; id--) {
+    assert.equal(recoverRecording(album, id), id % 5 === 0)
+  }
+  assert.deepEqual(album, [6, 5, 4, 3, 2, 1])
+  assert.equal(new Set(recordings.map((track) => track.title)).size, 6)
+  assert.equal(recoverRecording(album, 31), false)
+  assert.equal(recoverRecording(album, 0), false)
+})

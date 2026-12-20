@@ -54,7 +54,7 @@ export class ExpeditionDirector {
   private turrets: Sentry[] = []
   private nextId = 1
   private ticks = 0
-  private nextAmbush = 90
+  private nextAmbush: number
   private pressure = 0
   private ambushes = 0
   private draftDelay = 0
@@ -70,6 +70,7 @@ export class ExpeditionDirector {
   constructor(mission: Mission, pilots: number, seed: number) {
     this.rewardScale = coop(pilots).count
     this.mission = mission
+    this.nextAmbush = mission.id === 1 ? 2.5 * HZ : 90
     this.fields = new Fields(mission.element)
     this.terrain = new Terrain(mission)
     if (mission.element === 'earth')
@@ -92,10 +93,12 @@ export class ExpeditionDirector {
     this.encounter = new Encounter(layout.incident)
   }
   view(): Expedition {
+    const incident = copy(this.encounter.site)
+    if (incident.state === 'waiting' && this.stage !== 'boss') incident.link = this.encounter.linkProgress
     return {
       mission: this.mission.id,
       props: this.props.map(copy),
-      incident: copy(this.encounter.site),
+      incident,
       hazards: this.fields.view(),
       boss: copy(this.boss),
       stage: this.stage,
@@ -232,7 +235,7 @@ export class ExpeditionDirector {
         break
       }
       case 'turret':
-        this.turrets.push({ x: p.x, z: p.z, yaw: p.yaw, owner: id, life: 1, ticks: 0, id: this.nextId++ })
+        this.deployTurret(p, p.yaw, id)
         break
       case 'extinguisher':
         this.fields.purge(p)
@@ -243,6 +246,9 @@ export class ExpeditionDirector {
     }
     b.emit('gear', p.x, p.z, gearIndex[gear], id)
     p.gear = undefined
+  }
+  private deployTurret({ x, z }: Point, yaw: number, owner: number) {
+    this.turrets.push({ x, z, yaw, owner, life: 1, ticks: 0, id: this.nextId++ })
   }
   private sentries(b: Battle) {
     for (const gun of this.turrets) {
@@ -365,19 +371,30 @@ export class ExpeditionDirector {
       this.progress(b, obj, 1 / ((defend ? 10 : 3) * HZ), pilot.pilot.id)
     }
   }
-  private group(b: Battle, random: Random.Random, center: Point, count: number) {
+  private group(
+    b: Battle,
+    random: Random.Random,
+    center: Point,
+    count: number,
+    lesson?: 'spitter' | 'crawler',
+  ) {
     const scale = coop(b.players.length)
     const cap = Math.round((13 + this.mission.id * 0.38) * scale.cap)
     const size = Math.round(count * scale.count)
     for (let i = 0; i < size && b.enemies.length < cap; i++) {
-      const kind = roster[random.integer(0, roster.length)]!
+      const kind = lesson ?? roster[random.integer(0, roster.length)]!
       for (let attempt = 0; attempt < 14; attempt++) {
         const angle = random.range(0, Math.PI * 2)
-        const r = attempt < 6 ? random.range(14, 19) : random.range(9, 14)
+        const r = attempt < 6 ? random.range(14, lesson ? 16 : 19) : random.range(9, 14)
         const at = { x: center.x + Ops.sin(angle) * r, z: center.z + Ops.cos(angle) * r }
         if (this.terrain.blocked(at.x, at.z, 1.3) || b.players.some((p) => distance2(p, at) < 49)) continue
         if (!this.terrain.clear(center, at, 0.4)) continue
-        b.spawn(kind, random, at)
+        const enemy = b.spawn(kind, random, at)
+        // Let the first volley clear the landing pad before the lightning warning.
+        if (enemy && lesson === 'spitter') {
+          enemy.timer = 30 + i * 12
+          enemy.openingVolley = true
+        }
         break
       }
     }
@@ -401,6 +418,16 @@ export class ExpeditionDirector {
       () => {
         this.payout(b, 30, site, -1)
         if (this.level < 10) this.xp += 50
+        // Include downed pilots. Reviving preserves the mission's modifiers.
+        for (const p of b.players) {
+          if (site.kind === 'relay') {
+            p.breach = 1
+            p.mods.breachRegen += 0.02
+          } else if (site.kind === 'storm') {
+            p.dashCd = 0
+            p.mods.dashCooldown *= 0.85
+          }
+        }
         this.drop(
           site,
           site.kind === 'convoy' ? 'turret' : site.kind === 'storm' ? 'extinguisher' : 'medkit',
@@ -411,11 +438,22 @@ export class ExpeditionDirector {
     this.objectivesTick(b)
     const alive = b.players.filter((p) => !p.downed)
     if (!alive.length) return
-    if (this.stage === 'hunt' && alive.some((p) => distance2(p, this.boss) < 13 ** 2)) {
+    // During a timed event the living squad must agree to abandon it.
+    const atBoss = (p: PlayerState) => distance2(p, this.boss) < 13 ** 2
+    const lead = this.stage === 'hunt' && alive.find(atBoss)
+    if (lead && (site.state !== 'active' || alive.every(atBoss))) {
       if (this.xp >= this.nextXp && this.level < 10) return
       if (site.state === 'active') site.state = 'lost'
       this.stage = 'boss'
       b.spawn('boss', random, this.boss)
+      if (site.kind === 'convoy' && site.state === 'won') {
+        // The middle three tiles of every guardian arena are clear.
+        // Deploy on the far flank even if the lead pilot is carrying gear.
+        const side = lead.x < this.boss.x ? 1 : -1
+        const at = { x: this.boss.x + side * TILE, z: this.boss.z }
+        this.deployTurret(at, (-side * Math.PI) / 2, lead.pilot.id)
+        b.emit('gear', at.x, at.z, gearIndex.turret, lead.pilot.id)
+      }
       b.wave = 4
       b.emit('wave', this.boss.x, this.boss.z, 4, -1)
       return
@@ -430,8 +468,21 @@ export class ExpeditionDirector {
       this.ticks >= this.nextAmbush &&
       (this.pressure > 0 || this.ambushes < 6 + this.objectives.length * 2)
     ) {
-      if (!this.pressure) this.ambushes++
       const center = alive[random.integer(0, alive.length)]!
+      // Portovecchio introduces ranged fire, the storm, then pursuit. Pilots
+      // who already triggered an objective or broke a gate skip this sequence.
+      if (
+        this.mission.id === 1 &&
+        this.ambushes < 2 &&
+        !this.triggered.size &&
+        this.terrain.gates.every((g) => g.hp > 0)
+      ) {
+        const opening = this.ambushes++ === 0
+        this.group(b, random, center, opening ? 1 : 2, opening ? 'spitter' : 'crawler')
+        this.nextAmbush = opening ? 8 * HZ : 14 * HZ
+        return
+      }
+      if (!this.pressure) this.ambushes++
       this.group(b, random, center, (this.pressure > 0 ? 4 : 3) + Math.floor(this.mission.id / 12))
       this.pressure = Math.max(0, this.pressure - 4)
       this.nextAmbush = this.ticks + (this.pressure > 0 ? 100 : Math.max(300, 540 - this.mission.id * 8))

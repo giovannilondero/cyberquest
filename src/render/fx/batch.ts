@@ -3,7 +3,7 @@ import * as THREE from 'three'
 /** Billboard shapes understood by the sprite shader. */
 export const S = { orb: 0, spark: 1, flare: 2, ring: 3, ghost: 4, shaft: 5, smoke: 6, soft: 7 } as const
 /** Flat ground shapes understood by the decal shader. */
-export const G = { pool: 0, ring: 1, pulse: 2, sigil: 3, scorch: 4 } as const
+export const G = { pool: 0, ring: 1, pulse: 2, sigil: 3, scorch: 4, lane: 5, rush: 6 } as const
 
 const NOISE = /* glsl */ `
 float fxHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -131,7 +131,16 @@ varying float vSeed;
 void main(){
   vSeed = fract(iPos.x * 1.37 + iPos.z * 2.11);
   // The CCW quad must face +Y when laid onto XZ.
-  vec3 p = iPos + vec3(position.x * iParam.x, 0.0, -position.y * iParam.x);
+  vec3 p = iPos;
+  if (iParam.y >= 5.0) {
+    // A warning starts at iPos. Pack length, shape, yaw and charge into
+    // iParam; the entire strip stays on the floor, even at grazing angles.
+    vec2 dir = vec2(sin(iParam.z), cos(iParam.z));
+    float width = iParam.y > 5.5 ? 0.72 : 0.15;
+    p.xz += dir * (0.5 - position.y * 0.5) * iParam.x + vec2(dir.y, -dir.x) * position.x * width;
+  } else {
+    p.xz += vec2(position.x, -position.y) * iParam.x;
+  }
   vUv = position.xy;
   vColor = iColor;
   vParam = iParam;
@@ -149,14 +158,25 @@ ${NOISE}
 float band(float d, float at, float th){ return smoothstep(th, 0.0, abs(d - at)); }
 void main(){
   float d = length(vUv);
-  if (d >= 1.0) discard;
   int shape = int(vParam.y + 0.5);
+  if (shape < 5 && d >= 1.0) discard;
   float th = clamp(vParam.z, 0.004, 1.0);
   float ang = atan(vUv.y, vUv.x) / 6.28318 + 0.5;
   vec3 c = vColor.rgb;
   vec3 col;
   float alpha = 1.0;
-  if (shape == 0) {
+  if (shape >= 5) {
+    float along = 0.5 - vUv.y * 0.5;
+    float side = abs(vUv.x);
+    float progress = 1.0 - smoothstep(vParam.w, vParam.w + 0.05, along);
+    float ink = (1.0 - side) * (1.0 - side);
+    if (shape == 6) {
+      // Chevrons point down a melee rush, distinct from projectile rays.
+      float chevron = abs(fract((along * vParam.x + side * 0.55) / 1.45) - 0.5);
+      ink = (1.0 - smoothstep(0.02, 0.13, chevron)) * (1.0 - smoothstep(0.65, 1.0, side));
+    }
+    col = mix(c, vec3(1.0, 0.48, 0.56), progress * 0.6) * ink * (0.42 + 0.86 * progress);
+  } else if (shape == 0) {
     col = c * pow(1.0 - d, 2.2);
   } else if (shape == 1) {
     float r = abs(d - (1.0 - th));

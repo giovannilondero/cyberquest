@@ -125,10 +125,16 @@ export function createWorld(
     cz = 0,
     shake = 0,
     time = 0
-  const fx = createEffects(scene, high, (e) => {
-    mechs.get(e.playerId)?.fire(e.value)
-    if (profile.shake && e.playerId === id && (e.value === 2 || e.value === 7)) shake = Math.max(shake, 0.045)
-  })
+  const fx = createEffects(
+    scene,
+    high,
+    (e) => {
+      mechs.get(e.playerId)?.fire(e.value)
+      if (profile.shake && e.playerId === id && (e.value === 2 || e.value === 7))
+        shake = Math.max(shake, 0.045)
+    },
+    run.map,
+  )
   function position() {
     const a = shake * Math.sin(time * 157),
       b = shake * Math.cos(time * 109)

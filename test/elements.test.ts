@@ -172,9 +172,9 @@ test('overlapping embers share one tick and cannot block bullets or cancel a das
   advance(HZ)
   assert.equal(p.hp, p.maxHp - 8)
   assert.equal(b.hurt(p, 10), true)
-  assert.ok(b.hurt(p, 3, 'ambient'))
+  assert.ok(b.hurt(p, 3, 'poison'))
   b.command({ ...neutral, id: 1, dash: true })
-  assert.equal(b.hurt(p, 25, 'ambient'), false)
+  assert.equal(b.hurt(p, 25, 'storm'), false)
 })
 test('heavy enemies still drop supplies when there is no more XP to earn', () => {
   const { run, p } = scenario('holy')
@@ -185,4 +185,17 @@ test('heavy enemies still drop supplies when there is no more XP to earn', () =>
   const drops = run.view().drops
   assert.equal(drops.length, before + 1)
   assert.equal(drops.at(-1)?.kind, 'medkit')
+})
+
+test('the defeat report follows the fatal hit, including after a revival', () => {
+  const { p, b, advance } = scenario('storm')
+  p.hp = 25
+  advance(6 * HZ + 89)
+  assert.equal(b.view().players[0]!.downedBy, 'storm')
+  b.revive(p)
+  assert.equal(b.view().players[0]!.downedBy, undefined)
+  advance(2 * HZ)
+  b.addBullet({ kind: 'hostile', x: p.x, z: p.z, vx: 0, vz: 0, damage: p.hp })
+  b.bulletsTick()
+  assert.equal(b.view().players[0]!.downedBy, 'shot')
 })

@@ -1,0 +1,65 @@
+@layer components {
+  .draft-sheet .upgrade {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    gap: 10px;
+  }
+  .draft-sheet .upgrade .combos:empty {
+    display: none;
+  }
+  .draft-sheet .upgrade .cost {
+    grid-row: 5;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+  .draft-sheet .upgrade .ready {
+    order: -1;
+    border-left: 2px solid currentColor;
+    padding-left: 8px;
+  }
+  .draft-sheet .upgrade:disabled:hover {
+    transform: none;
+    border-color: var(--tier) var(--line) var(--line);
+  }
+  @media (max-width: 860px), (max-height: 570px) {
+    .sheet.draft-sheet {
+      gap: 10px;
+      padding: 14px;
+    }
+    .draft-sheet .sheet-head {
+      padding-bottom: 8px;
+    }
+    .draft-sheet h2 {
+      font-size: 28px;
+    }
+    .draft-sheet .draft {
+      gap: 8px;
+    }
+    .draft-sheet .upgrade {
+      gap: 5px;
+      padding: 10px;
+    }
+    .draft-sheet .upgrade h3 {
+      font-size: 20px;
+    }
+    .draft-sheet .upgrade .actions {
+      gap: 4px;
+    }
+    .draft-sheet .upgrade svg {
+      font-size: 19px;
+    }
+    .draft-sheet .muted,
+    .draft-sheet .recipe {
+      font-size: 13px;
+      line-height: 1.25;
+    }
+    .draft-sheet .upgrade .cost {
+      padding-top: 4px;
+    }
+  }
+  @media (min-width: 620px) and (max-width: 770px) {
+    .draft-sheet .draft {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+}

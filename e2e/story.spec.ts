@@ -66,3 +66,43 @@ test('intro freezes play, Escape goes to combat, the next attempt skips it', asy
   await expect(page.locator('.radar-map')).toBeVisible({ timeout: 8000 })
   await expect(page.locator('.story')).toHaveCount(0)
 })
+
+test('Canale 3 keeps undiscovered recordings secret and opens recovered ones without leaving the campaign', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 720 })
+  await page.goto('/')
+  await page.locator('#solo').click()
+  await page.locator('.radio-link').click()
+  const tracks = page.locator('.radio-track')
+  await expect(tracks).toHaveCount(6)
+  await expect(page.locator('.radio-track:enabled')).toHaveCount(0)
+  await expect(page.locator('.radio-archive')).not.toContainText('Il cucchiaino')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => {
+    const key = 'cyberquest.pilot.v1'
+    const p = JSON.parse(localStorage.getItem(key)!)
+    p.recordings = [1, 6]
+    localStorage.setItem(key, JSON.stringify(p))
+  })
+  await page.reload()
+  await page.locator('#solo').click()
+  await page.locator('.radio-link').click()
+  await expect(page.locator('.radio-track:enabled')).toHaveCount(2)
+  await expect(tracks.first()).toContainText('Il cucchiaino')
+  expect(await page.locator('.radio-archive').evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(true)
+  const { violations } = await new AxeBuilder({ page })
+    .include('.radio-archive')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze()
+  expect(violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
+  await tracks.first().click()
+  await expect(page.locator('.story-line')).toContainText('mensa')
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('.story-line')).toContainText('cucina')
+  await page.keyboard.press('Escape')
+  await expect(tracks.first()).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.radio-link')).toBeFocused()
+})
