@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json",
     "build": "pnpm typecheck && vite build",
     "test": "node --test test/*.test.ts",
-    "lint": "oxlint alchemy.run.ts cloudflare src test e2e audio-source model-source && ritmo-devtools lint src/sim/lint.ts",
+    "lint": "oxlint cloudflare src test e2e audio-source model-source && ritmo-devtools lint src/sim/lint.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
     "verify": "pnpm format:check && pnpm check && vite build && pnpm e2e",
     "e2e": "playwright test",
@@ -19,8 +19,8 @@
     "audio:build": "node audio-source/build.ts",
     "models:build": "node model-source/build.mjs",
     "models:bench": "node model-source/bench.mjs",
-    "cf:deploy": "alchemy deploy --stage prod",
-    "cf:dev": "alchemy dev"
+    "cf:deploy": "pnpm build && wrangler deploy --domain cyberquest.giovannilondero.dev",
+    "cf:dev": "pnpm build && wrangler dev --port 1337"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",
@@ -36,10 +36,8 @@
     "ws": "^8.23.3"
   },
   "devDependencies": {
-    "@alchemy.run/cloudflare": "2.0.0-beta.88",
     "@axe-core/playwright": "^4.14.1",
     "@cloudflare/workers-types": "5.20261217.1",
-    "@effect/platform-node": "4.2.1",
     "@playwright/test": "^1.66.0",
     "@typeonce/oxlint-plugin-ritmo": "^0.29.0",
     "@typeonce/ritmo-devtools": "^0.29.0",
@@ -47,11 +45,11 @@
     "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
     "@types/ws": "^8.18.2",
-    "alchemy": "2.0.0-beta.88",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.4",
+    "wrangler": "4.175.0"
   },
   "engines": {
     "node": ">=24"

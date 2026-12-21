@@ -1,6 +1,7 @@
 // Exercise the deployed Worker or the local workerd runtime via the actual client.
 // Keep this separate from 'pnpm test' so unit tests never contact a live service.
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { neutral, standard } from '../src/game.ts'
 import type { Simulation } from '../src/game.ts'
 import { connect } from '../src/net/client.ts'
@@ -12,7 +13,17 @@ const site = new URL(process.argv[2] ?? 'http://localhost:1337')
 const url = new URL(path, site)
 const response = await fetch(site, { signal: AbortSignal.timeout(10000) })
 assert.equal(response.status, 200)
-assert.match(await response.text(), /id="solo"/)
+const html = await response.text()
+assert.match(html, /id="solo"/)
+if (process.argv.includes('--check-build')) {
+  const built = await readFile(new URL('../dist/index.html', import.meta.url), 'utf8')
+  const entry = built.match(/src="(\/assets\/index-[^"]+\.js)"/)?.[1]
+  assert.ok(entry, 'Missing game entry in dist/index.html')
+  assert.ok(html.includes(entry), 'Expected the deployed page to load ' + entry)
+  const script = await fetch(new URL(entry, site), { signal: AbortSignal.timeout(10000) })
+  assert.equal(script.status, 200)
+  assert.match(script.headers.get('content-type') ?? '', /javascript/)
+}
 assert.equal((await fetch(url, { signal: AbortSignal.timeout(10000) })).status, 426)
 url.protocol = site.protocol === 'https:' ? 'wss:' : 'ws:'
 

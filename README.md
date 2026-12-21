@@ -184,15 +184,17 @@ Il menu in co-op lascia proseguire lo scontro. La partita continua se l’host s
 
 ## Pubblicazione su Cloudflare
 
-[Cyberquest](https://cyberquest.giovannilondero.dev) usa Alchemy. Cloudflare distribuisce i file di `dist` e inoltra `/coop` al Worker. Un Durable Object condiviso, con preferenza per l’Europa occidentale, tiene in memoria fino a 64 stanze e 128 connessioni. Un aggiornamento può interrompere le partite in corso. I profili restano nel browser e sono separati per dominio.
+[Cyberquest](https://cyberquest.giovannilondero.dev) viene pubblicato da [GitHub Actions](https://github.com/giovannilondero/cyberquest/actions/workflows/ci.yml) a ogni push su `main`. Il workflow esegue i controlli statici, i test, la build, la prova di compilazione del Worker e i test Playwright. Le pull request eseguono gli stessi controlli senza pubblicare. Dopo il deploy verifica che la pagina carichi il bundle appena prodotto e che quattro piloti riescano a giocare in sincronia.
 
-Per la prova locale, avvia `pnpm cf:dev` e in un secondo terminale esegui `node test/cloudflare-smoke.ts`. Il test apre una stanza con quattro piloti e confronta le simulazioni con quella del server. Se Alchemy indica una porta diversa dalla 1337, passa il suo URL al comando.
+Il workflow legge i secret Actions `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` e la variabile `DEPLOY_DOMAIN` (qui `cyberquest.giovannilondero.dev`). Senza dominio salta il deploy. Per riprovare, avvia **CI → Run workflow** su `main`. Se il controllo dopo la pubblicazione fallisce, la nuova versione potrebbe essere già online. Per ripristinare il gioco, annulla il commit problematico con `git revert` e pubblica il nuovo commit su `main`.
 
-Per pubblicare, usa un profilo Alchemy collegato all’account della zona `giovannilondero.dev`. Alla prima configurazione usa `pnpm exec alchemy profile edit --add Cloudflare`. Lo stato del deploy di produzione è locale nella directory ignorata `.alchemy/`. Conservala per i prossimi aggiornamenti. Il push su GitHub non avvia il deploy.
+Wrangler usa il nome del Worker esistente in `wrangler.jsonc`. Cloudflare distribuisce i file di `dist` e inoltra `/coop` al Worker. Il Durable Object `Rooms`, con preferenza per l’Europa occidentale, tiene in memoria fino a 64 stanze e 128 connessioni. Un aggiornamento può interrompere le partite in corso. I profili restano nel browser e sono separati per dominio.
+
+Per una prova locale, avvia `pnpm cf:dev` e in un secondo terminale esegui `node test/cloudflare-smoke.ts http://127.0.0.1:1337 --check-build`. Per una pubblicazione manuale da una macchina autenticata con Wrangler usa i comandi seguenti.
 
 ```sh
 pnpm cf:deploy
-node test/cloudflare-smoke.ts https://cyberquest.giovannilondero.dev
+node test/cloudflare-smoke.ts https://cyberquest.giovannilondero.dev --check-build
 ```
 
 ## Verifiche locali
