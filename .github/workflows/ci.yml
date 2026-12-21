@@ -14,15 +14,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ci:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - &checkout
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - &pnpm
+        uses: pnpm/action-setup@v6
+      - &node
+        uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
@@ -32,12 +35,47 @@ jobs:
       - run: pnpm build
       - name: Bundle the Worker
         run: pnpm exec wrangler deploy --dry-run --outdir .wrangler/dry-run
+      - uses: actions/upload-artifact@v7
+        with:
+          name: game
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  browser:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - run: pnpm install --frozen-lockfile
+      - &game
+        uses: actions/download-artifact@v8
+        with:
+          name: game
+          path: dist/
       - run: pnpm exec playwright install --with-deps chromium --only-shell
-      # Hosted runners render WebGL on the CPU.
-      - run: pnpm e2e --timeout=120000
+      - run: pnpm e2e --fully-parallel --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  deploy:
+    needs: browser
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_DOMAIN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - run: pnpm install --frozen-lockfile
+      - *game
       - name: Check that this is still the latest main commit
         id: release
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_DOMAIN != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

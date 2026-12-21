@@ -48,6 +48,9 @@ test('intro freezes play, Escape goes to combat, the next attempt skips it', asy
   await expect(page.locator('#hud')).toBeHidden()
   await page.keyboard.press('Space')
   await expect(button(/Riprendi scena/)).toBeVisible()
+  // The intro may have advanced while the first WebGL frame was compiling.
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.locator('.story-line')).toContainText('Dopo il Diluvio')
   await page.keyboard.press('ArrowRight')
   await expect(page.locator('.story-line')).toContainText('tre colpi')
   const { violations } = await new AxeBuilder({ page })
@@ -63,7 +66,7 @@ test('intro freezes play, Escape goes to combat, the next attempt skips it', asy
   await page.reload()
   await page.locator('#solo').click()
   await button(/Avvia missione/i).click()
-  await expect(page.locator('.radar-map')).toBeVisible({ timeout: 8000 })
+  await expect(page.locator('.radar-map')).toBeVisible({ timeout: process.env.CI ? 30000 : 8000 })
   await expect(page.locator('.story')).toHaveCount(0)
 })
 

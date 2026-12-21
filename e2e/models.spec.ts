@@ -104,7 +104,7 @@ test('a stalled model download cannot block the default hangar', async ({ page }
   try {
     await Promise.all([page.waitForRequest('**/enemies.glb'), page.goto('/')])
     await page.click('#hangar')
-    await expect(page.locator('.showcase canvas')).toBeVisible({ timeout: 8000 })
+    await expect(page.locator('.showcase canvas')).toBeVisible({ timeout: process.env.CI ? 30000 : 8000 })
   } finally {
     resume()
   }

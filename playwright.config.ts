@@ -4,16 +4,19 @@ import { existsSync } from 'node:fs'
 const port = 5188
 const baseURL = process.env.CQ_DEV ? 'http://localhost:5187' : 'http://127.0.0.1:' + port
 const browser = process.env.CQ_BROWSER ?? (existsSync('/usr/bin/brave') ? '/usr/bin/brave' : undefined)
+const ci = !!process.env.CI
 export default defineConfig({
   testDir: 'e2e',
   workers: 1,
   reporter: 'list',
-  timeout: 60000,
-  expect: { timeout: 15000 },
+  timeout: ci ? 240000 : 60000,
+  expect: { timeout: ci ? 45000 : 15000 },
   use: {
     baseURL,
+    // SwiftShader draws every pixel on the runner CPU. Keep CSS layout and inputs unchanged.
+    deviceScaleFactor: ci ? 0.4 : 1,
     viewport: { width: 1024, height: 690 },
-    trace: 'retain-on-failure',
+    trace: ci ? 'off' : 'retain-on-failure',
     launchOptions: { ...(browser ? { executablePath: browser } : {}), args: ['--enable-unsafe-swiftshader'] },
   },
   webServer: {
