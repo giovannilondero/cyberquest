@@ -6,7 +6,7 @@
 //   deploys are kept, stale ones are dropped when a new worker activates.
 // - Hashed files (/assets/*) and the public files of this build are served cache-first;
 //   the shell and models are precached on install, audio and art when first used.
-// - Navigations are network-first, so an online player always gets the current page
+// - Navigations are network-first (with navigation preload), so an online player always gets the current page
 //   (and a client that speaks the co-op server's protocol version); the cached page is
 //   the fallback offline or after a timeout.
 // - Anything not in the build (the /coop WebSocket, queries, other origins) is untouched.
@@ -67,6 +67,8 @@ sw.addEventListener('activate', (event) => {
         Object.keys(build.files).map((path) => new URL(key(path)!, sw.location.origin).href),
       )
       for (const request of await cache.keys()) if (!current.has(request.url)) await cache.delete(request)
+      // The page request starts while the worker boots instead of after.
+      await sw.registration.navigationPreload?.enable()
       await sw.clients.claim()
     })(),
   )
@@ -79,15 +81,16 @@ sw.addEventListener('fetch', (event) => {
   if (url.origin !== sw.location.origin) return
   if (request.mode === 'navigate') {
     if (url.pathname === '/' || url.pathname === page || !/\.[^/]*$/.test(url.pathname))
-      event.respondWith(navigate(request))
+      event.respondWith(navigate(event))
     return
   }
   if (url.search || key(url.pathname) === undefined) return
   event.respondWith(cached(event, url.pathname, request))
 })
 
-async function navigate(request: Request): Promise<Response> {
-  const network = fetch(request)
+async function navigate(event: FetchEvent): Promise<Response> {
+  const network = (async () =>
+    ((await event.preloadResponse) as Response | undefined) ?? fetch(event.request))()
   network.catch(() => undefined)
   const fallback = async () => (await caches.open(cacheName)).match(key(page)!)
   let timer: ReturnType<typeof setTimeout> | undefined
