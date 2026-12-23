@@ -12,6 +12,8 @@ export function openPanel(
   backLabel = 'Indietro',
 ) {
   const section = el('section', 'sheet ' + cls)
+  // Built inside a View Transition: the transition animates it, not its own entrance.
+  if (document.documentElement.dataset.nav) section.classList.add('captured')
   const head = el('div', 'sheet-head')
   const heading = el('h2', '', title)
   heading.id = 'heading'

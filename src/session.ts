@@ -34,6 +34,8 @@ interface SessionOptions {
   next: () => void
   retry: () => void
   exit: () => void
+  /** Called once, right after the first frame of the world has been drawn. */
+  ready?: () => void
 }
 
 export function startSession({
@@ -47,6 +49,7 @@ export function startSession({
   next,
   retry,
   exit,
+  ready,
 }: SessionOptions) {
   const canvas = get<HTMLCanvasElement>('world')
   const overlay = get('hud')
@@ -318,6 +321,12 @@ export function startSession({
     progress?.(Math.min(view.draftSeconds, DRAFT_SECONDS))
     return view
   }
+  let announced = false
+  function drawn() {
+    if (announced) return
+    announced = true
+    ready?.()
+  }
   function render(now: number) {
     if (disposed) return
     if (stopStory) {
@@ -325,6 +334,7 @@ export function startSession({
       if (firstDraw) {
         world.draw(view, local(), 0)
         firstDraw = false
+        drawn()
       }
       frame = requestAnimationFrame(render)
       return
@@ -371,6 +381,7 @@ export function startSession({
       const seconds = Math.max(0, (now - startedAt) / 1000)
       if (ending) ending.elapsed = Math.min(FINALE_SECONDS, seconds)
       world.draw(view, p, dt, ending)
+      drawn()
       if (view.phase === 'fight') display(view, p)
       if (view.phase === 'draft' && !progress) {
         // Use the server's clock in co-op. The cards animate in during the

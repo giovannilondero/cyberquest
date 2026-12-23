@@ -3,8 +3,10 @@ import '@fontsource/barlow-condensed/latin-800.css'
 import '@fontsource/barlow/latin-500.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './ui/base.css'
-import { embers } from './ui/atmosphere.ts'
+import { livingTitle } from './ui/title.ts'
 import { ready } from './ui/boot.ts'
+import { navigate, painted } from './ui/motion.ts'
+import { deploy, type Deploy } from './ui/deploy.ts'
 import './ui/panel.css'
 import './ui/hud.css'
 import { get, mountIcons, button, icon, notify, el } from './ui/elements.ts'
@@ -14,12 +16,12 @@ import { garage, mapSelect, networkMenu } from './ui/setup.ts'
 import { connect, type Connection } from './net/client.ts'
 import { createAudio } from './audio/index.ts'
 import { getMission } from './campaign.ts'
-import type { Run } from './game.ts'
+import type { Command, Run } from './game.ts'
 import type { startSession } from './session.ts'
 
 mountIcons()
-const sparks = embers(get('embers'))
-sparks(true)
+const scene = livingTitle(get('cover'))
+scene.active(true)
 const profile = readProfile()
 const audio = createAudio()
 const sound = get('sound'),
@@ -28,6 +30,9 @@ let session: ReturnType<typeof startSession> | undefined
 let connection: Connection | undefined
 let lobbyScreen: ReturnType<typeof import('./ui/lobby.ts').room> | undefined
 let loading = 0
+// The card between the menu and the first frame, and co-op frames that arrive before the session exists.
+let deploying: Deploy | undefined
+let queued: [Command[], number[]][] | undefined
 const variant = new URLSearchParams(location.search).get('models')
 const family =
   variant === 'cyborg' || variant === 'weapons' || variant === 'bosses' || variant === 'enemies'
@@ -73,6 +78,9 @@ function changed() {
 }
 function dispose() {
   loading++
+  deploying?.cancel()
+  deploying = undefined
+  queued = undefined
   lobbyScreen?.dispose()
   lobbyScreen = undefined
   connection?.close()
@@ -82,8 +90,15 @@ function dispose() {
 }
 function title(active: boolean) {
   get('home').hidden = get('cover').hidden = !active
-  sparks(active)
+  scene.active(active)
 }
+// Menu navigation runs inside a View Transition. Save first: a reload may follow at once.
+const forward = (go: () => void) => () => navigate(go, 'forward')
+const backTo = (go: () => void) => () => {
+  changed()
+  navigate(go, 'back')
+}
+const toHome = backTo(home)
 function home() {
   dispose()
   title(true)
@@ -122,10 +137,26 @@ async function hangar(done: () => void) {
     if (request === loading) fail(e)
   }
 }
-function start(create: typeof startSession, models: Awaited<typeof assets>, run: Run, id: number) {
+function start(
+  create: typeof startSession,
+  models: Awaited<typeof assets>,
+  run: Run,
+  id: number,
+  card: Deploy,
+) {
   title(false)
+  deploying = card
+  const reveal = () => {
+    clearTimeout(fallback)
+    void card.reveal().then(() => {
+      if (deploying === card) deploying = undefined
+    })
+  }
+  // Never strand the player behind the card if no frame is reported.
+  const fallback = setTimeout(reveal, 10000)
   try {
     session = create({
+      ready: reveal,
       models,
       run,
       id,
@@ -150,41 +181,80 @@ function start(create: typeof startSession, models: Awaited<typeof assets>, run:
           lobbyScreen?.waiting()
           connection.rematch()
         } else {
-          home()
+          // Straight from the report to the deploy card, without the title in between.
+          dispose()
           void solo()
         }
       },
     })
+    card.progress(0.86, 'Accensione dei sistemi')
   } catch (e) {
+    clearTimeout(fallback)
     fail(e)
   }
+}
+/** Shows the deploy card, then builds the session once the card is on screen. */
+function mission(run: Run, squad = 1, leave?: () => void) {
+  return deploy({
+    map: run.map,
+    ...(run.mission ? { mission: run.mission } : {}),
+    squad,
+    leave: () => {
+      leave?.()
+      title(false)
+    },
+  })
+}
+async function build(card: Deploy) {
+  await card.shown
+  card.progress(0.6, 'Costruzione del settore')
+  // Let the label and the creeping bar reach the compositor before the long task.
+  await painted()
 }
 async function solo() {
   const request = ++loading
   changed()
-  openPanel('Connessione…', 'In solo', home)
+  const run: Run = {
+    map: profile.mission ? getMission(profile.mission).map : profile.map,
+    ...(profile.mission ? { mission: profile.mission } : {}),
+    seed: crypto.getRandomValues(new Uint32Array(1))[0]!,
+    pilots: [{ id: 1, name: profile.name, loadout: profile.loadout }],
+  }
+  const card = mission(run, 1, closePanel)
+  deploying = card
+  let parts = 0
+  const part = <T>(task: Promise<T>) =>
+    task.then((value) => {
+      parts++
+      card.progress(0.06 + parts * 0.24, parts < 2 ? 'Caricamento dei modelli' : 'Costruzione del settore')
+      return value
+    })
   try {
-    const [{ startSession }, models] = await Promise.all([import('./session.ts'), sceneModels()])
-    if (request !== loading) return
-    start(
-      startSession,
-      models,
-      {
-        map: profile.mission ? getMission(profile.mission).map : profile.map,
-        ...(profile.mission ? { mission: profile.mission } : {}),
-        seed: crypto.getRandomValues(new Uint32Array(1))[0]!,
-        pilots: [{ id: 1, name: profile.name, loadout: profile.loadout }],
-      },
-      1,
-    )
+    const [{ startSession }, models] = await Promise.all([part(import('./session.ts')), part(sceneModels())])
+    await build(card)
+    if (request !== loading) return card.cancel()
+    start(startSession, models, run, 1, card)
   } catch (e) {
+    card.cancel()
     if (request === loading) fail(e)
   }
+}
+async function launch(create: typeof startSession, models: Awaited<typeof assets>, run: Run, id: number) {
+  const request = loading
+  queued = []
+  const card = mission(run, run.pilots.length)
+  deploying = card
+  await build(card)
+  if (request !== loading) return card.cancel()
+  start(create, models, run, id, card)
+  const early = queued ?? []
+  queued = undefined
+  for (const [commands, removed] of early) void session?.advance(commands, removed)
 }
 async function lobby(code: string) {
   const request = ++loading
   changed()
-  openPanel('Connessione…', 'Co-op   /   Squadra', coop)
+  openPanel('Connessione…', 'Co-op   /   Squadra', backTo(coop))
   try {
     const [{ startSession }, { room }, models] = await Promise.all([
       import('./session.ts'),
@@ -202,8 +272,11 @@ async function lobby(code: string) {
       },
       {
         lobby: (data) => lobbyScreen?.update(data),
-        start: (run, id) => start(startSession, models, run, id),
-        frame: (commands, removed) => session?.advance(commands, removed),
+        start: (run, id) => void launch(startSession, models, run, id),
+        frame: (commands, removed) => {
+          if (session) return session.advance(commands, removed)
+          queued?.push([commands, removed])
+        },
         error: (message) => {
           home()
           coop()
@@ -212,7 +285,7 @@ async function lobby(code: string) {
       },
     )
     connection = client
-    lobbyScreen = room(client, profile, models, changed, coop)
+    lobbyScreen = room(client, profile, models, changed, backTo(coop))
   } catch (e) {
     if (request === loading) fail(e)
   }
@@ -222,26 +295,26 @@ function choose(team: boolean) {
   mapSelect(
     profile,
     team,
-    team ? coop : home,
-    () => hangar(() => choose(team)),
-    team ? () => lobby('') : solo,
+    team ? backTo(coop) : toHome,
+    forward(() => hangar(backTo(() => choose(team)))),
+    team ? forward(() => lobby('')) : solo,
   )
 }
 function coop() {
   dispose()
   networkMenu(
-    home,
-    () => choose(true),
-    lobby,
-    () => hangar(coop),
+    toHome,
+    forward(() => choose(true)),
+    (code) => navigate(() => lobby(code)),
+    forward(() => hangar(backTo(coop))),
   )
 }
-get('solo').onclick = () => choose(false)
-get('coop').onclick = coop
-get('hangar').onclick = () => hangar(home)
-get('settings').onclick = () => settings(profile, changed, home)
-get('profile').onclick = () => promptName(profile, home)
-get('help').onclick = () => help(home)
+get('solo').onclick = forward(() => choose(false))
+get('coop').onclick = forward(coop)
+get('hangar').onclick = forward(() => hangar(toHome))
+get('settings').onclick = forward(() => settings(profile, changed, toHome))
+get('profile').onclick = forward(() => promptName(profile, toHome))
+get('help').onclick = forward(() => help(toHome))
 sound.onclick = () => {
   profile.muted = !profile.muted
   changed()
