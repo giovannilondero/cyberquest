@@ -1,0 +1,106 @@
+/* Mission report: banner, numbers, rewards, actions; distinct victory and defeat moods. */
+@layer components {
+  .report {
+    position: relative;
+    overflow: hidden;
+  }
+  .report.won {
+    background:
+      radial-gradient(ellipse 70% 45% at 18% 0, #5df6cb24, transparent 70%),
+      radial-gradient(ellipse 50% 40% at 100% 0, #ff59261c, transparent 70%),
+      linear-gradient(130deg, #1d2b35f7, #0b1117 68%);
+  }
+  .report.lost {
+    background:
+      radial-gradient(ellipse 70% 45% at 18% 0, #ff765e1f, transparent 70%),
+      linear-gradient(130deg, #1c2329f7, #0a0e12 68%);
+  }
+  .report.lost::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(0deg, #ffffff05 0 1px, transparent 1px 4px);
+  }
+  .report.staged > :not(.sheet-head) {
+    animation: cq-stage 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(0.3s + min(var(--stage, 0), 5) * 0.11s);
+  }
+  .report.staged .sheet-head {
+    position: relative;
+  }
+  .report.staged .sheet-head::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    transform-origin: 0 50%;
+    background: currentColor;
+    animation: cq-rule 0.6s 0.1s cubic-bezier(0.6, 0, 0.2, 1) both;
+  }
+  .report.won .sheet-head::after {
+    color: var(--teal);
+  }
+  .report.lost .sheet-head::after {
+    color: #ff765e;
+  }
+  .report.won.staged h2 {
+    animation: cq-triumph 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    text-shadow: 0 0 28px #5df6cb55;
+  }
+  .report.lost.staged h2 {
+    animation: cq-signal 0.6s steps(1, end) both;
+  }
+  .report .summary strong {
+    font-variant-numeric: tabular-nums;
+  }
+  @keyframes cq-stage {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  @keyframes cq-rule {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @keyframes cq-triumph {
+    from {
+      opacity: 0;
+      letter-spacing: 0.22em;
+      transform: scale(1.06);
+    }
+  }
+  @keyframes cq-signal {
+    0% {
+      opacity: 0;
+    }
+    12% {
+      opacity: 1;
+      transform: translateX(-4px);
+    }
+    22% {
+      opacity: 0.25;
+    }
+    34% {
+      opacity: 1;
+      transform: translateX(3px);
+    }
+    46% {
+      opacity: 0.6;
+      transform: none;
+    }
+    60%,
+    100% {
+      opacity: 1;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .report.staged .sheet-head::after {
+    animation: none !important;
+  }
+}
