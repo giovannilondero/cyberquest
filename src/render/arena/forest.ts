@@ -3,6 +3,7 @@ import {
   type Ctx,
   HX,
   HZ,
+  addRim,
   addSun,
   canvasTexture,
   fbm2,
@@ -454,12 +455,13 @@ diffuseColor.rgb = c;`,
 
 export function buildForest(ctx: Ctx): void {
   const r = ctx.rng
-  ctx.uFogColor.value.setRGB(0.42, 0.5, 0.42)
+  ctx.uFogColor.value.setRGB(0.06, 0.13, 0.1)
   ctx.uFogDensity.value = 0.009
 
   /* ------------------------------------------------------------ lights */
-  ctx.root.add(new THREE.HemisphereLight(0xbcd6ff, 0x2f3f18, 0.6))
-  addSun(ctx, 0xffd3a0, 3.3, new THREE.Vector3(0.55, 0.85, -0.65), 36)
+  ctx.root.add(new THREE.HemisphereLight(0x9cc0e0, 0x22300f, 0.3))
+  addSun(ctx, 0xffd8a8, 2.1, new THREE.Vector3(0.55, 0.85, -0.65), 36)
+  addRim(ctx, 0xffc46a, 1.5)
 
   /* ----------------------------------------------------------- terrain */
   /* ------------------------------------------------- terrain data tex */

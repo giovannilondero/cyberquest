@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { type Ctx, HX, HZ, addSun, instanced, merge, particles, patch } from './common.ts'
+import { type Ctx, HX, HZ, addRim, addSun, instanced, merge, particles, patch } from './common.ts'
 import { AUX_FRAG_HEAD, AUX_VERT, AUX_VERT_HEAD, Bake, clump } from './ground.ts'
 
 /** Night industrial megacity rooftop: wet concrete, hazard markings, amber beacons, rain. */
@@ -218,13 +218,14 @@ if (kind == 3.) {
 
 export function buildRain(ctx: Ctx): void {
   ctx.uFogColor.value.setRGB(0.035, 0.045, 0.07)
-  ctx.uFogDensity.value = 0.0135
+  ctx.uFogDensity.value = 0.0105
   const uFlash = { value: 0 }
 
   /* ------------------------------------------------------------ lights */
   const hemi = new THREE.HemisphereLight(0x34446a, 0x120d14, 0.55)
   ctx.root.add(hemi)
-  const moon = addSun(ctx, 0x9fb4ff, 0.7, new THREE.Vector3(-0.6, 1, 0.45))
+  const moon = addSun(ctx, 0xa8bcff, 1.15, new THREE.Vector3(-0.6, 1, 0.45))
+  addRim(ctx, 0xff8a3a, 1.5)
   const corners: Array<[number, number, number]> = [
     [-HX - 0.9, -HZ - 0.9, 2.6],
     [HX + 0.9, -HZ - 0.9, 2.6],

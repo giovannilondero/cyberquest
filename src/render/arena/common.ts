@@ -354,6 +354,21 @@ export function addSun(
   return l
 }
 
+/**
+ * Coloured back light from beyond the far side of the frame. The camera looks
+ * along -z, so it edges every silhouette against the ground. No shadows.
+ */
+export function addRim(
+  ctx: Ctx,
+  color: THREE.ColorRepresentation,
+  intensity: number,
+): THREE.DirectionalLight {
+  const l = new THREE.DirectionalLight(color, intensity)
+  l.position.set(0.35, 0.42, -1)
+  ctx.root.add(l)
+  return l
+}
+
 /* ------------------------------------------------------------ particles */
 
 export interface ParticleOpts {

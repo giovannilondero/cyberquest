@@ -3,6 +3,7 @@ import {
   type Ctx,
   HX,
   HZ,
+  addRim,
   addSun,
   fbm2,
   heightfield,
@@ -324,11 +325,12 @@ totalEmissiveRadiance += c * glow * (.6 + .4 * sin(uTime * 1.5 + vAux.w * 30.));
 export function buildAbyss(ctx: Ctx): void {
   const r = ctx.rng
   ctx.uFogColor.value.setRGB(0.008, 0.07, 0.11)
-  ctx.uFogDensity.value = 0.021
+  ctx.uFogDensity.value = 0.0135
 
   /* ------------------------------------------------------------ lights */
-  ctx.root.add(new THREE.HemisphereLight(0x2f90b8, 0x061624, 0.4))
-  addSun(ctx, 0xbfeeff, 0.9, new THREE.Vector3(0.2, 1, -0.25))
+  ctx.root.add(new THREE.HemisphereLight(0x2f90b8, 0x061624, 0.32))
+  addSun(ctx, 0xbfeeff, 1.15, new THREE.Vector3(0.2, 1, -0.25))
+  addRim(ctx, 0xb47cff, 1.5)
   const glow: Array<[number, number, number]> = ctx.high
     ? [
         [-HX - 4, -8, 0x20ffd0],
