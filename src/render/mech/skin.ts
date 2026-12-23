@@ -36,6 +36,45 @@ interface Built {
 const built = new WeakMap<object, Map<string, Built>>()
 /** Never drawn by a camera: the shadow pass replaces it with a depth material. */
 const depthOnly = new THREE.MeshBasicMaterial({ name: 'mech/shadow', colorWrite: false })
+
+/*
+ * Every vertex of the rig follows exactly one bone with weight 1 (255/255) and the bind
+ * matrix is the identity, so three's four-bone blend reduces to one matrix: the same
+ * result, without three of the four bone lookups per vertex.
+ */
+const ONE_BONE = {
+  '#include <skinbase_vertex>':
+    '#ifdef USE_SKINNING\n  mat4 boneMatX = getBoneMatrix( skinIndex.x );\n#endif',
+  '#include <skinnormal_vertex>': [
+    '#ifdef USE_SKINNING',
+    '  objectNormal = vec4( boneMatX * vec4( objectNormal, 0.0 ) ).xyz;',
+    '  #ifdef USE_TANGENT',
+    '    objectTangent = vec4( boneMatX * vec4( objectTangent, 0.0 ) ).xyz;',
+    '  #endif',
+    '#endif',
+  ].join('\n'),
+  '#include <skinning_vertex>':
+    '#ifdef USE_SKINNING\n  transformed = ( boneMatX * vec4( transformed, 1.0 ) ).xyz;\n#endif',
+}
+const oneBone = new WeakSet<THREE.Material>()
+/** Makes `material`'s skinned programs use one bone per vertex; its other programs are unchanged. */
+function useOneBone(material: THREE.Material) {
+  if (oneBone.has(material)) return
+  oneBone.add(material)
+  const before = material.onBeforeCompile
+  const key = material.customProgramCacheKey.bind(material)
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer)
+    for (const [chunk, code] of Object.entries(ONE_BONE)) {
+      if (!shader.vertexShader.includes(chunk)) continue
+      shader.vertexShader = shader.vertexShader.replace(chunk, code)
+    }
+  }
+  material.customProgramCacheKey = () => `${key()}|one-bone`
+}
+const shadowDepth = new THREE.MeshDepthMaterial({ name: 'mech/shadow-depth' })
+useOneBone(depthOnly)
+useOneBone(shadowDepth)
 const empty = new THREE.BufferGeometry()
 
 function merge(bones: readonly SkinBone[], visible: Uint8Array, slots: readonly Slot[], depthOnly: boolean) {
@@ -121,6 +160,7 @@ export class MechSkin {
     // The rig never leaves this sphere around the root (pose space).
     this.sphere.set(new THREE.Vector3(0, 1.1, 0.2), radius)
     for (const slot of SLOTS) {
+      useOneBone(materials[slot])
       const mesh = this.skinned(empty, materials[slot], `mech/${slot}`)
       mesh.castShadow = false
       mesh.receiveShadow = slot !== 'glow'
@@ -128,6 +168,7 @@ export class MechSkin {
     }
     this.proxy = this.skinned(empty, depthOnly, 'mech/shadow')
     this.proxy.castShadow = true
+    this.proxy.customDepthMaterial = shadowDepth
     this.proxy.layers.set(SHADOW_PROXY_LAYER)
   }
 
