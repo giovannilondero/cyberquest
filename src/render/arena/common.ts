@@ -145,35 +145,51 @@ export interface Patch {
   readonly post?: string
 }
 
-let patchSerial = 0
+const patchSources = new Map<string, number>()
 
 export function patch<M extends THREE.MeshStandardMaterial>(mat: M, ctx: Ctx, p: Patch): M {
-  const key = `arena-patch-${patchSerial++}`
+  const uniDecl = Object.keys(p.uniforms ?? {})
+    .map((k) => {
+      const v = (p.uniforms ?? {})[k]?.value as unknown
+      const t =
+        typeof v === 'number'
+          ? 'float'
+          : v instanceof THREE.Color || v instanceof THREE.Vector3
+            ? 'vec3'
+            : v instanceof THREE.Vector2
+              ? 'vec2'
+              : v instanceof THREE.Vector4
+                ? 'vec4'
+                : v instanceof THREE.Texture
+                  ? 'sampler2D'
+                  : Array.isArray(v)
+                    ? `vec3`
+                    : 'float'
+      if (Array.isArray(v)) return `uniform vec3 ${k}[${v.length}];`
+      return `uniform ${t} ${k};`
+    })
+    .join('\n')
+  // Materials with the same generated source share one program, within a world
+  // and across worlds (a new mission does not relink the biome's shaders).
+  const source = JSON.stringify([
+    uniDecl,
+    p.vertexHead,
+    p.vertex,
+    p.fragHead,
+    p.pre,
+    p.roughness,
+    p.metalness,
+    p.normal,
+    p.emissive,
+    p.post,
+  ])
+  let id = patchSources.get(source)
+  if (id === undefined) patchSources.set(source, (id = patchSources.size))
+  const key = `arena-patch-${id}`
   mat.onBeforeCompile = (shader) => {
     shader.uniforms['uTime'] = ctx.uTime
     shader.uniforms['uPlayer'] = ctx.uPlayer
     if (p.uniforms) Object.assign(shader.uniforms, p.uniforms)
-    const uniDecl = Object.keys(p.uniforms ?? {})
-      .map((k) => {
-        const v = (p.uniforms ?? {})[k]?.value as unknown
-        const t =
-          typeof v === 'number'
-            ? 'float'
-            : v instanceof THREE.Color || v instanceof THREE.Vector3
-              ? 'vec3'
-              : v instanceof THREE.Vector2
-                ? 'vec2'
-                : v instanceof THREE.Vector4
-                  ? 'vec4'
-                  : v instanceof THREE.Texture
-                    ? 'sampler2D'
-                    : Array.isArray(v)
-                      ? `vec3`
-                      : 'float'
-        if (Array.isArray(v)) return `uniform vec3 ${k}[${v.length}];`
-        return `uniform ${t} ${k};`
-      })
-      .join('\n')
     const head = `uniform float uTime;\nuniform vec3 uPlayer;\n${uniDecl}\nvarying vec3 vW;\nvarying vec3 vWN;\nvarying vec3 vIO;\n`
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${head}\n${GLSL_NOISE_VERT}\n${p.vertexHead ?? ''}`)

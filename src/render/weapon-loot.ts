@@ -127,6 +127,13 @@ export function createWeaponLoot(scene: THREE.Scene, models: Models | undefined)
   let pad: THREE.BufferGeometry | undefined
   let ring: THREE.BufferGeometry | undefined
   let mats: MechMaterials | undefined
+  // A hidden pad puts the hologram material in the scene from the start, so its
+  // program is compiled with the world instead of on the first drop.
+  pad = padGeometry()
+  const preview = new THREE.Mesh(pad, holo)
+  preview.name = 'weaponLoot:preview'
+  preview.visible = false
+  scene.add(preview)
   const guns = new Map<number, Part>()
   const slots: Slot[] = []
   const live = new Map<number, Slot>()
@@ -236,7 +243,7 @@ export function createWeaponLoot(scene: THREE.Scene, models: Models | undefined)
   const dispose = () => {
     if (disposed) return
     disposed = true
-    scene.remove(root)
+    scene.remove(root, preview)
     root.clear()
     for (const s of slots) s.gun.clear()
     live.clear()
