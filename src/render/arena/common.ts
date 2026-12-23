@@ -49,6 +49,22 @@ function hash2(x: number, z: number): number {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453123
   return s - Math.floor(s)
 }
+// Direct-mapped memo of `hash2` on integer lattice points. Terrain queries are
+// spatially coherent, so most lattice corners repeat; the value is the same bits.
+const MEMO = 1 << 14
+const memoX = new Int32Array(MEMO)
+const memoZ = new Int32Array(MEMO)
+const memoV = new Float64Array(MEMO).fill(-1)
+function lattice(x: number, z: number): number {
+  if ((x | 0) !== x || (z | 0) !== z) return hash2(x, z)
+  const k = (Math.imul(x, 73856093) ^ Math.imul(z, 19349663)) & (MEMO - 1)
+  if (memoV[k]! >= 0 && memoX[k] === x && memoZ[k] === z) return memoV[k]!
+  const v = hash2(x, z)
+  memoX[k] = x
+  memoZ[k] = z
+  memoV[k] = v
+  return v
+}
 export function noise2(x: number, z: number): number {
   const ix = Math.floor(x)
   const iz = Math.floor(z)
@@ -56,10 +72,10 @@ export function noise2(x: number, z: number): number {
   const fz = z - iz
   const ux = fx * fx * (3 - 2 * fx)
   const uz = fz * fz * (3 - 2 * fz)
-  const a = hash2(ix, iz)
-  const b = hash2(ix + 1, iz)
-  const c = hash2(ix, iz + 1)
-  const d = hash2(ix + 1, iz + 1)
+  const a = lattice(ix, iz)
+  const b = lattice(ix + 1, iz)
+  const c = lattice(ix, iz + 1)
+  const d = lattice(ix + 1, iz + 1)
   return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz
 }
 export function fbm2(x: number, z: number, oct = 4): number {

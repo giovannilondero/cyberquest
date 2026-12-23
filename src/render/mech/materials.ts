@@ -2,7 +2,8 @@
 // live in vertex colours, so one material set serves every accent and armour.
 import * as THREE from 'three'
 import type { Slot } from './kit.ts'
-import { clothMaps, decalAtlas, flashTexture, metalMaps, paintMaps } from './textures.ts'
+import { clothTextures, decalTexture, flashMap, surfaceMaps } from './textures.ts'
+import { mechPixels, mechPixelsNow } from './pixels.ts'
 
 export interface MechMaterials {
   readonly slots: Readonly<Record<Slot, THREE.Material>>
@@ -21,11 +22,12 @@ let shared: { materials: MechMaterials; dispose: () => void } | undefined
 let refs = 0
 
 function create(): { materials: MechMaterials; dispose: () => void } {
-  const paintTex = paintMaps()
-  const metalTex = metalMaps()
-  const clothTex = clothMaps()
-  const atlas = decalAtlas()
-  const flashTex = flashTexture()
+  const pixels = mechPixelsNow()
+  const paintTex = surfaceMaps(pixels.paint)
+  const metalTex = surfaceMaps(pixels.metal)
+  const clothTex = clothTextures(pixels.cloth)
+  const atlas = decalTexture(pixels.decal)
+  const flashTex = flashMap(pixels.flash)
 
   const paint = new THREE.MeshPhysicalMaterial({
     name: 'mech/paint',
@@ -118,6 +120,24 @@ function create(): { materials: MechMaterials; dispose: () => void } {
         t.dispose()
     },
   }
+}
+
+/** Generates the texture pixels off the main thread, so `acquireMaterials` does not block. */
+export async function prepareMaterials(): Promise<void> {
+  if (!shared) await mechPixels()
+}
+
+/** Every texture of the shared set, to upload before the first frame. */
+export function materialTextures(): THREE.Texture[] {
+  const textures = new Set<THREE.Texture>()
+  if (shared)
+    for (const m of [
+      ...Object.values(shared.materials.slots),
+      shared.materials.scarf,
+      shared.materials.flash,
+    ])
+      for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v)
+  return [...textures]
 }
 
 export function acquireMaterials(): MechMaterials {
