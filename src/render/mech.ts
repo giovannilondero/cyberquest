@@ -383,6 +383,15 @@ export function createMech(
 
   const root = new THREE.Group()
   root.name = 'mech'
+  // `update` brings every matrix of the rig up to date and changes no transform after
+  // that, so the renderer's pass over the scene skips the rig once (unless a parent
+  // moved, which forces it).
+  let fresh = false
+  root.updateMatrixWorld = (force?: boolean) => {
+    const skip = fresh && !force
+    fresh = false
+    if (!skip) THREE.Object3D.prototype.updateMatrixWorld.call(root, force)
+  }
   const bones: SkinBone[] = []
   const attach = (group: THREE.Object3D, p: Part, _mats?: MechMaterials): number =>
     bones.push({ group, part: p }) - 1
@@ -873,6 +882,7 @@ export function createMech(
   }
 
   const update = (time: number, speed: number, recoil: number, weapon: number, motion?: MechMotion): void => {
+    fresh = false
     const dt = Number.isNaN(last) ? 0 : Math.min(Math.max(time - last, 0), 0.1)
     last = time
     const rc = Math.min(Math.max(recoil, 0), 1)
@@ -1466,6 +1476,7 @@ export function createMech(
     // ── Glow: slow breathing pulse with rare flicker (shared material) ──
     const flicker = fract(Math.sin(Math.floor(time * 24) * 91.7) * 4371.3) > 0.985 ? 0.55 : 1
     mats.glow.color.setScalar((0.86 + 0.14 * Math.sin(time * 2.2)) * flicker)
+    fresh = true
   }
 
   let disposed = false

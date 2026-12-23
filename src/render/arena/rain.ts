@@ -647,6 +647,7 @@ totalEmissiveRadiance = vec3(1., .5, .1) * (2. + 22. * lobe);`,
     .rotateZ(Math.PI / 2 + 0.12)
   const beams = corners.map(([x, z, h], i) => {
     const m = new THREE.Mesh(beamGeo, beamMat)
+    m.name = 'arena:beam'
     m.position.set(x, h + 0.1, z)
     m.renderOrder = 4
     m.userData['i'] = i

@@ -226,7 +226,52 @@ export class Scarf {
       }
     }
     pos.needsUpdate = true
-    this.geometry.computeVertexNormals()
+    this.normals()
+  }
+
+  /**
+   * `computeVertexNormals` with the same arithmetic in the same order, straight on the
+   * arrays and without its per-call vectors: area-weighted face normals summed per vertex.
+   */
+  private normals(): void {
+    const p = (this.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array
+    const attribute = this.geometry.getAttribute('normal') as THREE.BufferAttribute
+    const n = attribute.array as Float32Array
+    const index = this.geometry.index!.array
+    n.fill(0)
+    for (let i = 0; i < index.length; i += 3) {
+      const a = index[i]! * 3,
+        b = index[i + 1]! * 3,
+        c = index[i + 2]! * 3
+      const cbx = p[c]! - p[b]!,
+        cby = p[c + 1]! - p[b + 1]!,
+        cbz = p[c + 2]! - p[b + 2]!
+      const abx = p[a]! - p[b]!,
+        aby = p[a + 1]! - p[b + 1]!,
+        abz = p[a + 2]! - p[b + 2]!
+      const x = cby * abz - cbz * aby,
+        y = cbz * abx - cbx * abz,
+        z = cbx * aby - cby * abx
+      n[a] = n[a]! + x
+      n[a + 1] = n[a + 1]! + y
+      n[a + 2] = n[a + 2]! + z
+      n[b] = n[b]! + x
+      n[b + 1] = n[b + 1]! + y
+      n[b + 2] = n[b + 2]! + z
+      n[c] = n[c]! + x
+      n[c + 1] = n[c + 1]! + y
+      n[c + 2] = n[c + 2]! + z
+    }
+    for (let i = 0; i < n.length; i += 3) {
+      const x = n[i]!,
+        y = n[i + 1]!,
+        z = n[i + 2]!
+      const s = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
+      n[i] = x * s
+      n[i + 1] = y * s
+      n[i + 2] = z * s
+    }
+    attribute.needsUpdate = true
   }
 
   dispose(): void {

@@ -9,6 +9,7 @@ import { buildProps, propMaterial } from './terrain/props.ts'
 import { buildSurface, heightFn } from './terrain/surface.ts'
 import { theme } from './terrain/theme.ts'
 import { bakeStaticShadows } from './shadow-proxy.ts'
+import { freezeStatic } from './static.ts'
 
 export interface Terrain {
   /** time in seconds, player world position */
@@ -58,7 +59,9 @@ export function createTerrain(scene: T.Scene, mission: Mission, high: boolean, a
   scene.background = ctx.uFogColor.value
   for (const u of ctx.updaters) u(0, 0, 0)
   // Static casters draw into the shadow map through merged proxies; rotors spin.
-  if (high) bakeStaticShadows(root, (o) => o.name === 'terrain:landmark-rotor')
+  const rotor = (o: T.Object3D) => o.name === 'terrain:landmark-rotor'
+  if (high) bakeStaticShadows(root, rotor)
+  freezeStatic(root, rotor)
 
   let disposed = false
   return {
