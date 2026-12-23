@@ -245,6 +245,8 @@ export function startSession({
     const previous = view
     const phase = view.phase
     view = simulation.step(commands)
+    // Every tick, so combat feedback never misses a hit on frames that run several ticks.
+    display.collect(view, id)
     const now = local()
     const old = previous.players.find((p) => p.id === id)
     if ((bag || mapPanel) && now.hp <= 0) resume()

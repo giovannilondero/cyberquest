@@ -1,0 +1,798 @@
+/* Tactical visor: thin, precise readouts that move only when something happens.
+   Every animation here uses transform, translate, scale or opacity, and
+   base.css removes all of them under prefers-reduced-motion. */
+@layer components {
+  #hud {
+    --hostile: #ff3b5c;
+    --violet: #b98bff;
+    --signal: #f4ff2a;
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* Safe areas: notches and home indicators never cover a readout. */
+  .status,
+  .zone,
+  .boss,
+  .radar {
+    margin-top: env(safe-area-inset-top, 0px);
+  }
+  .status,
+  .health,
+  .stick.left {
+    margin-left: env(safe-area-inset-left, 0px);
+  }
+  .zone,
+  .skills,
+  .radar,
+  .stick.right {
+    margin-right: env(safe-area-inset-right, 0px);
+  }
+  .health,
+  .guns,
+  .skills,
+  .stick {
+    margin-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* Visor panels: hairline frames, a lit edge, lighter glass. */
+  .status,
+  .health,
+  .radar,
+  .boss {
+    background: linear-gradient(100deg, #061016e6, #0a1820c4);
+    box-shadow: inset 0 1px #ffffff0d;
+  }
+
+  /* Contextual transparency and entrance. */
+  .status,
+  .zone,
+  .radar,
+  .health,
+  .guns,
+  .skills,
+  .boss {
+    transition: opacity 0.18s ease-out;
+  }
+  #hud .veiled {
+    opacity: 0.28;
+  }
+  #hud.hud-enter > :is(.status, .zone, .radar, .health, .guns, .skills) {
+    animation: visor-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  #hud.hud-enter > .zone {
+    animation-delay: 50ms;
+  }
+  #hud.hud-enter > .radar {
+    animation-delay: 100ms;
+  }
+  #hud.hud-enter > .health {
+    animation-delay: 150ms;
+  }
+  #hud.hud-enter > .guns {
+    animation-delay: 200ms;
+  }
+  #hud.hud-enter > .skills {
+    animation-delay: 240ms;
+  }
+  @keyframes visor-in {
+    from {
+      opacity: 0;
+      translate: 0 12px;
+    }
+    60% {
+      opacity: 1;
+    }
+  }
+
+  /* ── Vitals ─────────────────────────────────────────────── */
+  .health {
+    border: 0;
+    border-left: 2px solid var(--accent);
+    padding: 10px 14px 9px;
+  }
+  .health .actions {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-start;
+  }
+  .health .actions svg {
+    align-self: center;
+  }
+  .health small {
+    font: 600 12px/1 var(--mono);
+    color: var(--muted);
+    margin-left: -4px;
+  }
+  .integrity {
+    position: relative;
+    height: 7px;
+    margin-top: 8px;
+  }
+  .integrity > div {
+    position: absolute;
+    inset: 0;
+  }
+  /* What was just lost: hostile-tinted, so it never reads as health. */
+  #hud .integrity .ghost {
+    background: #ff9aa8;
+    opacity: 0.7;
+  }
+  /* Segment ticks every tenth, so a loss reads as a count, not only a hue. */
+  .integrity::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), #061016 calc(10% - 2px) 10%);
+  }
+  .condition {
+    display: block;
+    margin-top: 6px;
+    font: 700 11px/1 var(--mono);
+    letter-spacing: 0.08em;
+  }
+  .health.critical {
+    border-left-color: var(--hostile);
+  }
+  .health.critical .condition {
+    color: #ff8a9b;
+  }
+  .health.critical .condition::before {
+    content: '▲ ';
+  }
+  #hud .health.critical .integrity .fill {
+    background: var(--hostile);
+    animation: critical-pulse 0.9s ease-in-out infinite alternate;
+  }
+  @keyframes critical-pulse {
+    to {
+      opacity: 0.45;
+    }
+  }
+  .health.downed {
+    border-left-color: #ffc667;
+  }
+  .health.downed .condition {
+    color: #ffc667;
+  }
+  #hud .health.downed .integrity .fill {
+    background: #ffc667;
+  }
+  #hud .health.downed .integrity .ghost {
+    opacity: 0;
+  }
+  /* One-shot flashes animate only opacity and translate, on an overlay, so
+     the compositor runs them without restyling the page every frame. */
+  .health::after,
+  .boss::after,
+  .gadget::after,
+  .slot .reload::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .health::after {
+    box-shadow: inset 0 0 0 2px var(--hostile);
+    background: #ff3b5c26;
+  }
+  .health.hit-a {
+    animation: vitals-hit-a 0.34s ease-out;
+  }
+  .health.hit-b {
+    animation: vitals-hit-b 0.34s ease-out;
+  }
+  .health.hit-a::after {
+    animation: flash-a 0.34s ease-out;
+  }
+  .health.hit-b::after {
+    animation: flash-b 0.34s ease-out;
+  }
+  @keyframes flash-a {
+    from {
+      opacity: 1;
+    }
+  }
+  @keyframes flash-b {
+    from {
+      opacity: 1;
+    }
+  }
+  @keyframes vitals-hit-a {
+    0% {
+      translate: -3px 0;
+    }
+    30% {
+      translate: 2px 0;
+    }
+  }
+  @keyframes vitals-hit-b {
+    0% {
+      translate: -3px 0;
+    }
+    30% {
+      translate: 2px 0;
+    }
+  }
+  .xp .credits span {
+    display: inline;
+  }
+  .wallet {
+    display: inline-block;
+    white-space: nowrap;
+  }
+  .wallet.gain-a {
+    animation: wallet-gain-a 0.5s ease-out;
+  }
+  .wallet.gain-b {
+    animation: wallet-gain-b 0.5s ease-out;
+  }
+  @keyframes wallet-gain-a {
+    from {
+      scale: 1.3;
+    }
+  }
+  @keyframes wallet-gain-b {
+    from {
+      scale: 1.3;
+    }
+  }
+  .xp .bar {
+    position: relative;
+    overflow: hidden;
+  }
+  /* Level-up flare: a light sweep across the XP bar. */
+  .xp.flare-a .bar::after,
+  .xp.flare-b .bar::after {
+    content: '';
+    position: absolute;
+    inset: -2px 0;
+    background: linear-gradient(90deg, transparent, #fff 50%, transparent);
+    width: 40%;
+    opacity: 0;
+  }
+  .xp.flare-a .bar::after {
+    animation: xp-flare-a 0.75s ease-out;
+  }
+  .xp.flare-b .bar::after {
+    animation: xp-flare-b 0.75s ease-out;
+  }
+  @keyframes xp-flare-a {
+    from {
+      opacity: 1;
+      translate: -100% 0;
+    }
+    to {
+      opacity: 0.2;
+      translate: 260% 0;
+    }
+  }
+  @keyframes xp-flare-b {
+    from {
+      opacity: 1;
+      translate: -100% 0;
+    }
+    to {
+      opacity: 0.2;
+      translate: 260% 0;
+    }
+  }
+
+  /* Kill streak, docked above the vitals. */
+  .combo {
+    position: absolute;
+    left: -2px;
+    bottom: calc(100% + 8px);
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: baseline;
+    gap: 0 8px;
+    padding: 3px 10px 5px;
+    color: #e9fff8;
+    background: linear-gradient(90deg, #061016e0, transparent);
+    border-left: 2px solid var(--ready);
+  }
+  .combo b {
+    font: 800 26px/1 var(--display);
+    letter-spacing: 0.02em;
+  }
+  .combo span {
+    font: 700 11px/1 var(--mono);
+    letter-spacing: 0.14em;
+    color: var(--ready);
+  }
+  .combo i {
+    grid-column: span 2;
+    height: 2px;
+    margin-top: 4px;
+    background: currentColor;
+    transform-origin: left;
+  }
+  .combo[data-tier='1'] {
+    border-left-color: var(--accent);
+  }
+  .combo[data-tier='1'] span {
+    color: #ffad82;
+  }
+  .combo[data-tier='2'] {
+    border-left-color: var(--hostile);
+  }
+  .combo[data-tier='2'] span {
+    color: #ff8a9b;
+  }
+  .combo.beat-a i {
+    animation: combo-decay-a 2.6s linear forwards;
+  }
+  .combo.beat-b i {
+    animation: combo-decay-b 2.6s linear forwards;
+  }
+  .combo.beat-a b {
+    animation: combo-pop-a 0.22s ease-out;
+  }
+  .combo.beat-b b {
+    animation: combo-pop-b 0.22s ease-out;
+  }
+  @keyframes combo-decay-a {
+    to {
+      transform: scaleX(0);
+    }
+  }
+  @keyframes combo-decay-b {
+    to {
+      transform: scaleX(0);
+    }
+  }
+  @keyframes combo-pop-a {
+    from {
+      scale: 1.35;
+    }
+  }
+  @keyframes combo-pop-b {
+    from {
+      scale: 1.35;
+    }
+  }
+
+  /* ── Readiness arcs ─────────────────────────────────────── */
+  .gauges .track,
+  .gauges .fill,
+  .gauges .beat {
+    fill: none;
+    stroke-linecap: butt;
+  }
+  .gauges .track {
+    stroke: #000;
+    stroke-opacity: 0.6;
+    stroke-width: 4.4;
+  }
+  .gauges .fill {
+    stroke-width: 2.2;
+    stroke-dasharray: 1 1;
+  }
+  .gauge.dash .fill {
+    stroke: #e3edf2;
+  }
+  .gauge.breach .fill {
+    stroke: #ffad82;
+  }
+  .gauge.cycle .fill {
+    stroke: var(--signal);
+  }
+  .gauge.cycle.ready {
+    opacity: 0.35;
+  }
+  .gauge.dash.ready .fill,
+  .gauge.breach.ready .fill {
+    stroke: var(--ready);
+    stroke-width: 2.8;
+  }
+  /* Ready: the whole arc blinks twice. */
+  .gauge.dash.ready,
+  .gauge.breach.ready {
+    animation: gauge-ready 0.4s steps(2, jump-none) 2;
+  }
+  @keyframes gauge-ready {
+    from {
+      opacity: 0.35;
+    }
+  }
+  .gauges .beat {
+    stroke: #6a716f;
+    stroke-width: 2.6;
+  }
+  .gauges .beat.lit {
+    stroke: #ffda84;
+  }
+  .halo {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 128px;
+    height: 128px;
+    margin: -64px 0 0 -64px;
+    pointer-events: none;
+    overflow: visible;
+  }
+  .halo .track {
+    stroke-width: 5.5;
+  }
+  .halo .fill {
+    stroke-width: 3;
+  }
+  .halo .beat {
+    stroke-width: 3.4;
+  }
+  .reticle .burst {
+    fill: none;
+    stroke: #ff7549;
+    stroke-width: 2.5;
+    opacity: 0;
+  }
+
+  /* ── Guardian ───────────────────────────────────────────── */
+  .boss {
+    border: 0;
+    border-top: 2px solid var(--hostile);
+    padding: 8px 14px 10px;
+    transition: opacity 0.3s ease-out;
+  }
+  #hud .boss.arriving {
+    opacity: 0;
+  }
+  .boss .boss-bar {
+    position: relative;
+    height: 8px;
+  }
+  .boss-bar > div {
+    position: absolute;
+    inset: 0;
+  }
+  #hud .boss .boss-bar .ghost {
+    background: #ffd7de;
+    opacity: 0.75;
+  }
+  .boss-shield {
+    height: 3px;
+    margin-top: 3px;
+    opacity: 0;
+  }
+  .boss-shield i {
+    display: block;
+    height: 100%;
+    background: #7ce2ff;
+    transform-origin: left;
+  }
+  .boss.shielded .boss-shield {
+    opacity: 1;
+  }
+  .boss::after {
+    box-shadow:
+      0 0 0 2px #fff,
+      0 0 40px #ff325f;
+  }
+  .boss.punch-a {
+    animation: boss-punch-a 0.5s ease-out;
+  }
+  .boss.punch-b {
+    animation: boss-punch-b 0.5s ease-out;
+  }
+  .boss.punch-a::after {
+    animation: flash-a 0.5s ease-out;
+  }
+  .boss.punch-b::after {
+    animation: flash-b 0.5s ease-out;
+  }
+  @keyframes boss-punch-a {
+    0% {
+      translate: 0 4px;
+    }
+    25% {
+      translate: -4px 0;
+    }
+    50% {
+      translate: 3px 0;
+    }
+  }
+  @keyframes boss-punch-b {
+    0% {
+      translate: 0 4px;
+    }
+    25% {
+      translate: -4px 0;
+    }
+    50% {
+      translate: 3px 0;
+    }
+  }
+  .boss-stamp {
+    position: absolute;
+    left: 50%;
+    top: calc(100% + 12px);
+    translate: -50% 0;
+    padding: 2px 14px;
+    font: 800 clamp(20px, 2vw, 30px)/1.1 var(--display);
+    letter-spacing: 0.16em;
+    color: #fff;
+    white-space: nowrap;
+    background: linear-gradient(90deg, transparent, #ff325fcc 20% 80%, transparent);
+  }
+  .boss-stamp.stamp-a {
+    animation: stamp-a 1.3s ease-out both;
+  }
+  .boss-stamp.stamp-b {
+    animation: stamp-b 1.3s ease-out both;
+  }
+  @keyframes stamp-b {
+    0% {
+      opacity: 0;
+      scale: 1.6;
+    }
+    12% {
+      opacity: 1;
+      scale: 1;
+    }
+    75% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  @keyframes stamp-a {
+    0% {
+      opacity: 0;
+      scale: 1.6;
+    }
+    12% {
+      opacity: 1;
+      scale: 1;
+    }
+    75% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  .boss-card {
+    position: absolute;
+    left: 50%;
+    top: 20%;
+    translate: -50% 0;
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding: 14px 64px 16px;
+    text-align: center;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, #05090ce0 18% 82%, transparent);
+    animation: card-slam 2.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .boss-card::before,
+  .boss-card::after {
+    content: '';
+    position: absolute;
+    left: 8%;
+    right: 8%;
+    height: 2px;
+    background: var(--hostile);
+  }
+  .boss-card::before {
+    top: 0;
+  }
+  .boss-card::after {
+    bottom: 0;
+  }
+  .boss-kicker,
+  .boss-sub {
+    font: 600 12px/1.2 var(--mono);
+    letter-spacing: 0.28em;
+  }
+  .boss-kicker {
+    color: #ff9daf;
+  }
+  .boss-sub {
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    white-space: pre;
+  }
+  .boss-card strong {
+    font: 800 clamp(46px, 6.4vw, 104px)/0.9 var(--display);
+    letter-spacing: 0.07em;
+    color: #fff;
+    text-shadow:
+      0 0 28px #ff325f99,
+      0 3px 0 #000;
+  }
+  @keyframes card-slam {
+    0% {
+      opacity: 0;
+      scale: 1.45;
+    }
+    9% {
+      opacity: 1;
+      scale: 0.97;
+    }
+    13% {
+      scale: 1;
+    }
+    76% {
+      opacity: 1;
+      translate: -50% 0;
+      scale: 1;
+    }
+    100% {
+      opacity: 0;
+      translate: -50% -17vh;
+      scale: 0.4;
+    }
+  }
+
+  /* ── Weapon rack ────────────────────────────────────────── */
+  .slot .reload::after {
+    background: linear-gradient(to top, #5df6cb66, #5df6cb10);
+    box-shadow: inset 0 0 0 2px var(--ready);
+  }
+  .slot.ready-a .reload::after {
+    animation: flash-a 0.45s ease-out;
+  }
+  .slot.ready-b .reload::after {
+    animation: flash-b 0.45s ease-out;
+  }
+  .guns .slot.evolved::after {
+    content: 'EVO';
+    position: absolute;
+    top: 3px;
+    right: 5px;
+    font: 700 9px/1 var(--mono);
+    color: #79ffcb;
+  }
+  .gadget {
+    position: relative;
+  }
+  .gadget::after {
+    box-shadow: 0 0 22px #64ffe4;
+  }
+  .gadget.got-a {
+    animation: gadget-got-a 0.6s ease-out;
+  }
+  .gadget.got-b {
+    animation: gadget-got-b 0.6s ease-out;
+  }
+  .gadget.got-a::after {
+    animation: flash-a 0.6s ease-out;
+  }
+  .gadget.got-b::after {
+    animation: flash-b 0.6s ease-out;
+  }
+  @keyframes gadget-got-a {
+    from {
+      scale: 1.12;
+    }
+  }
+  @keyframes gadget-got-b {
+    from {
+      scale: 1.12;
+    }
+  }
+
+  /* ── Objectives ─────────────────────────────────────────── */
+  .objectives li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+    padding: 1px 2px 3px 6px;
+  }
+  .objectives li b {
+    font-weight: 700;
+  }
+  .objectives li i {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: var(--goal);
+    opacity: 0.75;
+    transform-origin: left;
+  }
+  .objectives li.done i {
+    opacity: 0;
+  }
+  .objectives li.ticked i {
+    animation: goal-done 0.8s ease-out;
+  }
+  .objectives li.ticked b {
+    display: inline-block;
+    color: var(--ready);
+    animation: goal-tick 0.45s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+  /* The progress line, already full, lingers and fades as the tick lands. */
+  @keyframes goal-done {
+    from {
+      opacity: 1;
+    }
+  }
+  @keyframes goal-tick {
+    from {
+      scale: 2.2;
+    }
+  }
+
+  /* ── Toast ──────────────────────────────────────────────── */
+  /* The guardian's arrival owns the centre of the screen for two seconds. */
+  body:has(.boss-card:not([hidden])) #message {
+    visibility: hidden;
+  }
+  body:has(#hud:not([hidden])) #message {
+    border: 0;
+    padding: 8px 44px 9px;
+    color: #e9fff8;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    background:
+      linear-gradient(90deg, transparent, #5df6cb 30% 70%, transparent) top / 100% 1px no-repeat,
+      linear-gradient(90deg, transparent, #5df6cb55 30% 70%, transparent) bottom / 100% 1px no-repeat,
+      linear-gradient(90deg, transparent, #061015ee 14% 86%, transparent);
+    text-shadow: 0 1px 2px #000;
+    animation: toast-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      scale: 0.96 1;
+      translate: 0 6px;
+    }
+  }
+
+  /* ── Phones ─────────────────────────────────────────────── */
+  @media (max-width: 640px), (max-height: 510px) {
+    .health {
+      padding: 7px 9px;
+    }
+    .integrity {
+      height: 5px;
+      margin-top: 5px;
+    }
+    .condition {
+      font-size: 9px;
+      margin-top: 4px;
+    }
+    .combo {
+      padding: 2px 8px 4px;
+    }
+    .combo b {
+      font-size: 20px;
+    }
+    .combo span {
+      font-size: 9px;
+    }
+    .boss-card {
+      top: 15%;
+      padding: 10px 28px 12px;
+      max-width: 96vw;
+    }
+    .boss-kicker,
+    .boss-sub {
+      font-size: 10px;
+      letter-spacing: 0.14em;
+    }
+    .boss-sub {
+      white-space: normal;
+    }
+    .boss-stamp {
+      top: calc(100% + 6px);
+    }
+    .guns .slot.evolved::after {
+      display: none;
+    }
+  }
+}
