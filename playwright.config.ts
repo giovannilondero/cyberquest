@@ -1,7 +1,8 @@
 import { defineConfig } from '@playwright/test'
 import { existsSync } from 'node:fs'
 
-const port = 5188
+// Parallel checkouts on one machine pick their own port.
+const port = Number(process.env.CQ_PORT ?? 5188)
 const baseURL = process.env.CQ_DEV ? 'http://localhost:5187' : 'http://127.0.0.1:' + port
 const browser = process.env.CQ_BROWSER ?? (existsSync('/usr/bin/brave') ? '/usr/bin/brave' : undefined)
 const ci = !!process.env.CI
