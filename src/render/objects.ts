@@ -70,6 +70,11 @@ const angleTo = (from: number, to: number) => {
   return d
 }
 
+// Gate strip offsets, hoisted so drawing a gate allocates nothing.
+const FACES = [-0.33, 0.33] as const
+const SLOTS_X = [-3.76, 3.76] as const
+const PYLONS_X = [-4.15, 4.15] as const
+
 export function createObjects(scene: T.Scene, high: boolean): Objects {
   const root = new T.Group()
   root.name = 'mission-objects'
@@ -98,6 +103,8 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
         depthWrite: false,
         toneMapped: false,
         side: T.DoubleSide,
+        // additive and depth-free: one pass draws both sides as two would
+        forceSinglePass: true,
       }),
     )
   const shadow = (m: T.Mesh) => {
@@ -166,6 +173,7 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
   const gateFrames = instanced(gateFrameModel(), gateBodyMat, GATE_CAP, true)
   const gatePanels = instanced(gatePanelModel(), gateBodyMat, GATE_CAP * 4, true)
   const gateHeaders = instanced(gateHeaderModel(), gateBodyMat, GATE_CAP, true)
+  const gateMeshes = [gateFrames, gatePanels, gateHeaders]
   interface GateState {
     hp: number
     hit: number
@@ -256,7 +264,7 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
     const flick = frac < 0.3 ? 0.55 + 0.45 * Math.sign(Math.sin(time * 23 + i)) : 1
     hot.multiplyScalar(2.4 * flick)
     const len = 7.4 * frac
-    for (const z of [-0.33, 0.33]) {
+    for (const z of FACES) {
       bars.push(
         tmpL.copy(base).multiply(mat(0, 3.05, z, 0, 0, 0, 7.4, 0.13, 0.03)),
         tmpC.setRGB(0.08, 0.05, 0.03),
@@ -266,14 +274,14 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
           tmpL.copy(base).multiply(mat(-3.7 + len / 2, 3.05, z * 1.01, 0, 0, 0, len, 0.11, 0.035)),
           hot,
         )
-      for (const x of [-3.76, 3.76])
+      for (const x of SLOTS_X)
         bars.push(tmpL.copy(base).multiply(mat(x, 1.8, z * 1.0, 0, 0, 0, 0.07, 2.6, 0.05)), hot)
-      for (const x of [-4.15, 4.15])
+      for (const x of PYLONS_X)
         bars.push(tmpL.copy(base).multiply(mat(x, 3.2, z * 2.02, 0, 0, 0, 0.4, 0.08, 0.03)), hot)
     }
     // pylon warning beacons pulse on top
     const pulse = 0.5 + 0.5 * Math.sin(time * 5 + i)
-    for (const x of [-4.15, 4.15])
+    for (const x of PYLONS_X)
       bars.push(
         tmpL.copy(base).multiply(mat(x, 4.2, 0.3, 0, time * 3, 0, 0.16, 0.12, 0.16)),
         tmpC.copy(hot).multiplyScalar(0.6 + pulse),
@@ -330,6 +338,8 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
           depthWrite: false,
           toneMapped: false,
           side: T.DoubleSide,
+          // additive and depth-free: one pass draws both sides as two would
+          forceSinglePass: true,
         }),
       )
       const beam = add(keep(new T.CylinderGeometry(0.05, 0.22, 1, 8, 1, true).translate(0, 0.5, 0)), uplink)
@@ -453,6 +463,8 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
       depthWrite: false,
       toneMapped: false,
       side: T.DoubleSide,
+      // additive and depth-free: one pass draws both sides as two would
+      forceSinglePass: true,
     }),
   )
   beacon.add(shadow(new T.Mesh(bg.body, bodyMat)), new T.Mesh(bg.glow, beaconGlow))
@@ -550,9 +562,9 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
       if (!visible || visible(gate.x, gate.z, 5)) drawGate(gate, s, i, gn++, time)
     }
     for (const [k, s] of gateState) if (!s.used) gateState.delete(k)
-    for (const m of [gateFrames, gateHeaders]) m.count = gn
+    gateFrames.count = gateHeaders.count = gn
     gatePanels.count = gn * 4
-    for (const m of [gateFrames, gatePanels, gateHeaders]) {
+    for (const m of gateMeshes) {
       m.visible = gn > 0
       m.instanceMatrix.needsUpdate = true
       if (m.instanceColor) m.instanceColor.needsUpdate = true
@@ -657,11 +669,22 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
     bars.end()
   }
 
+  // One hidden view of each kind, kept for the whole mission, so the renderer links
+  // their programs before play rather than when the first one appears.
+  const primers = (['hack', 'defend', 'destroy'] as const).map((kind) => buildObjective(kind))
+  const turretPrimer = buildTurret(0, 0).root
+  for (const v of primers) {
+    v.group.name = 'objective:primer'
+    v.group.visible = false
+  }
+  turretPrimer.visible = false
+
   return {
     update,
     dispose() {
       if (disposed) return
       disposed = true
+      for (const v of primers) v.dispose()
       for (const v of objViews) v.dispose()
       objViews.length = 0
       turretViews.clear()

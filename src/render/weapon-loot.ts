@@ -178,6 +178,27 @@ export function createWeaponLoot(scene: THREE.Scene, models: Models | undefined)
     }
   }
 
+  // Hidden meshes with every material a drop will use, built up front so that
+  // `renderer.compile` links their programs before play instead of at the first drop.
+  const primer = new THREE.Group()
+  primer.name = 'weaponLoot:primer'
+  primer.visible = false
+  scene.add(primer)
+  mats = acquireMaterials()
+  gunMats = copyMaterials(mats)
+  pad = padGeometry()
+  ring = ringGeometry()
+  primer.add(new THREE.Mesh(pad, holo))
+  for (const slot of SLOTS)
+    for (let gun = 0; gun < WEAPON_BUILDERS.length; gun++) {
+      const geo = gunPart(gun)?.get(slot)
+      if (!geo) continue
+      const mesh = new THREE.Mesh(geo, gunMats[slot])
+      mesh.castShadow = slot === 'paint' || slot === 'metal'
+      primer.add(mesh)
+      break
+    }
+
   const acquire = (): Slot | undefined => {
     const reuse = free.pop()
     if (reuse) return reuse
@@ -251,7 +272,8 @@ export function createWeaponLoot(scene: THREE.Scene, models: Models | undefined)
   const dispose = () => {
     if (disposed) return
     disposed = true
-    scene.remove(root)
+    scene.remove(root, primer)
+    primer.clear()
     root.clear()
     for (const s of slots) s.gun.clear()
     live.clear()

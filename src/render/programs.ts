@@ -63,3 +63,22 @@ function splitDepthPrograms(root: THREE.Object3D) {
     mesh.customDepthMaterial = depth
   })
 }
+
+/**
+ * Shows the empty instanced meshes under `root` (hidden while they hold no instance)
+ * for one render, so that frame links their programs, shadow pass included, without
+ * drawing anything. Returns the function that hides them again.
+ */
+export function showEmpty(root: THREE.Object3D): () => void {
+  const shown: THREE.Object3D[] = []
+  root.traverse((o) => {
+    const mesh = o as THREE.InstancedMesh
+    if (mesh.isInstancedMesh && !mesh.visible && mesh.count === 0) {
+      mesh.visible = true
+      shown.push(mesh)
+    }
+  })
+  return () => {
+    for (const o of shown) o.visible = false
+  }
+}

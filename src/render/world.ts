@@ -15,7 +15,7 @@ import { createEffects } from './fx.ts'
 import { createMonsters } from './monsters.ts'
 import { createMech } from './mech.ts'
 import { environment } from './studio.ts'
-import { steadyPrograms } from './programs.ts'
+import { showEmpty, steadyPrograms } from './programs.ts'
 import { seeShadowProxies } from './shadow-proxy.ts'
 import { ShadowFit } from './shadow-fit.ts'
 import { ViewBounds } from './view-bounds.ts'
@@ -130,6 +130,12 @@ export function createWorld(
     camera.updateMatrixWorld()
   }
   position()
+  // Link every program the scene can use now, hidden objects included, rather than
+  // when each first shows up during play: into the target the scene renders to, whose
+  // tone mapping and colour space are part of each program.
+  renderer.setRenderTarget(composer?.readBuffer ?? null)
+  renderer.compile(scene, camera)
+  renderer.setRenderTarget(null)
   return {
     aim(x: number, y: number, p: Player) {
       pointer.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2)
@@ -207,7 +213,8 @@ export function createWorld(
       loot.update(ending ? [] : (p.weaponDrops ?? []), time)
       if (view.expedition) objects?.update(view.expedition, time, p, !!ending, bounds.contains)
       for (const [key, mech] of mechs) {
-        const player = view.players.find((v) => v.id === key)
+        let player: Player | undefined
+        for (const v of view.players) if (v.id === key) player = v
         mech.root.visible = !!player
         if (!player) continue
         // Tip about the feet, hit the ground and rebound. A revive rights the rig.
@@ -231,8 +238,11 @@ export function createWorld(
         post.grade.vitals(ending ? 1 : p.hp / p.maxHp)
         post.grade.update(dt, camera)
       }
+      // The first frame also links the programs of what is still hidden.
+      const hide = frames === 0 ? showEmpty(scene) : undefined
       if (composer) composer.render(dt)
       else renderer.render(scene, camera)
+      hide?.()
       frames++
     },
     dispose() {
