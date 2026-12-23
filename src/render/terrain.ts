@@ -2,11 +2,12 @@ import * as T from 'three'
 import type { Mission } from '../mission.ts'
 import { type Ctx, mulberry32 } from './arena/common.ts'
 import { buildAtmosphere } from './terrain/atmos.ts'
-import { buildDetails } from './terrain/details.ts'
+import { detailsJob } from './terrain/details.ts'
 import { analyse } from './terrain/field.ts'
-import { weatheringStage, buildLandmarks, landmarkClear, planLandmarks } from './terrain/landmarks.ts'
-import { buildProps, propMaterial } from './terrain/props.ts'
-import { buildSurface, heightFn } from './terrain/surface.ts'
+import { weatheringStage, buildLandmarks, landmarkClear, planJob } from './terrain/landmarks.ts'
+import { propsJob, propMaterial } from './terrain/props.ts'
+import { surfaceJob, heightFn } from './terrain/surface.ts'
+import { finish, type Job } from './slice.ts'
 import { theme } from './terrain/theme.ts'
 
 export interface Terrain {
@@ -22,6 +23,11 @@ export interface Terrain {
  * `accent` optionally overrides the element colour (e.g. `elements[mission.element].color`).
  */
 export function createTerrain(scene: T.Scene, mission: Mission, high: boolean, accent?: string): Terrain {
+  return finish(terrainJob(scene, mission, high, accent))
+}
+
+/** `createTerrain` as a resumable job (see slice.ts). Disposes what it built when cancelled. */
+export function* terrainJob(scene: T.Scene, mission: Mission, high: boolean, accent?: string): Job<Terrain> {
   const prevFog = scene.fog
   const prevBg = scene.background
   const root = new T.Group()
@@ -42,23 +48,9 @@ export function createTerrain(scene: T.Scene, mission: Mission, high: boolean, a
     rng: mulberry32(seed),
   }
   const th = theme(mission.map, mission.element, accent)
-  const field = analyse(mission)
-  const height = heightFn(field, th)
-  buildAtmosphere(ctx, field, th)
-  buildSurface(ctx, field, th)
-  const sites = planLandmarks(mission, field, th, height, high)
-  const propMat = propMaterial(ctx, th)
-  buildProps(ctx, field, th, height, landmarkClear(sites), propMat)
-  buildLandmarks(ctx, sites, th, height, propMat, weatheringStage(mission))
-  buildDetails(ctx, mission)
-  const fog = new T.FogExp2(ctx.uFogColor.value.getHex(), ctx.uFogDensity.value)
-  fog.color = ctx.uFogColor.value
-  scene.fog = fog
-  scene.background = ctx.uFogColor.value
-  for (const u of ctx.updaters) u(0, 0, 0)
-
+  let fog: T.FogExp2 | undefined
   let disposed = false
-  return {
+  const terrain: Terrain = {
     update(time, x, z) {
       if (disposed) return
       ctx.uTime.value = time
@@ -86,9 +78,32 @@ export function createTerrain(scene: T.Scene, mission: Mission, high: boolean, a
         mat.dispose()
       }
       for (const t of textures) t.dispose()
-      if (scene.fog === fog) scene.fog = prevFog
+      if (fog && scene.fog === fog) scene.fog = prevFog
       if (scene.background === ctx.uFogColor.value) scene.background = prevBg
       ctx.updaters.length = 0
     },
+  }
+  let built = false
+  try {
+    const field = analyse(mission)
+    yield
+    const height = heightFn(field, th)
+    buildAtmosphere(ctx, field, th)
+    yield* surfaceJob(ctx, field, th)
+    const sites = yield* planJob(mission, field, th, height, high)
+    const propMat = propMaterial(ctx, th)
+    yield* propsJob(ctx, field, th, height, landmarkClear(sites), propMat)
+    buildLandmarks(ctx, sites, th, height, propMat, weatheringStage(mission))
+    yield
+    yield* detailsJob(ctx, mission)
+    fog = new T.FogExp2(ctx.uFogColor.value.getHex(), ctx.uFogDensity.value)
+    fog.color = ctx.uFogColor.value
+    scene.fog = fog
+    scene.background = ctx.uFogColor.value
+    for (const u of ctx.updaters) u(0, 0, 0)
+    built = true
+    return terrain
+  } finally {
+    if (!built) terrain.dispose()
   }
 }

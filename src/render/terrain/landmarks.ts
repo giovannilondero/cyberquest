@@ -6,6 +6,7 @@ import { Bake, pebble } from '../arena/ground.ts'
 import type { Field } from './field.ts'
 import { BONE, GLOW, HOT, KELP, LEAF, METAL, ROCK, TIPS } from './props.ts'
 import type { Theme } from './theme.ts'
+import { finish, type Job } from '../slice.ts'
 
 /*
  * Environmental storytelling: a handful of large hero landmarks per map (turbines, harbour cranes,
@@ -78,6 +79,17 @@ export function planLandmarks(
   h: (x: number, z: number) => number,
   high = true,
 ): Site[] {
+  return finish(planJob(mission, field, th, h, high))
+}
+
+/** `planLandmarks` as a resumable job (see slice.ts). */
+export function* planJob(
+  mission: Mission,
+  field: Field,
+  th: Theme,
+  h: (x: number, z: number) => number,
+  high = true,
+): Job<Site[]> {
   const r = mulberry32(mission.id * 104729 + 7)
   const stage = weatheringStage(mission)
   const pool = POOLS[th.biome]
@@ -99,13 +111,15 @@ export function planLandmarks(
   }
   const cands: Cand[] = []
   const step = 2.5
-  for (let z = field.z0 + 4; z < field.z1 - 4; z += step)
+  for (let z = field.z0 + 4; z < field.z1 - 4; z += step) {
+    yield
     for (let x = field.x0 + 4; x < field.x1 - 4; x += step) {
       const px = x + (r() - 0.5) * step
       const pz = z + (r() - 0.5) * step
       const s = field.sdAt(px, pz)
       if (s > 2.2 && s < 13) cands.push({ x: px, z: pz, s })
     }
+  }
 
   const sites: Site[] = []
   const fit = (kind: LandmarkKind, c: Cand): Site | undefined => {
@@ -145,6 +159,7 @@ export function planLandmarks(
     for (const kind of kinds) {
       if (best && tried.has(kind)) break
       for (const c of cands) {
+        yield
         const s = fit(kind, c)
         if (!s) continue
         // prefer large, near the route (shallow), with a little seeded variety

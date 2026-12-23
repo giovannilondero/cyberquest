@@ -4,6 +4,7 @@ import { type Ctx, patch } from '../arena/common.ts'
 import { AUX_FRAG_HEAD, AUX_VERT, AUX_VERT_HEAD, Bake, clump, pebble, tris } from '../arena/ground.ts'
 import { CHUNK } from './surface.ts'
 import { theme } from './theme.ts'
+import { finish, type Job } from '../slice.ts'
 
 /*
  * Low ground detail for walkable cells: decals (paint, stencils, scorch, moss) and tiny solids
@@ -212,6 +213,11 @@ function starGeo(): T.BufferGeometry {
 }
 
 export function buildDetails(ctx: Ctx, mission: Mission): void {
+  finish(detailsJob(ctx, mission))
+}
+
+/** `buildDetails` as a resumable job (see slice.ts). */
+export function* detailsJob(ctx: Ctx, mission: Mission): Job {
   const r = ctx.rng
   const grid = mission.grid
   const rows = grid.length
@@ -456,6 +462,7 @@ export function buildDetails(ctx: Ctx, mission: Mission): void {
     const white = (): T.Color => tone(0xc9ccc6, 0.2)
     const yellow = (): T.Color => tone(0xd49a1a, 0.2)
     for (const { c, w, x, z, k } of cells) {
+      yield
       const ew = !solid(c - 1, w) && !solid(c + 1, w)
       const ns = !solid(c, w - 1) && !solid(c, w + 1)
       const corridorX = ew && solid(c, w - 1) && solid(c, w + 1)
@@ -595,6 +602,7 @@ export function buildDetails(ctx: Ctx, mission: Mission): void {
       }
     }
     for (const { c, w, x, z, k } of cells) {
+      yield
       const walls = wallDirs(c, w)
       // leaf drifts pile up against the walls, deepest in inside corners
       for (const [dx, dz] of walls)
@@ -654,6 +662,7 @@ export function buildDetails(ctx: Ctx, mission: Mission): void {
       }
     }
     for (const { c, w, x, z, k } of cells) {
+      yield
       for (const [dx, dz] of wallDirs(c, w)) {
         if (r() < 0.6) {
           const s = (r() - 0.5) * 5
@@ -682,6 +691,7 @@ export function buildDetails(ctx: Ctx, mission: Mission): void {
   } else {
     // abyss
     for (const { c, w, x, z, k } of cells) {
+      yield
       for (const [dx, dz] of wallDirs(c, w)) {
         if (r() < 0.55) {
           const s = (r() - 0.5) * 5
@@ -719,6 +729,7 @@ export function buildDetails(ctx: Ctx, mission: Mission): void {
   /* -------------------------------------------------------------- hero cells */
 
   for (const { x, z, k } of cells) {
+    yield
     if (k === 'S') {
       if (biome === 'rain') {
         // landing pad: ticked ring, corner LED brackets, mission stencil
@@ -908,6 +919,7 @@ export function buildDetails(ctx: Ctx, mission: Mission): void {
     [bits, bitMat, ctx.high],
   ] as const)
     for (const b of set.values()) {
+      yield
       if (!b.vertexCount) continue
       const m = new T.Mesh(b.build(), mat)
       m.castShadow = shadow

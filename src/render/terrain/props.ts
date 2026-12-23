@@ -4,6 +4,7 @@ import { AUX_FRAG_HEAD, AUX_VERT, AUX_VERT_HEAD, Bake, clump, pebble } from '../
 import type { Field } from './field.ts'
 import { CHUNK } from './surface.ts'
 import type { Theme } from './theme.ts'
+import { finish, type Job } from '../slice.ts'
 
 /* Kinds shaded by the shared prop material (aux.z). */
 export const ROCK = 0
@@ -119,6 +120,18 @@ export function buildProps(
   clear: (x: number, z: number) => boolean = () => false,
   mat: T.Material = propMaterial(ctx, th),
 ): void {
+  finish(propsJob(ctx, field, th, h, clear, mat))
+}
+
+/** `buildProps` as a resumable job (see slice.ts). */
+export function* propsJob(
+  ctx: Ctx,
+  field: Field,
+  th: Theme,
+  h: (x: number, z: number) => number,
+  clear: (x: number, z: number) => boolean = () => false,
+  mat: T.Material = propMaterial(ctx, th),
+): Job {
   const r = ctx.rng
   const chunks = new Map<number, Bake>()
   const cw = Math.ceil((field.x1 - field.x0) / CHUNK) + 1
@@ -138,9 +151,10 @@ export function buildProps(
   // Dressing deeper than this inside solid ground is never seen by the chase camera.
   const reach = th.biome === 'rain' ? 18 : 11
   /** Jittered candidates on solid ground within `reach` of a walkable tile. */
-  const spots = (spacing: number, accept: (p: Spot) => boolean): Spot[] => {
+  function* spots(spacing: number, accept: (p: Spot) => boolean): Job<Spot[]> {
     const out: Spot[] = []
-    for (let z = field.z0 + 2; z < field.z1 - 2; z += spacing)
+    for (let z = field.z0 + 2; z < field.z1 - 2; z += spacing) {
+      yield
       for (let x = field.x0 + 2; x < field.x1 - 2; x += spacing) {
         const px = x + (r() - 0.5) * spacing * 0.9
         const pz = z + (r() - 0.5) * spacing * 0.9
@@ -149,6 +163,7 @@ export function buildProps(
         const p = spot(px, pz)
         if (accept(p)) out.push(p)
       }
+    }
     return out
   }
   const col = (hex: number, v = 0.25): T.Color => new T.Color(hex).multiplyScalar(1 - v / 2 + r() * v)
@@ -163,8 +178,8 @@ export function buildProps(
   const shard = jitter(new T.OctahedronGeometry(0.5, 0), 0.15, 1.3, 4).translate(0, 0.35, 0)
   const blob = [0, 1, 2].map((i) => jitter(new T.IcosahedronGeometry(1, 1), 0.35, 1.1, i * 5 + 2))
 
-  const accentShards = (n: number): void => {
-    for (const p of spots(9, (q) => q.s < 3 && q.room > 1.2 && keep()).slice(0, n))
+  function* accentShards(n: number): Job {
+    for (const p of (yield* spots(9, (q) => q.s < 3 && q.room > 1.2 && keep())).slice(0, n))
       for (const [x, z] of clump(r, p.x, p.z, 3 + Math.floor(r() * 4), 0.8)) {
         const s = 0.5 + r() * 0.9
         bake(x, z).add(shard, x, h(x, z) - 0.1, z, {
@@ -181,7 +196,8 @@ export function buildProps(
 
   if (th.biome === 'rain') {
     // City blocks: towers on deep solid, footprint shrunk so façades stay behind the barriers.
-    for (const p of spots(6.5, (q) => q.s > 2.4)) {
+    for (const p of yield* spots(6.5, (q) => q.s > 2.4)) {
+      yield
       const w = Math.min(2 * (p.s - 1.2), 3 + r() * 5)
       const d = Math.min(2 * (p.s - 1.2), 3 + r() * 5)
       const H = Math.min(3 + Math.pow(r(), 1.5) * 22, p.room)
@@ -253,7 +269,7 @@ export function buildProps(
       }
     }
     // Barrier-top clutter: barrels, crates, cable reels, lamps, jersey blocks.
-    const lip = spots(1.7, (q) => q.s > 0.55 && q.s < 2 && keep())
+    const lip = yield* spots(1.7, (q) => q.s > 0.55 && q.s < 2 && keep())
     for (const p of lip) {
       const b = bake(p.x, p.z)
       const roll = r()
@@ -308,9 +324,10 @@ export function buildProps(
           kind: ROCK,
         })
     }
-    accentShards(4)
+    yield* accentShards(4)
   } else if (th.biome === 'lava') {
-    for (const p of spots(3.2, (q) => q.s > 0.9 && q.y > -0.2 && keep())) {
+    for (const p of yield* spots(3.2, (q) => q.s > 0.9 && q.y > -0.2 && keep())) {
+      yield
       const n = 3 + Math.floor(r() * 7)
       const tall = Math.min(p.room, 1.2 + Math.pow(r(), 2) * 6)
       for (const [x, z] of clump(r, p.x, p.z, n, 1.4)) {
@@ -329,7 +346,8 @@ export function buildProps(
         })
       }
     }
-    for (const p of spots(2.2, (q) => q.s < 2.5 && q.y > -0.2 && keep())) {
+    for (const p of yield* spots(2.2, (q) => q.s < 2.5 && q.y > -0.2 && keep())) {
+      yield
       const roll = r()
       const b = bake(p.x, p.z)
       if (roll < 0.4)
@@ -351,10 +369,11 @@ export function buildProps(
           seed: r(),
         })
     }
-    accentShards(6)
+    yield* accentShards(6)
   } else if (th.biome === 'forest') {
     const trunk = new T.CylinderGeometry(0.16, 0.3, 1, 7, 3).translate(0, 0.5, 0)
-    for (const p of spots(3.8, (q) => q.s > 1.6 && keep())) {
+    for (const p of yield* spots(3.8, (q) => q.s > 1.6 && keep())) {
+      yield
       const H = Math.min(p.room, 5 + r() * 9)
       const b = bake(p.x, p.z)
       const green = col([0x2f5a1c, 0x3d6a22, 0x25481a, 0x4c6b1e, 0x4a5a1b][Math.floor(r() * 5)]!, 0.35)
@@ -395,7 +414,8 @@ export function buildProps(
     }
     const stem = new T.CylinderGeometry(0.05, 0.07, 1, 6).translate(0, 0.5, 0)
     const cap = new T.SphereGeometry(0.5, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2)
-    for (const p of spots(1.8, (q) => q.s < 2.2 && keep())) {
+    for (const p of yield* spots(1.8, (q) => q.s < 2.2 && keep())) {
+      yield
       const roll = r()
       const b = bake(p.x, p.z)
       if (roll < 0.35)
@@ -436,11 +456,12 @@ export function buildProps(
           seed: r(),
         })
     }
-    accentShards(3)
+    yield* accentShards(3)
   } else {
     const kelp = new T.CylinderGeometry(0.05, 0.12, 1, 5, 6, true).translate(0, 0.5, 0)
     const branch = new T.CylinderGeometry(0.06, 0.12, 1, 5, 1, true).translate(0, 0.5, 0)
-    for (const p of spots(3.2, (q) => q.s > 1 && q.y > -1 && keep())) {
+    for (const p of yield* spots(3.2, (q) => q.s > 1 && q.y > -1 && keep())) {
+      yield
       const H = Math.min(p.room, 3 + r() * 7)
       if (H < 1.2) continue
       for (const [x, z] of clump(r, p.x, p.z, 2 + Math.floor(r() * 4), 0.7))
@@ -452,7 +473,8 @@ export function buildProps(
         })
     }
     const hues = [0xd8577a, 0xe0803a, 0x9a5ad8, 0x3ac0b8, 0xe2c254]
-    for (const p of spots(2.3, (q) => q.s < 3 && q.y > -0.8 && keep())) {
+    for (const p of yield* spots(2.3, (q) => q.s < 3 && q.y > -0.8 && keep())) {
+      yield
       const roll = r()
       const b = bake(p.x, p.z)
       const c = new T.Color(hues[Math.floor(r() * hues.length)]!)
@@ -497,7 +519,7 @@ export function buildProps(
           seed: r(),
         })
     }
-    accentShards(5)
+    yield* accentShards(5)
   }
 
   for (const [key, b] of chunks) {
