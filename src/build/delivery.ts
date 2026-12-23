@@ -1,6 +1,7 @@
 // Build-time delivery for the production bundle (vite.config.ts):
 // - woff2 only: every supported browser takes the first source of the Fontsource faces;
-// - preload the two title-screen faces from index.html;
+//   (no font preloads: Chromium holds the first paint for preloaded fonts, which cost the
+//   boot screen ~90 ms of first contentful paint on the throttled profile for no menu gain);
 // - write Brotli and gzip variants next to compressible files (src/net/static.ts serves them);
 // - build the service worker (src/sw.ts) with this build's file list and precache set.
 import { createHash } from 'node:crypto'
@@ -11,8 +12,6 @@ import { brotliCompress, constants, gzip } from 'node:zlib'
 import { transformWithOxc, type Plugin } from 'vite'
 import { compressible } from '../net/static.ts'
 
-/** Faces the title screen paints with (menu rows and the primary action). */
-const criticalFonts = /barlow-condensed-latin-(700|800)-normal-[\w-]+\.woff2$/
 /** Public files cached on install besides the app shell: what the title, hangar and a mission need. */
 const precachePublic = [
   /^\/index\.html$/,
@@ -54,19 +53,6 @@ function bundle(): Plugin {
     configResolved(config) {
       root = config.root
       outDir = resolve(config.root, config.build.outDir)
-    },
-    transformIndexHtml: {
-      order: 'post',
-      handler(_html, ctx) {
-        if (!ctx.bundle || !ctx.filename.endsWith(`${sep}index.html`)) return
-        return Object.keys(ctx.bundle)
-          .filter((file) => criticalFonts.test(file))
-          .map((file) => ({
-            tag: 'link',
-            attrs: { rel: 'preload', href: '/' + file, as: 'font', type: 'font/woff2', crossorigin: '' },
-            injectTo: 'head' as const,
-          }))
-      },
     },
     generateBundle(_options, bundle) {
       const entry = Object.values(bundle).find(
