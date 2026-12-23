@@ -14,6 +14,7 @@ import { createEffects } from './fx.ts'
 import { createMonsters } from './monsters.ts'
 import { createMech } from './mech.ts'
 import { environment } from './studio.ts'
+import { steadyPrograms } from './programs.ts'
 import { seeShadowProxies } from './shadow-proxy.ts'
 import { ShadowFit } from './shadow-fit.ts'
 import { ViewBounds } from './view-bounds.ts'
@@ -59,6 +60,7 @@ export function createWorld(
     mechs.set(p.id, m)
   }
   seeShadowProxies(scene)
+  steadyPrograms(scene)
   const suns: ShadowFit[] = []
   if (high)
     scene.traverse((o) => {

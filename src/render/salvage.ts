@@ -601,7 +601,8 @@ export function createSalvage(scene: T.Scene, map: Biome, high: boolean): Salvag
     const model = siteModel(kind)
     const group = new T.Group()
     group.name = `incident:${kind}`
-    const body = new T.Mesh(g(model.body), pbr.vault)
+    // its own copy: a material shared with the instanced vaults would switch program every frame
+    const body = new T.Mesh(g(model.body), own(pbr.vault.clone()))
     body.castShadow = body.receiveShadow = high
     const glow = own(new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }))
     const color = new T.Color(INCIDENT_COLORS[kind])
@@ -619,6 +620,8 @@ export function createSalvage(scene: T.Scene, map: Biome, high: boolean): Salvag
         depthWrite: false,
         toneMapped: false,
         side: T.DoubleSide,
+        // additive and depth-free, so one pass draws both sides the same way two would
+        forceSinglePass: true,
       }),
     )
     const beam = new T.Mesh(

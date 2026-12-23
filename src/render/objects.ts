@@ -80,7 +80,12 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
   const keep = <G extends T.BufferGeometry>(g: G) => (geometries.add(g), g)
   const own = <M extends T.Material>(m: M) => (materials.add(m), m)
 
-  const bodyMat = own(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.42 }))
+  // One body material per mesh kind (plain, instanced, instanced with per-instance tint):
+  // a material shared between kinds makes three.js look up its program again every frame.
+  const body = () => own(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.42 }))
+  const bodyMat = body()
+  const dropBodyMat = body()
+  const gateBodyMat = body()
   const glowMat = own(new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }))
   const tintGlow = () => own(new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }))
   const additive = (color: number, opacity: number) =>
@@ -148,7 +153,7 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
   }
   const dropMeshes = Object.fromEntries(
     DROP_KINDS.map((k) => {
-      const body = instanced(dropModels[k].body, bodyMat, DROP_CAP)
+      const body = instanced(dropModels[k].body, dropBodyMat, DROP_CAP)
       const glow = instanced(dropModels[k].glow, glowMat, DROP_CAP)
       glow.castShadow = false
       return [k, { body, glow, n: 0 }]
@@ -158,9 +163,9 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
   const seen = new Set<number>()
 
   /* --------------------------------------------------------------- gates */
-  const gateFrames = instanced(gateFrameModel(), bodyMat, GATE_CAP, true)
-  const gatePanels = instanced(gatePanelModel(), bodyMat, GATE_CAP * 4, true)
-  const gateHeaders = instanced(gateHeaderModel(), bodyMat, GATE_CAP, true)
+  const gateFrames = instanced(gateFrameModel(), gateBodyMat, GATE_CAP, true)
+  const gatePanels = instanced(gatePanelModel(), gateBodyMat, GATE_CAP * 4, true)
+  const gateHeaders = instanced(gateHeaderModel(), gateBodyMat, GATE_CAP, true)
   interface GateState {
     hp: number
     hit: number
