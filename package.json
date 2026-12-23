@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json",
     "build": "pnpm typecheck && vite build",
     "test": "node --test test/*.test.ts",
-    "lint": "oxlint cloudflare src test e2e audio-source model-source && ritmo-devtools lint src/sim/lint.ts",
+    "lint": "oxlint cloudflare src test e2e audio-source model-source bench/pacing && ritmo-devtools lint src/sim/lint.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
     "verify": "pnpm format:check && pnpm check && vite build && pnpm e2e",
     "e2e": "playwright test",
@@ -19,6 +19,7 @@
     "audio:build": "node audio-source/build.ts",
     "models:build": "node model-source/build.mjs",
     "models:bench": "node model-source/bench.mjs",
+    "bench:pacing": "node bench/pacing/run.ts",
     "cf:deploy": "pnpm build && wrangler deploy --domain cyberquest.giovannilondero.dev",
     "cf:dev": "pnpm build && wrangler dev --port 1337"
   },
