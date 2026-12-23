@@ -396,6 +396,18 @@ export function buildLandmarks(
   mat: T.Material,
   stage: number,
 ): void {
+  finish(landmarksJob(ctx, sites, th, h, mat, stage))
+}
+
+/** `buildLandmarks` as a resumable job (see slice.ts): it pauses between sites. */
+export function* landmarksJob(
+  ctx: Ctx,
+  sites: readonly Site[],
+  th: Theme,
+  h: (x: number, z: number) => number,
+  mat: T.Material,
+  stage: number,
+): Job {
   if (!sites.length) return
   const r = mulberry32(Math.round(sites[0]!.x * 131 + sites[0]!.z * 17) + stage * 999)
   const K = kit()
@@ -967,6 +979,7 @@ export function buildLandmarks(
   }
 
   for (const site of sites) {
+    yield
     const b = new Bake()
     builders[site.kind](new Frame(b, site))
     if (!b.vertexCount) continue
@@ -976,6 +989,7 @@ export function buildLandmarks(
     m.name = `terrain:landmark:${site.kind}`
     ctx.root.add(m)
   }
+  yield
   buildFauna(ctx, sites, th, h, anim)
   if (anim.length)
     ctx.updaters.push((t) => {

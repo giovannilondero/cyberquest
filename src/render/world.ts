@@ -206,6 +206,13 @@ function* buildJob(stage: Stage, sync: boolean): Job<Parts> {
     parts.fx = createEffects(scene, high, (e) => stage.fire(e), run.map)
     yield
     parts.composer = high ? postprocess(renderer, scene, camera) : null
+    if (parts.composer) {
+      // Allocate the buffers at the expected size now, so the first frame does not.
+      const gl = renderer.getContext()
+      const limit = Math.min(renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number)
+      const size = renderSize(Math.max(1, innerWidth), Math.max(1, innerHeight), devicePixelRatio, high, new AutoResolution().scale, limit)
+      parts.composer.setSize(size.width, size.height)
+    }
     report(0.65, 'shaders')
     yield
     if (!sync)

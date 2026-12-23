@@ -3,8 +3,8 @@ import type { Mission } from '../mission.ts'
 import { type Ctx, mulberry32 } from './arena/common.ts'
 import { buildAtmosphere } from './terrain/atmos.ts'
 import { detailsJob } from './terrain/details.ts'
-import { analyse } from './terrain/field.ts'
-import { weatheringStage, buildLandmarks, landmarkClear, planJob } from './terrain/landmarks.ts'
+import { analyseJob } from './terrain/field.ts'
+import { weatheringStage, landmarksJob, landmarkClear, planJob } from './terrain/landmarks.ts'
 import { propsJob, propMaterial } from './terrain/props.ts'
 import { surfaceJob, heightFn } from './terrain/surface.ts'
 import { finish, type Job } from './slice.ts'
@@ -85,16 +85,14 @@ export function* terrainJob(scene: T.Scene, mission: Mission, high: boolean, acc
   }
   let built = false
   try {
-    const field = analyse(mission)
-    yield
+    const field = yield* analyseJob(mission)
     const height = heightFn(field, th)
     buildAtmosphere(ctx, field, th)
     yield* surfaceJob(ctx, field, th)
     const sites = yield* planJob(mission, field, th, height, high)
     const propMat = propMaterial(ctx, th)
     yield* propsJob(ctx, field, th, height, landmarkClear(sites), propMat)
-    buildLandmarks(ctx, sites, th, height, propMat, weatheringStage(mission))
-    yield
+    yield* landmarksJob(ctx, sites, th, height, propMat, weatheringStage(mission))
     yield* detailsJob(ctx, mission)
     fog = new T.FogExp2(ctx.uFogColor.value.getHex(), ctx.uFogDensity.value)
     fog.color = ctx.uFogColor.value

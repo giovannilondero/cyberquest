@@ -1,4 +1,5 @@
 import { TILE, type Mission } from '../../mission.ts'
+import { finish, type Job } from '../slice.ts'
 
 /**
  * Rasterised analysis of a mission grid. Every sample knows its signed distance to the
@@ -28,6 +29,11 @@ export interface Field {
 export const MARGIN = 30
 
 export function analyse(mission: Mission, res = 0.5): Field {
+  return finish(analyseJob(mission, res))
+}
+
+/** `analyse` as a resumable job (see slice.ts): it pauses between passes. */
+export function* analyseJob(mission: Mission, res = 0.5): Job<Field> {
   const grid = mission.grid
   const rows = grid.length
   const cols = Math.max(1, ...grid.map((r) => r.length))
@@ -51,6 +57,7 @@ export function analyse(mission: Mission, res = 0.5): Field {
       const z = z0 + j * res
       solid[j * nx + i] = solidCell(Math.round(x / TILE), Math.round(z / TILE)) ? 1 : 0
     }
+  yield
   // Two-pass chamfer distance transforms (to floor for solid samples, to solid for floor samples).
   const INF = 1e9
   const toFloor = new Float32Array(n)
@@ -62,6 +69,7 @@ export function analyse(mission: Mission, res = 0.5): Field {
   const a = res
   const d = res * Math.SQRT2
   for (const f of [toFloor, toSolid]) {
+    yield
     for (let j = 0; j < nz; j++)
       for (let i = 0; i < nx; i++) {
         const k = j * nx + i
@@ -74,6 +82,7 @@ export function analyse(mission: Mission, res = 0.5): Field {
         }
         f[k] = v
       }
+    yield
     for (let j = nz - 1; j >= 0; j--)
       for (let i = nx - 1; i >= 0; i--) {
         const k = j * nx + i
@@ -87,6 +96,7 @@ export function analyse(mission: Mission, res = 0.5): Field {
         f[k] = v
       }
   }
+  yield
   const sd = new Float32Array(n)
   for (let k = 0; k < n; k++)
     sd[k] = solid[k] ? Math.min(toFloor[k]!, 200) - res / 2 : -(Math.min(toSolid[k]!, 200) - res / 2)
@@ -100,6 +110,7 @@ export function analyse(mission: Mission, res = 0.5): Field {
       raw[k] = run
     }
   }
+  yield
   const north = new Float32Array(n)
   const w = Math.max(1, Math.round(1 / res))
   for (let j = 0; j < nz; j++)
