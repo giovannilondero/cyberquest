@@ -262,6 +262,8 @@ export function startSession({
     view = simulation.step(commands)
     ring.put(view)
     if (online) playout.arrive(view.tick, performance.now())
+    // Every tick, so combat feedback never misses a hit on frames that run several ticks.
+    display.collect(view, id)
     const now = local()
     const old = previous.players.find((p) => p.id === id)
     if ((bag || mapPanel) && now.hp <= 0) resume()

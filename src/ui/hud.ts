@@ -4,46 +4,59 @@ import { weaponIcon } from './weapon.ts'
 import { bindings, coach, convertibleShots, type Device } from './coaching.ts'
 import { el, button, icon } from './elements.ts'
 import { arsenal, sectors } from './labels.ts'
-import { freeMount, gunAt, type Biome, type Player, type View } from '../game.ts'
+import { gunAt, type Biome, type Player, type View } from '../game.ts'
 import type { World } from '../render/world.ts'
 import type { Input } from '../input.ts'
-import type { Expedition, Gear, Mission, Objective } from '../mission.ts'
+import type { Expedition, Mission, Objective } from '../mission.ts'
 import { elements, getMission } from '../campaign.ts'
-import { lootColor, radar } from './radar.ts'
+import { readProfile } from '../profile.ts'
+import { radar } from './radar.ts'
+import { sight } from './reticle.ts'
 import { type Navigation, type Trail, events, goals, objectiveColor } from './navigation.ts'
+import { painter } from './hud/paint.ts'
+import { markers, gearNames } from './hud/markers.ts'
+import { feedback } from './hud/feedback.ts'
+import { gauges, halo, type Gauges } from './hud/gauges.ts'
+import { guardianBar } from './hud/boss.ts'
+import { veil } from './hud/veil.ts'
+import { hudPrefs } from './hud/prefs.ts'
+import { flag, fraction, ghostTrail, hide, meterFrame, meters, pulse, text } from './hud/dom.ts'
+import './hud/visor.css'
 
-const eventColor = '#ba9bff'
-const gearNames: Record<Gear, string> = {
-  medkit: 'Kit medico',
-  welder: 'Saldatrice',
-  turret: 'Torretta',
-  extinguisher: 'Estintore',
-}
 const stages = {
   explore: 'Completa gli obiettivi',
   hunt: 'Caccia · raggiungi il boss',
   boss: 'Abbatti il boss',
 } as const
-/** Distance at which loot gets an on-screen label. */
-const lootRange = 7
+/** The entrance choreography runs once per mission, then the classes go. */
+const ENTRANCE_MS = 900
 const near = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
+const opacities = Array.from({ length: 21 }, (_, i) => String(i / 20))
 
-function text(node: HTMLElement, value: string) {
-  if (node.textContent !== value) node.textContent = value
-}
-function bar(parent: HTMLElement) {
-  const track = el('div', 'bar')
+function bar(parent: HTMLElement, cls = 'bar') {
+  const track = el('div', cls)
   const amount = el('div')
   track.append(amount)
   parent.append(track)
-  return (value: number) => {
-    amount.style.transform = 'scaleX(' + Math.min(1, Math.max(0, value)) + ')'
-  }
+  return fraction(amount)
 }
 export function timeLabel(ticks: number) {
   const seconds = Math.floor(ticks / 60)
   return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0')
 }
+/** Strings that change at most once a second or on events, rebuilt only then. */
+function cached<T>(format: (value: T) => string) {
+  let last: T | undefined,
+    value = ''
+  return (next: T) => {
+    if (next !== last) {
+      last = next
+      value = format(next)
+    }
+    return value
+  }
+}
+
 export function hud(
   root: HTMLElement,
   world: World,
@@ -56,6 +69,10 @@ export function hud(
   nav: Navigation | undefined,
   openMap: () => void,
 ) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  const stored = readProfile()
+  hudPrefs.numbers = stored.numbers !== false
+  hudPrefs.haptics = stored.shake
   const top = el('div', 'status')
   const level = el('strong'),
     wave = el('span', 'meta')
@@ -71,29 +88,53 @@ export function hud(
   bag.append(el('kbd', '', 'I'), count)
   bag.title = 'Inventario [I]'
   zone.append(timer, bag, menu)
+
+  // Vitals: integrity with a ghost trail, condition line, XP and credits.
   const life = el('div', 'health')
   const health = el('strong'),
+    ceiling = el('small'),
     kills = el('span', 'meta')
   const label = el('div', 'actions')
-  label.append(icon('shield'), health, kills)
-  life.append(label)
-  const hp = bar(life)
+  label.append(icon('shield'), health, ceiling, kills)
+  const integrity = el('div', 'bar integrity')
+  const ghost = el('div', 'ghost')
+  const hpFill = el('div', 'fill')
+  integrity.append(ghost, hpFill)
+  const condition = el('span', 'condition')
+  condition.hidden = true
+  life.append(label, integrity, condition)
+  const hp = fraction(hpFill)
+  const trail = ghostTrail(ghost)
+  const hit = pulse(life, 'hit-a', 'hit-b')
+  const critical = flag(life, 'critical')
+  const downed = flag(life, 'downed')
+  const combo = el('div', 'combo')
+  life.append(combo)
+
   const guns = el('div', 'guns')
   const slots = [0, 1, 2, 3].map((i) => {
     const slot = button('', () => controls.weapon(i), 'slot')
     const name = el('span')
-    let lastCooldown = -1,
-      selected: boolean | undefined,
+    let selected: boolean | undefined,
       gun: number | undefined,
-      upgraded = false
+      upgraded = false,
+      started = 0
     slot.append(el('kbd', '', String(i + 1)), name)
     const charge = el('i', 'reload')
     slot.append(charge)
     guns.append(slot)
-    return (id: number, active: boolean, evo: boolean, cooldown: number) => {
-      if (lastCooldown !== cooldown) {
-        charge.style.transform = 'scaleX(' + (1 - cooldown) + ')'
-        lastCooldown = cooldown
+    const sweep = fraction(charge)
+    const cycling = flag(slot, 'cycling')
+    const ready = pulse(slot, 'ready-a', 'ready-b')
+    return (id: number, active: boolean, evo: boolean, cooldown: number, now: number) => {
+      sweep(1 - cooldown)
+      const busy = cooldown > 0
+      cycling(busy)
+      if (busy && !started) started = now
+      else if (!busy && started) {
+        // Only long cycles earn a flash: a minigun would strobe otherwise.
+        if (now - started > 450 && id >= 0) ready()
+        started = 0
       }
       if (selected !== active) {
         slot.setAttribute('aria-pressed', String(active))
@@ -123,16 +164,20 @@ export function hud(
   gadget.append(el('kbd', '', 'F'), gadgetName)
   gadget.hidden = true
   skills.append(gadget)
+  const gadgetReady = flag(gadget, 'ready')
+  const gadgetFlash = pulse(gadget, 'got-a', 'got-b')
+  let gadgetHeld: string | undefined = ''
   function ability(name: string, key: string, action: () => void) {
     const btn = button('', action, 'ability')
     btn.append(el('kbd', '', key), el('span', '', name))
     const fill = bar(btn)
     skills.append(btn)
+    const ready = flag(btn, 'ready')
     return {
       btn,
       update(progress: number) {
         fill(progress)
-        btn.classList.toggle('ready', progress >= 1)
+        ready(progress >= 1)
       },
     }
   }
@@ -147,6 +192,7 @@ export function hud(
   const echo = el('div', 'echo-feedback')
   echo.setAttribute('role', 'status')
   echo.hidden = true
+  const echoHidden = hide(echo)
   let counters = 0,
     echoEnd = 0,
     shownBeats = -1
@@ -160,7 +206,7 @@ export function hud(
       text(echo, complete ? 'Tre colpi  ·  Breccia gratuita' : 'Scatto perfetto  ·  ' + (total % 3) + '/3')
       echo.classList.toggle('complete', complete)
     }
-    echo.hidden = tick >= echoEnd || p.hp <= 0
+    echoHidden(tick >= echoEnd || p.hp <= 0)
     const charge = complete && !echo.hidden ? 3 : total % 3
     if (charge === shownBeats) return
     shownBeats = charge
@@ -173,14 +219,9 @@ export function hud(
   targets.setAttribute('aria-hidden', 'true')
   breach.btn.append(targets)
   breach.btn.title = 'Il numero indica quanti proiettili puoi convertire con la Breccia.'
-  const boss = el('div', 'boss')
-  const bossName = el('span', 'meta', sectors[map].boss)
-  const bossStatus = el('span', 'meta')
-  const bossHead = el('div', 'boss-head')
-  bossHead.append(bossName, bossStatus)
-  boss.append(bossHead)
-  const enemyHP = bar(boss)
+  const targetsHidden = hide(targets)
   const tips = el('div', 'tips meta')
+  const tipsHidden = hide(tips)
   // Campaign widgets, hidden in the classic mode.
   const brief = el('div', 'brief')
   const element = el('span', 'element')
@@ -189,11 +230,19 @@ export function hud(
   brief.hidden = true
   top.append(brief)
   const xp = el('div', 'xp')
+  // Kept as one `.credits` line so it reads "Lv 2 · XP 40/120 · 35 cr" as before.
   const credits = el('span', 'credits')
+  const levelLabel = el('span'),
+    xpLabel = el('span'),
+    wallet = el('span', 'wallet')
+  credits.append(levelLabel, ' · ', xpLabel, ' · ', wallet)
   const xpFill = bar(xp)
   xp.prepend(credits)
   xp.hidden = true
   life.append(xp)
+  const earned = flag(xp, 'earned')
+  const flare = pulse(xp, 'flare-a', 'flare-b')
+  const tickUp = pulse(wallet, 'gain-a', 'gain-b')
   const chart = el('div', 'radar')
   const mapButton = button('', openMap, 'radar-toggle')
   const draw = radar(mapButton)
@@ -203,17 +252,29 @@ export function hud(
   mapButton.ariaLabel = 'Apri mappa tattica'
   const pin = el('span', 'route-pin')
   const bonus = el('span', 'event-bonus')
-  let trail: Trail | undefined
+  let route: Trail | undefined
   chart.append(mapButton, pin)
   const list = el('ol', 'objectives')
   chart.append(list, bonus)
   chart.hidden = true
   const prompt = el('div', 'prompt')
   prompt.hidden = true
+  const promptHidden = hide(prompt)
   const alert = el('div', 'alert')
   const dots = el('canvas', 'markers')
-  const ctx = dots.getContext('2d')
-  root.append(dots, alert, top, zone, chart, life, guns, skills, tips, prompt, boss, echo)
+  dots.setAttribute('aria-hidden', 'true')
+  const paint = painter(dots)
+  const overlay = markers(world, paint, nav)
+  root.append(dots, alert, top, zone, chart, life, guns, skills, tips, prompt)
+  const guardian = guardianBar(root)
+  root.append(echo)
+  guardian.describe(sectors[map].boss, sectors[map].name + '  ·  ' + sectors[map].type)
+  const fx = feedback(world, combo, reduced)
+  // Readiness arcs: on the reticle with a mouse, around the cyborg otherwise.
+  const ring = halo(root)
+  let sightRing: Gauges | undefined
+  let sightHost: SVGSVGElement | undefined
+  const panels = veil([top, zone, chart, life, guns, skills, guardian.boss])
   const lesson = coach()
   let previousDevice: Device | undefined
   let keys = bindings[controls.activity.device]
@@ -236,283 +297,55 @@ export function hud(
     mapKey.hidden = device === 'touch'
     text(mapKey, device === 'gamepad' ? '↑' : 'M')
     mapButton.title = 'Mappa tattica' + (device === 'touch' ? '' : ' · ' + mapKey.textContent)
-  }
-  function edge(x: number, y: number, w: number, h: number, inset: number) {
-    const angle = Math.atan2(y - h / 2, x - w / 2)
-    const dx = Math.cos(angle),
-      dy = Math.sin(angle)
-    let distance = Math.min((w / 2 - inset) / Math.abs(dx), (h / 2 - inset) / Math.abs(dy))
-    // Clip the ray before it crosses the instrument panels. The radar and the
-    // bottom equipment strip otherwise hide southbound and north-east guides.
-    if (!chart.hidden) {
-      const compact = w <= 640 || h <= 510
-      const bottom = compact ? (w <= 580 ? 80 : 68) : 114
-      const gap = Math.min(38, Math.max(16, w * 0.021))
-      const avoid = (width: number, height: number) => {
-        const reachX = Math.max(0, w / 2 - width - gap - inset)
-        const reachY = Math.max(0, h / 2 - height - gap - inset)
-        const entry = Math.max(
-          reachX / Math.max(0.0001, Math.abs(dx)),
-          reachY / Math.max(0.0001, Math.abs(dy)),
-        )
-        if (entry > 65) distance = Math.min(distance, entry)
-      }
-      if (dy > 0) {
-        const stacked = !compact && Math.abs(dx) < 0.64 && (!prompt.hidden || !tips.hidden)
-        const limit = Math.min(h * 0.3, bottom + (stacked ? 56 : 0))
-        distance = Math.min(distance, (h / 2 - limit) / dy)
-      } else if (dx > 0) avoid(compact ? 116 : 192, compact ? 137 : 272)
-      else avoid(compact ? 180 : 330, compact ? 58 : online ? 104 : 80)
-    }
-    return { angle, x: w / 2 + dx * distance, y: h / 2 + dy * distance }
-  }
-  function caption(value: string, x: number, y: number, color: string, size = 15) {
-    if (!ctx) return
-    ctx.font = 'bold ' + size + 'px "Barlow Condensed"'
-    ctx.textAlign = 'center'
-    ctx.lineJoin = 'round'
-    ctx.lineWidth = 4
-    ctx.strokeStyle = '#000'
-    ctx.strokeText(value, x, y)
-    ctx.fillStyle = color
-    ctx.fillText(value, x, y)
-  }
-  function meter(x: number, y: number, width: number, value: number, color: string) {
-    if (!ctx) return
-    ctx.fillStyle = '#000000d0'
-    ctx.fillRect(x - width / 2 - 2, y - 2, width + 4, 8)
-    ctx.fillStyle = color
-    ctx.fillRect(x - width / 2, y, width * Math.min(1, Math.max(0, value)), 4)
-  }
-  // Big offscreen arrow with the distance, for mission targets.
-  function guide(x: number, y: number, w: number, h: number, color: string, glyph: string, metres: number) {
-    if (!ctx) return
-    const at = edge(x, y, w, h, 34)
-    ctx.save()
-    ctx.translate(at.x, at.y)
-    ctx.rotate(at.angle)
-    ctx.beginPath()
-    ctx.moveTo(16, 0)
-    ctx.lineTo(-2, -11)
-    ctx.lineTo(-2, 11)
-    ctx.closePath()
-    ctx.lineWidth = 4
-    ctx.strokeStyle = '#000'
-    ctx.stroke()
-    ctx.fillStyle = color
-    ctx.fill()
-    ctx.restore()
-    const bx = at.x - Math.cos(at.angle) * 24,
-      by = at.y - Math.sin(at.angle) * 24
-    caption(glyph + ' ' + Math.round(metres) + 'm', bx, by + 5, color, 15)
-  }
-  function onScreen(s: { x: number; y: number }, w: number, h: number) {
-    return s.x > 8 && s.x < w - 8 && s.y > 8 && s.y < h - 8
-  }
-  // Point at the next corridor rather than cutting straight through a wall.
-  // Leave the ground clear for attack tells whenever the pilot is under fire.
-  function breadcrumbs(view: View, p: Player, path: Trail) {
-    if (
-      !ctx ||
-      path.metres < 6 ||
-      p.hp <= 0 ||
-      p.flash > 0 ||
-      view.enemies.some((e) => near(e, p) < 10) ||
-      view.bullets.some((b) => b.kind === 'hostile' && near(b, p) < 12) ||
-      view.expedition?.hazards.some((h) => near(h, p) < h.radius + 8)
-    )
-      return
-    let from: { x: number; z: number } = p
-    let travelled = 0,
-      next = 3
-    ctx.save()
-    ctx.lineJoin = 'round'
-    for (const to of path.points) {
-      const length = near(from, to)
-      const end = world.project(to.x, 0.12, to.z)
-      while (travelled + length > next && next <= Math.min(11, path.metres - 1)) {
-        const t = (next - travelled) / length
-        const point = world.project(from.x + (to.x - from.x) * t, 0.12, from.z + (to.z - from.z) * t)
-        ctx.save()
-        ctx.translate(point.x, point.y)
-        ctx.rotate(Math.atan2(end.y - point.y, end.x - point.x))
-        ctx.globalAlpha = 1 - next / 20
-        ctx.beginPath()
-        ctx.moveTo(-3, -6)
-        ctx.lineTo(3, 0)
-        ctx.lineTo(-3, 6)
-        ctx.lineWidth = 5
-        ctx.strokeStyle = '#04121a'
-        ctx.stroke()
-        ctx.lineWidth = 2.5
-        ctx.strokeStyle = path.target.color
-        ctx.stroke()
-        ctx.restore()
-        next += 4
-      }
-      travelled += length
-      from = to
-      if (travelled > 11) break
-    }
-    ctx.restore()
-  }
-  function missionMarks(e: Expedition, view: View, p: Player, w: number, h: number) {
-    const site = e.incident
-    if (nav?.pinned && trail) {
-      breadcrumbs(view, p, trail)
-      const t = trail.target
-      const pos = world.project(t.x, 2.4, t.z)
-      if (!onScreen(pos, w, h)) guide(pos.x, pos.y, w, h, t.color, t.letter, trail.metres)
-    }
-    if (site && e.stage !== 'boss' && (site.state === 'active' || site.state === 'waiting')) {
-      const s = world.project(site.x, 3.8, site.z)
-      if (onScreen(s, w, h)) {
-        caption(events[site.kind].name, s.x, s.y - 10, eventColor, 16)
-        if (site.state === 'waiting' && site.link) meter(s.x, s.y, 80, site.link, eventColor)
-        if (site.state === 'active') meter(s.x, s.y, 80, site.progress, eventColor)
-      } else if (site.state === 'active' && nav?.pinned !== 'event')
-        guide(s.x, s.y, w, h, eventColor, '?', near(site, p))
-    }
-    for (const prop of e.props ?? []) {
-      if (prop.hp <= 0 || near(prop, p) > 10) continue
-      const s = world.project(prop.x, prop.kind === 'vault' ? 2.8 : 1.55, prop.z)
-      if (!onScreen(s, w, h)) continue
-      if (prop.kind === 'vault') caption('Deposito segreto · spara', s.x, s.y - 8, '#ffcc78')
-      if (prop.hp < prop.maxHp)
-        meter(s.x, s.y, 36, prop.hp / prop.maxHp, prop.kind === 'barrel' ? '#ff6028' : '#ffcc78')
-    }
-    for (const zone of e.hazards) {
-      if (zone.kind !== 'storm') continue
-      const s = world.project(zone.x, 0, zone.z - zone.radius)
-      if (onScreen(s, w, h))
-        caption('FULMINE  ·  ' + (1.5 * (1 - zone.progress)).toFixed(1) + ' s', s.x, s.y - 14, '#ffec52', 17)
-    }
-    for (const o of e.objectives) {
-      if (o.progress >= 1) continue
-      const goal = goals[o.kind]
-      const color = objectiveColor[o.kind]
-      // The ground shader already marks the exact radius. Inside it, the
-      // contextual hint shows progress without covering the pilot.
-      if (goal.radius && near(o, p) <= goal.radius) continue
-      const s = world.project(o.x, 2.4, o.z)
-      const letter = o.kind === 'hack' ? 'H' : o.kind === 'defend' ? 'D' : 'X'
-      if (!onScreen(s, w, h)) {
-        if (e.stage === 'explore' && !nav?.pinned) guide(s.x, s.y, w, h, color, letter, near(o, p))
-        continue
-      }
-      caption(letter + ' · ' + goal.name + ' · ' + goal.hint, s.x, s.y - 12, color, 16)
-      meter(s.x, s.y - 4, 72, o.progress, color)
-    }
-    for (const gate of e.gates) {
-      if (gate.hp <= 0 || near(gate, p) > 30) continue
-      const s = world.project(gate.x, 2.2, gate.z)
-      if (!onScreen(s, w, h)) continue
-      caption('Cancello · spara', s.x, s.y - 12, '#ff9d2e')
-      meter(s.x, s.y - 4, 64, gate.hp / gate.maxHp, '#ff9d2e')
-    }
-    for (const drop of e.drops) {
-      if (drop.kind === 'credits' || near(drop, p) > lootRange) continue
-      const s = world.project(drop.x, 1.4, drop.z)
-      if (!onScreen(s, w, h)) continue
-      caption(
-        gearNames[drop.kind] + (p.gear ? ' · slot pieno' : ' · raccogli'),
-        s.x,
-        s.y,
-        p.gear ? '#b9c7cf' : lootColor,
-        14,
-      )
-    }
-    if (e.stage === 'hunt' && !view.enemies.some((b) => b.kind === 'boss')) {
-      const s = world.project(e.boss.x, 2.5, e.boss.z)
-      if (onScreen(s, w, h)) caption('☠ Boss', s.x, s.y, '#ff3b5c', 18)
-      else if (!nav?.pinned) guide(s.x, s.y, w, h, '#ff3b5c', '☠', near(e.boss, p))
-    }
-  }
-  function mark(view: View, p: Player) {
-    if (!ctx) return
-    const w = innerWidth,
-      h = innerHeight
-    if (dots.width !== w || dots.height !== h) {
-      dots.width = w
-      dots.height = h
-    }
-    ctx.clearRect(0, 0, w, h)
-    if (view.expedition) missionMarks(view.expedition, view, p, w, h)
-    const free = freeMount(p.loadout.guns!, p.weapon)
-    for (const d of p.weaponDrops ?? []) {
-      if (near(p, d) > 10) continue
-      const pos = world.project(d.x, 1.9, d.z)
-      const where = free < 0 ? ' · in riserva' : ' · monta nello slot ' + (free + 1)
-      if (onScreen(pos, w, h)) caption(arsenal[d.gun] + where, pos.x, pos.y, '#e0b0ff', 15)
-    }
-    ctx.font = 'bold 14px "Barlow Condensed"'
-    ctx.textAlign = 'center'
-    for (const body of [...view.enemies, ...view.players]) {
-      const ally = 'loadout' in body
-      if (ally && body.id === p.id) continue
-      if (!ally && body.kind !== 'boss' && near(p, body) > 28) continue
-      const { x, y } = world.project(body.x, ally ? 2.55 : body.radius * 1.6 + 0.5, body.z)
-      const color = ally ? (body.hp > 0 ? '#64ffe4' : '#ffc667') : '#ff5264'
-      if (x < 8 || x > w - 8 || y < 8 || y > h - 8) {
-        if (ally && body.hp <= 0) {
-          guide(x, y, w, h, color, 'SOS', near(p, body))
-          continue
-        }
-        const at = edge(x, y, w, h, 19)
-        ctx.save()
-        ctx.translate(at.x, at.y)
-        ctx.rotate(at.angle)
-        if (!ally && body.charge > 0) {
-          const pulse = 1 + body.charge * (1.3 + 0.4 * Math.sin(view.tick * 0.4))
-          ctx.scale(pulse, pulse)
-        }
-        ctx.fillStyle = color
-        ctx.beginPath()
-        ctx.moveTo(6, 0)
-        ctx.lineTo(-4, -5)
-        ctx.lineTo(-4, 5)
-        ctx.fill()
-        ctx.restore()
-      } else if (ally || (body.hp < body.maxHp && body.kind !== 'boss')) {
-        const width = ally ? 64 : 32
-        ctx.fillStyle = '#061116ce'
-        ctx.fillRect(x - width / 2 - 1, y - 1, width + 2, 5)
-        ctx.fillStyle = color
-        ctx.fillRect(x - width / 2, y, width * (ally && body.hp <= 0 ? body.revive : body.hp / body.maxHp), 3)
-        if (ally) {
-          ctx.lineWidth = 3
-          ctx.strokeStyle = '#000'
-          const name = body.hp <= 0 ? 'Rianima' : body.name
-          ctx.strokeText(name, x, y - 6)
-          ctx.fillText(name, x, y - 6)
-        }
-      }
-    }
+    root.dataset.device = device
   }
   let mission: Mission | undefined
-  const rows: HTMLLIElement[] = []
+  const rows: {
+    row: HTMLLIElement
+    name: HTMLElement
+    value: HTMLElement
+    fill: (v: number) => void
+    done: boolean
+    pct: number
+    kind: string
+  }[] = []
   function objectives(entries: Objective[]) {
     while (rows.length < entries.length) {
       const row = el('li')
-      rows.push(row)
+      const name = el('span'),
+        value = el('b'),
+        meter = el('i')
+      row.append(name, value, meter)
       list.append(row)
+      rows.push({ row, name, value, fill: fraction(meter), done: false, pct: -1, kind: '' })
     }
-    rows.forEach((row, i) => {
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i]!
       const o = entries[i]
-      row.hidden = !o
-      if (!o) return
+      if (r.row.hidden !== !o) r.row.hidden = !o
+      if (!o) continue
+      if (r.kind !== o.kind) {
+        r.kind = o.kind
+        r.row.style.setProperty('--goal', objectiveColor[o.kind])
+        text(r.name, goals[o.kind].name)
+      }
       const done = o.progress >= 1
-      row.classList.toggle('done', done)
-      row.style.setProperty('--goal', objectiveColor[o.kind])
-      text(row, goals[o.kind].name + '  ' + (done ? '✓' : Math.floor(o.progress * 100) + '%'))
-    })
+      const pct = Math.floor(o.progress * 100)
+      if (pct === r.pct && done === r.done) continue
+      if (done && !r.done && r.pct >= 0) r.row.classList.add('ticked')
+      r.pct = pct
+      r.done = done
+      r.row.classList.toggle('done', done)
+      r.fill(o.progress)
+      text(r.value, done ? '✓' : pct + '%')
+    }
   }
   // Short contextual hint for whatever the pilot stands next to.
   function context(e: Expedition, p: Player) {
     if (p.hp <= 0) return ''
-    const zone = e.hazards.find((h) => near(h, p) < h.radius)
-    if (zone)
-      return zone.kind === 'storm' ? 'Fulmine in arrivo  ·  esci dal cerchio' : 'Incendio  ·  lascia la zona'
+    for (const h of e.hazards)
+      if (near(h, p) < h.radius)
+        return h.kind === 'storm' ? 'Fulmine in arrivo  ·  esci dal cerchio' : 'Incendio  ·  lascia la zona'
     if (p.poison)
       return (
         'Veleno  ·  ' + p.poison + ' s' + (p.gear === 'medkit' ? '  ·  ' + keys.gear + ' per curarti' : '')
@@ -564,140 +397,352 @@ export function hud(
       if (o.progress >= 1) continue
       if (o.kind === 'destroy' && near(o, p) <= 16) return 'Bersaglio  ·  spara per distruggerlo'
     }
-    if (e.gates.some((g) => g.hp > 0 && near(g, p) <= 12)) return 'Cancello sbarrato  ·  spara per aprirlo'
-    const loot = e.drops.find((d) => d.kind !== 'credits' && near(d, p) <= 6)
-    if (loot && p.gear) return gearNames[p.gear] + '  ·  ' + keys.gear + ' per usare o scambiare sul posto'
+    for (const g of e.gates)
+      if (g.hp > 0 && near(g, p) <= 12) return 'Cancello sbarrato  ·  spara per aprirlo'
+    if (p.gear)
+      for (const d of e.drops)
+        if (d.kind !== 'credits' && near(d, p) <= 6)
+          return gearNames[p.gear] + '  ·  ' + keys.gear + ' per usare o scambiare sul posto'
     if (e.stage === 'hunt') return 'Obiettivi completati  ·  raggiungi il boss'
     return ''
   }
-  return (view: View, p: Player) => {
+
+  // Per-tick text, rebuilt only when its inputs change.
+  const timeText = cached(timeLabel)
+  const healthText = cached((n: number) => String(n))
+  const ceilingText = cached((n: number) => '/ ' + n)
+  const killText = cached((n: number) => n + ' KO')
+  let classicLevel = -1,
+    classicKills = -1
+  const levelText = cached((n: number) => 'Lv ' + n)
+  const walletText = cached((n: number) => n + ' cr')
+  const squadText = cached((n: number) => 'Squadra · ' + n + '/4')
+  const reviveText = cached((n: number) => 'A terra  ·  rianimazione ' + n + '%')
+  const tipText = cached((n: number) => 'In attesa di rianimazione  ' + n + '%')
+  let lastStage = '',
+    lastDone = -1,
+    lastWave = -1,
+    lastRemaining = -1,
+    lastXp = -1,
+    lastNext = -1,
+    lastLevel = -1,
+    lastMaxed = false,
+    lastHp = -1,
+    lastAlert = -1,
+    shownCredits = -1,
+    targetCredits = 0,
+    creditClock = 0,
+    creditStep = 0,
+    lastShots = -1,
+    lastBag = -1,
+    lastHint = '',
+    tickShown = -1,
+    tickCollected = -1,
+    entered = 0,
+    hapticAt = 0,
+    radarTick = -1,
+    slowTick = -1,
+    slowStage = '',
+    slowPin: string | undefined
+  let previous: View | undefined, shownView: View | undefined
+
+  function ingest(view: View, p: Player, now: number) {
+    fx.ingest(view, previous, p.id, now, hudPrefs.numbers)
+    if (hudPrefs.haptics && previousDevice === 'touch' && now - hapticAt > 120) {
+      for (const e of view.events) {
+        if (e.playerId !== p.id || (e.kind !== 'hurt' && e.kind !== 'dash')) continue
+        hapticAt = now
+        navigator.vibrate?.(e.kind === 'hurt' ? 28 : 12)
+        break
+      }
+    }
+    previous = view
+  }
+
+  function vitals(p: Player, campaign: boolean, now: number, tick: number) {
+    const value = Math.ceil(p.hp)
+    if (value !== lastHp) {
+      if (value < lastHp && lastHp >= 0) hit()
+      lastHp = value
+      text(health, healthText(value))
+    }
+    text(ceiling, ceilingText(p.maxHp))
+    if (campaign) text(kills, killText(p.kills))
+    else {
+      const lv = p.upgrades.length + 1
+      if (lv !== classicLevel || p.kills !== classicKills) {
+        classicLevel = lv
+        classicKills = p.kills
+        text(kills, 'Lv ' + lv + ' · ' + p.kills + ' KO')
+      }
+    }
+    const down = p.hp <= 0
+    const low = !down && p.hp < p.maxHp * 0.25
+    critical(low)
+    downed(down)
+    if (down) {
+      hp(p.revive)
+      trail(p.revive, now, true)
+      text(condition, reviveText(Math.round(p.revive * 100)))
+    } else {
+      hp(p.hp / p.maxHp)
+      trail(p.hp / p.maxHp, now, reduced.matches)
+      if (low) text(condition, 'Integrità critica')
+    }
+    if (condition.hidden !== !(down || low)) condition.hidden = !(down || low)
+    const alertLevel = Math.round(Math.max(p.flash * 0.9, low ? 0.23 : 0) * 20)
+    if (alertLevel !== lastAlert && (meters.open || lastAlert < 0)) {
+      lastAlert = alertLevel
+      alert.style.opacity = opacities[alertLevel]!
+    }
+    fx.streak(p, tick)
+  }
+
+  function campaignWidgets(view: View, e: Expedition, active: Mission, p: Player, now: number) {
+    const info = elements[active.element]
+    if (lastStage === '') {
+      text(level, 'M' + String(active.id).padStart(2, '0') + ' · ' + active.name)
+      text(element, info.name)
+      element.style.setProperty('--element', info.color)
+      element.title = info.effect
+    }
+    let done = 0
+    for (const o of e.objectives) if (o.progress >= 1) done++
+    if (e.stage !== lastStage || done !== lastDone) {
+      lastStage = e.stage
+      lastDone = done
+      text(
+        stage,
+        e.stage === 'explore' ? stages.explore + ' · ' + done + '/' + e.objectives.length : stages[e.stage],
+      )
+    }
+    const maxed = e.level >= 10
+    if (e.level !== lastLevel) {
+      if (lastLevel > 0 && e.level > lastLevel) flare()
+      lastLevel = e.level
+      text(levelLabel, levelText(e.level))
+    }
+    if (e.xp !== lastXp || e.nextXp !== lastNext || maxed !== lastMaxed) {
+      const ready = !maxed && e.xp >= e.nextXp
+      if (ready && !(lastXp >= lastNext) && lastXp >= 0) flare()
+      lastXp = e.xp
+      lastNext = e.nextXp
+      lastMaxed = maxed
+      text(xpLabel, maxed ? 'MAX' : ready ? 'Potenziamento pronto' : 'XP ' + e.xp + '/' + e.nextXp)
+      earned(ready)
+      xpFill(e.nextXp > 0 ? e.xp / e.nextXp : 0)
+    }
+    // Credits count up to the new balance instead of jumping.
+    const cr = p.credits ?? 0
+    if (shownCredits < 0) shownCredits = targetCredits = cr
+    if (cr !== targetCredits) {
+      if (cr > targetCredits) tickUp()
+      targetCredits = cr
+      creditClock = now
+    }
+    // About twelve steps a second: each one relays out the line.
+    if (shownCredits !== targetCredits && now - creditStep >= 80) {
+      creditStep = now
+      const step = Math.max(
+        1,
+        Math.ceil(Math.abs(targetCredits - shownCredits) * Math.min(1, (now - creditClock) / 400)),
+      )
+      shownCredits = reduced.matches
+        ? targetCredits
+        : shownCredits < targetCredits
+          ? Math.min(targetCredits, shownCredits + step)
+          : Math.max(targetCredits, shownCredits - step)
+    }
+    text(wallet, walletText(shownCredits))
+    const gear = p.gear
+    if (gear !== gadgetHeld) {
+      if (gear && gadgetHeld !== '') gadgetFlash()
+      gadgetHeld = gear
+      text(gadgetName, gear ? gearNames[gear] : 'Nessun gadget')
+      gadget.disabled = !gear
+    }
+    gadgetReady(!!gear)
+    const gadgetLabel = keys.gear + ' ' + (gear ? gearNames[gear] : 'Nessun gadget')
+    if (gadget.ariaLabel !== gadgetLabel) gadget.ariaLabel = gadgetLabel
+    objectives(e.objectives)
+    // Route and hint read a few metres or tenths of a second: 10 Hz is plenty.
+    const slow =
+      view.tick - slowTick >= 6 || view.tick < slowTick || e.stage !== slowStage || nav?.pinned !== slowPin
+    if (slow) {
+      slowTick = view.tick
+      slowStage = e.stage
+      slowPin = nav?.pinned
+      route = nav?.current(e, p)
+    }
+    const blocked = e.stage === 'boss' || p.hp <= 0
+    if (mapButton.disabled !== blocked) mapButton.disabled = key.hidden = blocked
+    const pinned = !!nav?.pinned && !!route
+    if (pin.hidden !== !pinned) pin.hidden = !pinned
+    if (pinned && route) {
+      if (pin.style.color !== route.target.color) pin.style.color = route.target.color
+      text(pin, '▸ ' + route.target.letter + ' · ' + route.metres + ' m')
+    }
+    const site = e.incident
+    const showBonus = !!site && (site.state === 'won' || site.state === 'active')
+    if (bonus.hidden !== !showBonus) bonus.hidden = !showBonus
+    if (site && showBonus) {
+      bonus.classList.toggle('earned', site.state === 'won')
+      text(
+        bonus,
+        site.state === 'won'
+          ? '✓ ' + events[site.kind].short
+          : '? ' + Math.floor(site.progress * 100) + '% · ' + site.seconds + ' s',
+      )
+    }
+    // The minimap redraws at 20 Hz: dots crawl, nobody reads them at 60.
+    if (view.tick - radarTick >= 3 || view.tick < radarTick) {
+      radarTick = view.tick
+      draw(active, e, view.players, view.enemies, p, view.tick, route, !!nav?.hasVault)
+    }
+    const hint = slow ? context(e, p) : lastHint
+    if (hint !== lastHint) {
+      lastHint = hint
+      promptHidden(!hint)
+      text(prompt, hint)
+    }
+  }
+
+  /** DOM state that only changes when the simulation advances. */
+  function tickUpdate(view: View, p: Player, now: number) {
     const { device, moved, fired } = controls.activity
     updateDevice(device)
     const e = view.expedition
     if (e && mission?.id !== e.mission) {
       mission = getMission(e.mission)
       const kind = specialGuardian(mission.id)
-      if (kind) text(bossName, guardianNames[kind])
+      const name = kind ? guardianNames[kind] : sectors[map].boss
+      guardian.describe(
+        name,
+        'M' +
+          String(mission.id).padStart(2, '0') +
+          '  ·  ' +
+          mission.name +
+          '  ·  ' +
+          elements[mission.element].name,
+      )
     }
     const active = e ? mission : undefined
     const campaign = !!active
-    brief.hidden = xp.hidden = chart.hidden = gadget.hidden = !campaign
-    if (e && active) {
-      const mission = active
-      const info = elements[mission.element]
-      text(level, 'M' + String(mission.id).padStart(2, '0') + ' · ' + mission.name)
-      text(element, info.name)
-      element.style.setProperty('--element', info.color)
-      element.title = info.effect
-      const done = e.objectives.filter((o) => o.progress >= 1).length
-      text(
-        stage,
-        e.stage === 'explore' ? stages.explore + ' · ' + done + '/' + e.objectives.length : stages[e.stage],
-      )
-      text(
-        credits,
-        'Lv ' +
-          e.level +
-          '  ·  ' +
-          (e.level >= 10
-            ? 'MAX'
-            : e.xp >= e.nextXp
-              ? 'Potenziamento pronto'
-              : 'XP ' + e.xp + '/' + e.nextXp) +
-          '  ·  ' +
-          (p.credits ?? 0) +
-          ' cr',
-      )
-      xp.classList.toggle('earned', e.level < 10 && e.xp >= e.nextXp)
-      xpFill(e.nextXp > 0 ? e.xp / e.nextXp : 0)
-      text(gadgetName, p.gear ? gearNames[p.gear] : 'Nessun gadget')
-      gadget.classList.toggle('ready', !!p.gear)
-      gadget.disabled = !p.gear
-      gadget.ariaLabel = keys.gear + ' ' + (p.gear ? gearNames[p.gear] : 'Nessun gadget')
-      objectives(e.objectives)
-      trail = nav?.current(e, p)
-      mapButton.disabled = key.hidden = e.stage === 'boss' || p.hp <= 0
-      pin.hidden = !nav?.pinned || !trail
-      if (!pin.hidden && trail) {
-        pin.style.color = trail.target.color
-        text(pin, '▸ ' + trail.target.letter + ' · ' + trail.metres + ' m')
-      }
-      const site = e.incident
-      bonus.hidden = !site || (site.state !== 'won' && site.state !== 'active')
-      if (site && !bonus.hidden) {
-        bonus.classList.toggle('earned', site.state === 'won')
-        text(
-          bonus,
-          site.state === 'won'
-            ? '✓ ' + events[site.kind].short
-            : '? ' + Math.floor(site.progress * 100) + '% · ' + site.seconds + ' s',
-        )
-      }
-      draw(mission, e, view.players, view.enemies, p, view.tick, trail, !!nav?.hasVault)
-      const hint = context(e, p)
-      prompt.hidden = !hint
-      text(prompt, hint)
-    } else {
+    if (brief.hidden === campaign) brief.hidden = xp.hidden = chart.hidden = gadget.hidden = !campaign
+    if (e && active) campaignWidgets(view, e, active, p, now)
+    else {
       text(level, sectors[map].name)
-      prompt.hidden = true
+      promptHidden(true)
+      lastHint = ''
     }
-    if (online) text(squad, 'Squadra · ' + view.players.length + '/4')
-    wave.hidden = campaign
-    text(
-      wave,
-      view.tick === 0
-        ? 'Sincronizzazione…'
-        : 'Ondata 0' +
-            view.wave +
-            ' / 04   ·   ' +
-            view.remaining +
-            (view.remaining === 1 ? ' ostile' : ' ostili'),
-    )
-    text(timer, timeLabel(view.tick))
-    text(health, Math.ceil(p.hp) + ' / ' + p.maxHp)
-    text(kills, campaign ? p.kills + ' KO' : 'Lv ' + (p.upgrades.length + 1) + ' · ' + p.kills + ' KO')
-    hp(p.hp / p.maxHp)
+    if (online) text(squad, squadText(view.players.length))
+    if (wave.hidden !== campaign) wave.hidden = campaign
+    if (view.tick === 0) text(wave, 'Sincronizzazione…')
+    else if (view.wave !== lastWave || view.remaining !== lastRemaining) {
+      lastWave = view.wave
+      lastRemaining = view.remaining
+      text(
+        wave,
+        'Ondata 0' +
+          view.wave +
+          ' / 04   ·   ' +
+          view.remaining +
+          (view.remaining === 1 ? ' ostile' : ' ostili'),
+      )
+    }
+    text(timer, timeText(view.tick))
+    vitals(p, campaign, now, view.tick)
     rhythm(p, view.tick)
     dash.update(p.dash)
     breach.update(p.breach)
     const shots = convertibleShots(view, p)
-    targets.hidden = shots === 0
-    if (shots) text(targets, String(shots))
+    if (shots !== lastShots) {
+      lastShots = shots
+      targetsHidden(shots === 0)
+      if (shots) text(targets, String(shots))
+    }
     const n = p.reserve?.length ?? 0
-    bag.disabled = p.hp <= 0
-    if (count.textContent !== String(n)) {
+    if (bag.disabled !== p.hp <= 0) bag.disabled = p.hp <= 0
+    if (n !== lastBag) {
+      lastBag = n
       count.hidden = n === 0
       text(count, String(n))
       bag.ariaLabel = 'Inventario · ' + n + ' in riserva'
     }
-    slots.forEach((update, i) => {
+    for (let i = 0; i < 4; i++) {
       const gun = gunAt(p.loadout, i)
-      update(gun, p.weapon === i, evolved(gun, p.upgrades), p.recharge?.[i] ?? 0)
-    })
-    alert.style.opacity = String(Math.max(p.flash * 0.9, p.hp < p.maxHp * 0.25 ? 0.23 : 0))
-    const guardian = view.enemies.find((e) => e.kind === 'boss')
-    boss.hidden = !guardian
-    if (guardian?.guardian) {
-      const { phase, shieldSeconds } = guardian.guardian
-      enemyHP(guardian.hp / guardian.maxHp)
-      boss.classList.toggle('shielded', shieldSeconds > 0)
-      boss.classList.toggle('charging', shieldSeconds === 0 && guardian.charge > 0)
-      const state =
-        shieldSeconds > 0
-          ? 'Scudo ' + (Math.ceil(shieldSeconds * 10) / 10).toFixed(1).replace('.', ',') + ' s'
-          : guardian.charge > 0
-            ? 'In carica'
-            : 'Fase ' + phase + ' / 3'
-      text(bossStatus, state)
+      slots[i]!(gun, p.weapon === i, evolved(gun, p.upgrades), p.recharge?.[i] ?? 0, now)
     }
+    const boss = findBoss(view)
+    guardian.update(boss, now, reduced.matches, text)
+    const busy = !prompt.hidden || !echo.hidden || !!boss
     const tip =
       p.hp <= 0
-        ? 'In attesa di rianimazione  ' + Math.round(p.revive * 100) + '%'
+        ? tipText(Math.round(p.revive * 100))
         : novice
-          ? lesson(view, p, device, moved, fired, !prompt.hidden || !echo.hidden || !!guardian)
+          ? lesson(view, p, device, moved, fired, busy)
           : ''
-    tips.hidden = !tip
+    tipsHidden(!tip)
     text(tips, tip)
-    mark(view, p)
   }
+
+  function display(view: View, p: Player) {
+    const now = performance.now()
+    meterFrame(view.tick)
+    // Layout reads come first, before this frame writes anything.
+    panels.measure()
+    if (!entered) {
+      entered = now
+      if (!reduced.matches) root.classList.add('hud-enter')
+    } else if (entered > 0 && now - entered > ENTRANCE_MS) {
+      entered = -1
+      root.classList.remove('hud-enter')
+      panels.invalidate()
+    }
+    if (view !== shownView) {
+      shownView = view
+      // Events reach `collect` on every tick; read them here only when the
+      // session does not feed this HUD tick by tick (tests, benchmarks).
+      if (view.tick !== tickCollected && view.tick !== tickShown) ingest(view, p, now)
+      tickShown = view.tick
+      tickUpdate(view, p, now)
+    } else guardian.update(findBoss(view), now, reduced.matches, text)
+    // Time-based layers: every frame.
+    const mouse = previousDevice === 'keyboard' && sight.shown
+    if (sight.svg !== sightHost) {
+      sightHost = sight.svg
+      sightRing = sightHost ? gauges(sightHost, 32) : undefined
+    }
+    const cycle = p.recharge?.[p.weapon] ?? 0
+    const alive = p.hp > 0
+    sightRing?.show(mouse && alive)
+    sightRing?.update(p, cycle)
+    ring.show(!mouse && alive)
+    const self = world.project(p.x, 1, p.z)
+    const sx = self.x,
+      sy = self.y
+    if (!mouse && alive) {
+      ring.move(sx, sy)
+      ring.update(p, cycle)
+    }
+    overlay.draw(view, p, route, {
+      radar: !chart.hidden,
+      stacked: !prompt.hidden || !tips.hidden,
+      online,
+    })
+    fx.draw(paint, p, now)
+    // The touch aim pip is not where the player looks: only a mouse sight veils panels.
+    panels.update(sx, sy, mouse ? sight.x : NaN, mouse ? sight.y : NaN)
+  }
+  function findBoss(view: View) {
+    for (const b of view.enemies) if (b.kind === 'boss') return b
+    return undefined
+  }
+  return Object.assign(display, {
+    /** Feed every simulated tick, including ones never displayed, to the combat feedback. */
+    collect(view: View, id: number) {
+      tickCollected = view.tick
+      for (const p of view.players) if (p.id === id) ingest(view, p, performance.now())
+    },
+  })
 }
