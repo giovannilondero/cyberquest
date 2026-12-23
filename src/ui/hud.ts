@@ -699,7 +699,8 @@ export function hud(
       root.classList.remove('hud-enter')
       panels.invalidate()
     }
-    if (view !== shownView) {
+    // The session presents one pooled view object for every frame: the tick tells a new one.
+    if (view !== shownView || view.tick !== tickShown) {
       shownView = view
       // Events reach `collect` on every tick; read them here only when the
       // session does not feed this HUD tick by tick (tests, benchmarks).
