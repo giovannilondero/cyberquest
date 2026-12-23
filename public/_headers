@@ -1,0 +1,4 @@
+# Cloudflare Workers static assets (wrangler.jsonc). Vite content-hashes everything in
+# /assets/, so those never change; other files keep the default revalidation.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
