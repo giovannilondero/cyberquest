@@ -1,0 +1,2132 @@
+{
+  "version": 1,
+  "label": "baseline",
+  "note": "Baseline before the overhaul: game code of 0685a0b (unchanged through d33ef41), measured by the bench at cdbdc21. First of two consecutive full runs; see docs/prestazioni.md.",
+  "env": {
+    "commit": "cdbdc2102ff81dfe84f982306bcc1e160b0b4816",
+    "shortCommit": "cdbdc21",
+    "branch": "t3/add-performance-benchmark-suite",
+    "dirty": false,
+    "gameCommit": "0685a0be7852d05812cc615f8c269d6b2751af4b",
+    "gameDirty": false,
+    "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor",
+    "cores": 16,
+    "memoryGB": 60,
+    "os": "Linux 7.4.0-1-cachyos",
+    "node": "v26.15.0",
+    "date": "2026-12-23T21:52:52.628Z",
+    "loadAverageStart": 7.64,
+    "gpu": "ANGLE (AMD, AMD Radeon RX 9070 XT (radeonsi gfx1201 ACO), OpenGL ES 3.2)",
+    "browser": "/usr/bin/brave 159.0.8154.113",
+    "loadAverageEnd": 9.56,
+    "lockWaitMs": 73732,
+    "durationS": 425,
+    "runId": "28da96f1-fcee-4d18-9ef0-53cc8972195f"
+  },
+  "options": {
+    "quick": false,
+    "only": ["load", "entry", "play"],
+    "against": null,
+    "reps": null
+  },
+  "scenarios": {
+    "load": {
+      "metrics": {
+        "fcpMs": {
+          "median": 132,
+          "min": 132,
+          "max": 132,
+          "n": 3
+        },
+        "menuInteractiveMs": {
+          "median": 801,
+          "min": 784,
+          "max": 810,
+          "n": 3
+        },
+        "menu.requests": {
+          "median": 17,
+          "min": 17,
+          "max": 17,
+          "n": 3
+        },
+        "menu.kB": {
+          "median": 708,
+          "min": 708,
+          "max": 708,
+          "n": 3
+        },
+        "idle.requests": {
+          "median": 24,
+          "min": 24,
+          "max": 24,
+          "n": 3
+        },
+        "idle.kB": {
+          "median": 3345,
+          "min": 3345,
+          "max": 3345,
+          "n": 3
+        },
+        "networkIdleMs": {
+          "median": 3246,
+          "min": 3224,
+          "max": 3252,
+          "n": 3
+        },
+        "coldEntryMs": {
+          "median": 4232,
+          "min": 4142,
+          "max": 4601,
+          "n": 3
+        },
+        "coldEntryLongestTaskMs": {
+          "median": 1661,
+          "min": 1595,
+          "max": 1926,
+          "n": 3
+        },
+        "repeat.menuInteractiveMs": {
+          "median": 1141,
+          "min": 1140,
+          "max": 1143,
+          "n": 3
+        },
+        "repeat.menu.kB": {
+          "median": 153,
+          "min": 153,
+          "max": 153,
+          "n": 3
+        },
+        "repeat.idle.kB": {
+          "median": 2653,
+          "min": 2653,
+          "max": 2653,
+          "n": 3
+        },
+        "build.audio.raw": {
+          "median": 3952060,
+          "min": 3952060,
+          "max": 3952060,
+          "n": 1
+        },
+        "build.audio.gzip": {
+          "median": 3898720,
+          "min": 3898720,
+          "max": 3898720,
+          "n": 1
+        },
+        "build.audio.brotli": {
+          "median": 3849030,
+          "min": 3849030,
+          "max": 3849030,
+          "n": 1
+        },
+        "build.css.raw": {
+          "median": 63484,
+          "min": 63484,
+          "max": 63484,
+          "n": 1
+        },
+        "build.css.gzip": {
+          "median": 17678,
+          "min": 17678,
+          "max": 17678,
+          "n": 1
+        },
+        "build.css.brotli": {
+          "median": 15470,
+          "min": 15470,
+          "max": 15470,
+          "n": 1
+        },
+        "build.fonts.raw": {
+          "median": 152012,
+          "min": 152012,
+          "max": 152012,
+          "n": 1
+        },
+        "build.fonts.gzip": {
+          "median": 152156,
+          "min": 152156,
+          "max": 152156,
+          "n": 1
+        },
+        "build.fonts.brotli": {
+          "median": 151630,
+          "min": 151630,
+          "max": 151630,
+          "n": 1
+        },
+        "build.html.raw": {
+          "median": 8471,
+          "min": 8471,
+          "max": 8471,
+          "n": 1
+        },
+        "build.html.gzip": {
+          "median": 3391,
+          "min": 3391,
+          "max": 3391,
+          "n": 1
+        },
+        "build.html.brotli": {
+          "median": 2727,
+          "min": 2727,
+          "max": 2727,
+          "n": 1
+        },
+        "build.images.raw": {
+          "median": 850093,
+          "min": 850093,
+          "max": 850093,
+          "n": 1
+        },
+        "build.images.gzip": {
+          "median": 849678,
+          "min": 849678,
+          "max": 849678,
+          "n": 1
+        },
+        "build.images.brotli": {
+          "median": 849277,
+          "min": 849277,
+          "max": 849277,
+          "n": 1
+        },
+        "build.js.raw": {
+          "median": 1617480,
+          "min": 1617480,
+          "max": 1617480,
+          "n": 1
+        },
+        "build.js.gzip": {
+          "median": 495757,
+          "min": 495757,
+          "max": 495757,
+          "n": 1
+        },
+        "build.js.brotli": {
+          "median": 426955,
+          "min": 426955,
+          "max": 426955,
+          "n": 1
+        },
+        "build.models.raw": {
+          "median": 2313330,
+          "min": 2313330,
+          "max": 2313330,
+          "n": 1
+        },
+        "build.models.gzip": {
+          "median": 577269,
+          "min": 577269,
+          "max": 577269,
+          "n": 1
+        },
+        "build.models.brotli": {
+          "median": 343953,
+          "min": 343953,
+          "max": 343953,
+          "n": 1
+        },
+        "build.story.raw": {
+          "median": 2023090,
+          "min": 2023090,
+          "max": 2023090,
+          "n": 1
+        },
+        "build.story.gzip": {
+          "median": 2023790,
+          "min": 2023790,
+          "max": 2023790,
+          "n": 1
+        },
+        "build.story.brotli": {
+          "median": 2023110,
+          "min": 2023110,
+          "max": 2023110,
+          "n": 1
+        },
+        "build.total.raw": {
+          "median": 10980000,
+          "min": 10980000,
+          "max": 10980000,
+          "n": 1
+        },
+        "build.total.gzip": {
+          "median": 8018430,
+          "min": 8018430,
+          "max": 8018430,
+          "n": 1
+        },
+        "build.total.brotli": {
+          "median": 7662140,
+          "min": 7662140,
+          "max": 7662140,
+          "n": 1
+        }
+      },
+      "headline": [
+        "menuInteractiveMs",
+        "menu.kB",
+        "idle.kB",
+        "idle.requests",
+        "coldEntryMs",
+        "repeat.menuInteractiveMs",
+        "build.js.gzip",
+        "build.total.raw"
+      ],
+      "info": {
+        "reps": 3,
+        "network": {
+          "downloadKbit": 9000,
+          "uploadKbit": 1500,
+          "latencyMs": 60,
+          "cpu": 4
+        },
+        "idleMs": 1000,
+        "quality": "auto",
+        "build": {
+          "groups": {
+            "images": {
+              "files": 4,
+              "raw": 850093,
+              "gzip": 849678,
+              "brotli": 849277
+            },
+            "html": {
+              "files": 2,
+              "raw": 8471,
+              "gzip": 3391,
+              "brotli": 2727
+            },
+            "js": {
+              "files": 16,
+              "raw": 1617484,
+              "gzip": 495757,
+              "brotli": 426955
+            },
+            "fonts": {
+              "files": 8,
+              "raw": 152012,
+              "gzip": 152156,
+              "brotli": 151630
+            },
+            "css": {
+              "files": 6,
+              "raw": 63484,
+              "gzip": 17678,
+              "brotli": 15470
+            },
+            "audio": {
+              "files": 8,
+              "raw": 3952063,
+              "gzip": 3898717,
+              "brotli": 3849026
+            },
+            "models": {
+              "files": 4,
+              "raw": 2313332,
+              "gzip": 577269,
+              "brotli": 343953
+            },
+            "story": {
+              "files": 4,
+              "raw": 2023086,
+              "gzip": 2023788,
+              "brotli": 2023106
+            }
+          },
+          "largest": [
+            {
+              "file": "models/weapons.glb",
+              "raw": 1093292,
+              "gzip": 184313
+            },
+            {
+              "file": "audio/sfx.mp3",
+              "raw": 681405,
+              "gzip": 658811
+            },
+            {
+              "file": "models/bosses.glb",
+              "raw": 673392,
+              "gzip": 251021
+            },
+            {
+              "file": "audio/sfx.webm",
+              "raw": 642255,
+              "gzip": 639884
+            },
+            {
+              "file": "audio/music-battle.mp3",
+              "raw": 632253,
+              "gzip": 625868
+            },
+            {
+              "file": "story/1.webp",
+              "raw": 611712,
+              "gzip": 611920
+            },
+            {
+              "file": "story/3.webp",
+              "raw": 558838,
+              "gzip": 559031
+            },
+            {
+              "file": "sectors.webp",
+              "raw": 518786,
+              "gzip": 518964
+            },
+            {
+              "file": "audio/music-menu.mp3",
+              "raw": 514797,
+              "gzip": 508952
+            },
+            {
+              "file": "audio/music-boss.mp3",
+              "raw": 449517,
+              "gzip": 444837
+            },
+            {
+              "file": "story/2.webp",
+              "raw": 435160,
+              "gzip": 435313
+            },
+            {
+              "file": "story/0.webp",
+              "raw": 417376,
+              "gzip": 417524
+            }
+          ]
+        }
+      }
+    },
+    "entry": {
+      "metrics": {
+        "m1/high-x1/entryMs": {
+          "median": 1169,
+          "min": 1064,
+          "max": 1478,
+          "n": 5
+        },
+        "m1/high-x1/longestTaskMs": {
+          "median": 585,
+          "min": 535,
+          "max": 695,
+          "n": 5
+        },
+        "m1/high-x1/totalBlockingMs": {
+          "median": 993,
+          "min": 898,
+          "max": 1297,
+          "n": 5
+        },
+        "m1/high-x1/longTasks": {
+          "median": 2,
+          "min": 2,
+          "max": 3,
+          "n": 5
+        },
+        "m2-lava/high-x1/entryMs": {
+          "median": 1582,
+          "min": 1226,
+          "max": 1777,
+          "n": 5
+        },
+        "m2-lava/high-x1/longestTaskMs": {
+          "median": 884,
+          "min": 693,
+          "max": 972,
+          "n": 5
+        },
+        "m2-lava/high-x1/totalBlockingMs": {
+          "median": 1406,
+          "min": 1056,
+          "max": 1585,
+          "n": 5
+        },
+        "m2-lava/high-x1/longTasks": {
+          "median": 3,
+          "min": 2,
+          "max": 3,
+          "n": 5
+        },
+        "m3-forest/high-x1/entryMs": {
+          "median": 1279,
+          "min": 1176,
+          "max": 1932,
+          "n": 5
+        },
+        "m3-forest/high-x1/longestTaskMs": {
+          "median": 660,
+          "min": 649,
+          "max": 967,
+          "n": 5
+        },
+        "m3-forest/high-x1/totalBlockingMs": {
+          "median": 1107,
+          "min": 1007,
+          "max": 1756,
+          "n": 5
+        },
+        "m3-forest/high-x1/longTasks": {
+          "median": 2,
+          "min": 2,
+          "max": 3,
+          "n": 5
+        },
+        "m5-abyss/high-x1/entryMs": {
+          "median": 1694,
+          "min": 1292,
+          "max": 1814,
+          "n": 5
+        },
+        "m5-abyss/high-x1/longestTaskMs": {
+          "median": 968,
+          "min": 749,
+          "max": 1027,
+          "n": 5
+        },
+        "m5-abyss/high-x1/totalBlockingMs": {
+          "median": 1516,
+          "min": 1121,
+          "max": 1637,
+          "n": 5
+        },
+        "m5-abyss/high-x1/longTasks": {
+          "median": 3,
+          "min": 2,
+          "max": 3,
+          "n": 5
+        },
+        "arena-lava/high-x1/entryMs": {
+          "median": 1878,
+          "min": 1521,
+          "max": 2064,
+          "n": 5
+        },
+        "arena-lava/high-x1/longestTaskMs": {
+          "median": 1310,
+          "min": 967,
+          "max": 1363,
+          "n": 5
+        },
+        "arena-lava/high-x1/totalBlockingMs": {
+          "median": 1702,
+          "min": 1348,
+          "max": 1885,
+          "n": 5
+        },
+        "arena-lava/high-x1/longTasks": {
+          "median": 2,
+          "min": 2,
+          "max": 3,
+          "n": 5
+        },
+        "m1/high-x6/entryMs": {
+          "median": 4328,
+          "min": 3682,
+          "max": 5219,
+          "n": 5
+        },
+        "m1/high-x6/longestTaskMs": {
+          "median": 3250,
+          "min": 2921,
+          "max": 3942,
+          "n": 5
+        },
+        "m1/high-x6/totalBlockingMs": {
+          "median": 4131,
+          "min": 3479,
+          "max": 5006,
+          "n": 5
+        },
+        "m1/high-x6/longTasks": {
+          "median": 3,
+          "min": 3,
+          "max": 3,
+          "n": 5
+        },
+        "m1/low-x6/entryMs": {
+          "median": 3364,
+          "min": 3034,
+          "max": 4628,
+          "n": 5
+        },
+        "m1/low-x6/longestTaskMs": {
+          "median": 2697,
+          "min": 2409,
+          "max": 3684,
+          "n": 5
+        },
+        "m1/low-x6/totalBlockingMs": {
+          "median": 3171,
+          "min": 2869,
+          "max": 4408,
+          "n": 5
+        },
+        "m1/low-x6/longTasks": {
+          "median": 2,
+          "min": 2,
+          "max": 2,
+          "n": 5
+        }
+      },
+      "headline": [
+        "m1/high-x1/entryMs",
+        "m1/high-x1/longestTaskMs",
+        "m2-lava/high-x1/entryMs",
+        "m2-lava/high-x1/longestTaskMs",
+        "m3-forest/high-x1/entryMs",
+        "m3-forest/high-x1/longestTaskMs",
+        "m5-abyss/high-x1/entryMs",
+        "m5-abyss/high-x1/longestTaskMs",
+        "arena-lava/high-x1/entryMs",
+        "arena-lava/high-x1/longestTaskMs",
+        "m1/high-x6/entryMs",
+        "m1/high-x6/longestTaskMs",
+        "m1/low-x6/entryMs",
+        "m1/low-x6/longestTaskMs"
+      ],
+      "info": {
+        "reps": 5,
+        "settle": {
+          "minMs": 1500,
+          "quietMs": 500
+        },
+        "targets": {
+          "m1": {
+            "mission": 1,
+            "map": "rain"
+          },
+          "m2-lava": {
+            "mission": 2,
+            "map": "lava"
+          },
+          "m3-forest": {
+            "mission": 3,
+            "map": "forest"
+          },
+          "m5-abyss": {
+            "mission": 5,
+            "map": "abyss"
+          },
+          "arena-lava": {
+            "mission": 0,
+            "map": "lava"
+          }
+        },
+        "cases": [
+          {
+            "name": "m1/high-x1",
+            "target": "m1",
+            "quality": "high",
+            "cpu": 1
+          },
+          {
+            "name": "m2-lava/high-x1",
+            "target": "m2-lava",
+            "quality": "high",
+            "cpu": 1
+          },
+          {
+            "name": "m3-forest/high-x1",
+            "target": "m3-forest",
+            "quality": "high",
+            "cpu": 1
+          },
+          {
+            "name": "m5-abyss/high-x1",
+            "target": "m5-abyss",
+            "quality": "high",
+            "cpu": 1
+          },
+          {
+            "name": "arena-lava/high-x1",
+            "target": "arena-lava",
+            "quality": "high",
+            "cpu": 1
+          },
+          {
+            "name": "m1/high-x6",
+            "target": "m1",
+            "quality": "high",
+            "cpu": 6
+          },
+          {
+            "name": "m1/low-x6",
+            "target": "m1",
+            "quality": "low",
+            "cpu": 6
+          }
+        ]
+      }
+    },
+    "play": {
+      "metrics": {
+        "m1-explore/high-x1/jsMs.p50": {
+          "median": 1.275,
+          "min": 0.945,
+          "max": 1.43,
+          "n": 3
+        },
+        "m1-explore/high-x1/jsMs.p95": {
+          "median": 2.275,
+          "min": 1.385,
+          "max": 3.035,
+          "n": 3
+        },
+        "m1-explore/high-x1/jsMs.p99": {
+          "median": 4.18,
+          "min": 2.695,
+          "max": 6.275,
+          "n": 3
+        },
+        "m1-explore/high-x1/jsMs.mean": {
+          "median": 1.50863,
+          "min": 1.18844,
+          "max": 1.76989,
+          "n": 3
+        },
+        "m1-explore/high-x1/frameMs.p50": {
+          "median": 1.72,
+          "min": 1.17,
+          "max": 2.22,
+          "n": 3
+        },
+        "m1-explore/high-x1/frameMs.p95": {
+          "median": 3.315,
+          "min": 1.76,
+          "max": 4.795,
+          "n": 3
+        },
+        "m1-explore/high-x1/frameMs.p99": {
+          "median": 5.53,
+          "min": 4.26,
+          "max": 7.955,
+          "n": 3
+        },
+        "m1-explore/high-x1/frameMs.mean": {
+          "median": 2.00469,
+          "min": 1.4209,
+          "max": 2.69505,
+          "n": 3
+        },
+        "m1-explore/high-x1/gpuMs.p50": {
+          "median": 1.27864,
+          "min": 0.89676,
+          "max": 1.30332,
+          "n": 3
+        },
+        "m1-explore/high-x1/gpuMs.p95": {
+          "median": 1.37096,
+          "min": 1.2496,
+          "max": 1.38756,
+          "n": 3
+        },
+        "m1-explore/high-x1/gpuMs.mean": {
+          "median": 1.28669,
+          "min": 0.957034,
+          "max": 1.30641,
+          "n": 3
+        },
+        "m1-explore/high-x1/frames.over25ms": {
+          "median": 2,
+          "min": 1,
+          "max": 4,
+          "n": 3
+        },
+        "m1-explore/high-x1/frames.over50ms": {
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "n": 3
+        },
+        "m1-explore/high-x1/longTasks": {
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "n": 3
+        },
+        "m1-explore/high-x1/drawCalls.mean": {
+          "median": 212,
+          "min": 212,
+          "max": 212,
+          "n": 3
+        },
+        "m1-explore/high-x1/drawCalls.max": {
+          "median": 276,
+          "min": 276,
+          "max": 276,
+          "n": 3
+        },
+        "m1-explore/high-x1/triangles.mean": {
+          "median": 313414,
+          "min": 313414,
+          "max": 313414,
+          "n": 3
+        },
+        "m1-explore/high-x1/triangles.max": {
+          "median": 405262,
+          "min": 405262,
+          "max": 405262,
+          "n": 3
+        },
+        "m1-explore/high-x1/shaderLinks.warmup": {
+          "median": 60,
+          "min": 60,
+          "max": 60,
+          "n": 3
+        },
+        "m1-explore/high-x1/shaderLinks.window": {
+          "median": 5,
+          "min": 5,
+          "max": 5,
+          "n": 3
+        },
+        "m1-explore/high-x1/hudMutations.perFrame": {
+          "median": 11.55,
+          "min": 11.55,
+          "max": 11.55,
+          "n": 3
+        },
+        "m1-explore/high-x1/heap.deltaMB": {
+          "median": 17.27,
+          "min": 14.59,
+          "max": 34.48,
+          "n": 3
+        },
+        "m1-explore/high-x1/firstFrameMs": {
+          "median": 1724,
+          "min": 1205,
+          "max": 2077,
+          "n": 3
+        },
+        "m1-boss/high-x1/jsMs.p50": {
+          "median": 1.19,
+          "min": 1.19,
+          "max": 1.59,
+          "n": 3
+        },
+        "m1-boss/high-x1/jsMs.p95": {
+          "median": 1.825,
+          "min": 1.735,
+          "max": 2.155,
+          "n": 3
+        },
+        "m1-boss/high-x1/jsMs.p99": {
+          "median": 3.225,
+          "min": 2.93,
+          "max": 5.515,
+          "n": 3
+        },
+        "m1-boss/high-x1/jsMs.mean": {
+          "median": 1.45781,
+          "min": 1.36482,
+          "max": 1.67047,
+          "n": 3
+        },
+        "m1-boss/high-x1/frameMs.p50": {
+          "median": 1.565,
+          "min": 1.54,
+          "max": 2.115,
+          "n": 3
+        },
+        "m1-boss/high-x1/frameMs.p95": {
+          "median": 2.525,
+          "min": 2.4,
+          "max": 3.54,
+          "n": 3
+        },
+        "m1-boss/high-x1/frameMs.p99": {
+          "median": 5.41,
+          "min": 4.09,
+          "max": 6.15,
+          "n": 3
+        },
+        "m1-boss/high-x1/frameMs.mean": {
+          "median": 1.82558,
+          "min": 1.76141,
+          "max": 2.30146,
+          "n": 3
+        },
+        "m1-boss/high-x1/gpuMs.p50": {
+          "median": 1.39508,
+          "min": 1.31748,
+          "max": 1.41736,
+          "n": 3
+        },
+        "m1-boss/high-x1/gpuMs.p95": {
+          "median": 1.47176,
+          "min": 1.4422,
+          "max": 1.49344,
+          "n": 3
+        },
+        "m1-boss/high-x1/gpuMs.mean": {
+          "median": 1.40084,
+          "min": 1.23825,
+          "max": 1.41947,
+          "n": 3
+        },
+        "m1-boss/high-x1/frames.over25ms": {
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "n": 3
+        },
+        "m1-boss/high-x1/frames.over50ms": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "m1-boss/high-x1/longTasks": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "m1-boss/high-x1/drawCalls.mean": {
+          "median": 280,
+          "min": 280,
+          "max": 280,
+          "n": 3
+        },
+        "m1-boss/high-x1/drawCalls.max": {
+          "median": 294,
+          "min": 294,
+          "max": 294,
+          "n": 3
+        },
+        "m1-boss/high-x1/triangles.mean": {
+          "median": 390372,
+          "min": 390372,
+          "max": 390372,
+          "n": 3
+        },
+        "m1-boss/high-x1/triangles.max": {
+          "median": 480158,
+          "min": 480158,
+          "max": 480158,
+          "n": 3
+        },
+        "m1-boss/high-x1/shaderLinks.warmup": {
+          "median": 63,
+          "min": 63,
+          "max": 63,
+          "n": 3
+        },
+        "m1-boss/high-x1/shaderLinks.window": {
+          "median": 2,
+          "min": 2,
+          "max": 2,
+          "n": 3
+        },
+        "m1-boss/high-x1/hudMutations.perFrame": {
+          "median": 15.99,
+          "min": 15.99,
+          "max": 15.99,
+          "n": 3
+        },
+        "m1-boss/high-x1/heap.deltaMB": {
+          "median": 6.65,
+          "min": -6.73,
+          "max": 7.02,
+          "n": 3
+        },
+        "m1-boss/high-x1/firstFrameMs": {
+          "median": 1248,
+          "min": 1238,
+          "max": 1707,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/jsMs.p50": {
+          "median": 1.955,
+          "min": 1.84,
+          "max": 2.845,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/jsMs.p95": {
+          "median": 3.015,
+          "min": 2.32,
+          "max": 4.39,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/jsMs.p99": {
+          "median": 4.55,
+          "min": 2.78,
+          "max": 5.82,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/jsMs.mean": {
+          "median": 2.14545,
+          "min": 1.96336,
+          "max": 2.99365,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/frameMs.p50": {
+          "median": 2.425,
+          "min": 2.16,
+          "max": 4.005,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/frameMs.p95": {
+          "median": 4.93,
+          "min": 2.75,
+          "max": 6.46,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/frameMs.p99": {
+          "median": 7.035,
+          "min": 3.39,
+          "max": 8.07,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/frameMs.mean": {
+          "median": 2.73918,
+          "min": 2.28181,
+          "max": 4.25385,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/gpuMs.p50": {
+          "median": 1.7278,
+          "min": 1.33504,
+          "max": 1.7926,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/gpuMs.p95": {
+          "median": 1.85736,
+          "min": 1.75756,
+          "max": 1.88296,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/gpuMs.mean": {
+          "median": 1.70989,
+          "min": 1.43197,
+          "max": 1.79467,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/frames.over25ms": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/frames.over50ms": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/longTasks": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/drawCalls.mean": {
+          "median": 528,
+          "min": 528,
+          "max": 528,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/drawCalls.max": {
+          "median": 639,
+          "min": 639,
+          "max": 639,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/triangles.mean": {
+          "median": 854428,
+          "min": 854428,
+          "max": 854428,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/triangles.max": {
+          "median": 998645,
+          "min": 998645,
+          "max": 998645,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/shaderLinks.warmup": {
+          "median": 60,
+          "min": 60,
+          "max": 60,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/shaderLinks.window": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/hudMutations.perFrame": {
+          "median": 13.52,
+          "min": 13.52,
+          "max": 13.52,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/heap.deltaMB": {
+          "median": 9.12,
+          "min": 8.98,
+          "max": 24.9,
+          "n": 3
+        },
+        "m30-squad-boss/high-x1/firstFrameMs": {
+          "median": 1851,
+          "min": 1739,
+          "max": 2327,
+          "n": 3
+        },
+        "arena-lava/high-x1/jsMs.p50": {
+          "median": 0.725,
+          "min": 0.715,
+          "max": 0.92,
+          "n": 3
+        },
+        "arena-lava/high-x1/jsMs.p95": {
+          "median": 2.545,
+          "min": 2.43,
+          "max": 3.05,
+          "n": 3
+        },
+        "arena-lava/high-x1/jsMs.p99": {
+          "median": 25.615,
+          "min": 24.65,
+          "max": 26.675,
+          "n": 3
+        },
+        "arena-lava/high-x1/jsMs.mean": {
+          "median": 1.68178,
+          "min": 1.58098,
+          "max": 1.71467,
+          "n": 3
+        },
+        "arena-lava/high-x1/frameMs.p50": {
+          "median": 0.915,
+          "min": 0.9,
+          "max": 1.175,
+          "n": 3
+        },
+        "arena-lava/high-x1/frameMs.p95": {
+          "median": 3.255,
+          "min": 2.935,
+          "max": 4.34,
+          "n": 3
+        },
+        "arena-lava/high-x1/frameMs.p99": {
+          "median": 26.845,
+          "min": 25.4,
+          "max": 28.11,
+          "n": 3
+        },
+        "arena-lava/high-x1/frameMs.mean": {
+          "median": 1.93019,
+          "min": 1.8341,
+          "max": 2.16209,
+          "n": 3
+        },
+        "arena-lava/high-x1/gpuMs.p50": {
+          "median": 1.37872,
+          "min": 1.3778,
+          "max": 1.55664,
+          "n": 3
+        },
+        "arena-lava/high-x1/gpuMs.p95": {
+          "median": 2.19916,
+          "min": 2.18068,
+          "max": 2.20384,
+          "n": 3
+        },
+        "arena-lava/high-x1/gpuMs.mean": {
+          "median": 1.54781,
+          "min": 1.53925,
+          "max": 1.66774,
+          "n": 3
+        },
+        "arena-lava/high-x1/frames.over25ms": {
+          "median": 10,
+          "min": 9,
+          "max": 15,
+          "n": 3
+        },
+        "arena-lava/high-x1/frames.over50ms": {
+          "median": 2,
+          "min": 2,
+          "max": 3,
+          "n": 3
+        },
+        "arena-lava/high-x1/longTasks": {
+          "median": 2,
+          "min": 2,
+          "max": 3,
+          "n": 3
+        },
+        "arena-lava/high-x1/drawCalls.mean": {
+          "median": 140,
+          "min": 140,
+          "max": 140,
+          "n": 3
+        },
+        "arena-lava/high-x1/drawCalls.max": {
+          "median": 151,
+          "min": 151,
+          "max": 151,
+          "n": 3
+        },
+        "arena-lava/high-x1/triangles.mean": {
+          "median": 719972,
+          "min": 719972,
+          "max": 719972,
+          "n": 3
+        },
+        "arena-lava/high-x1/triangles.max": {
+          "median": 799264,
+          "min": 799264,
+          "max": 799264,
+          "n": 3
+        },
+        "arena-lava/high-x1/shaderLinks.warmup": {
+          "median": 39,
+          "min": 39,
+          "max": 39,
+          "n": 3
+        },
+        "arena-lava/high-x1/shaderLinks.window": {
+          "median": 4,
+          "min": 4,
+          "max": 4,
+          "n": 3
+        },
+        "arena-lava/high-x1/hudMutations.perFrame": {
+          "median": 10.34,
+          "min": 10.34,
+          "max": 10.34,
+          "n": 3
+        },
+        "arena-lava/high-x1/heap.deltaMB": {
+          "median": 14.75,
+          "min": 5.37,
+          "max": 19.57,
+          "n": 3
+        },
+        "arena-lava/high-x1/firstFrameMs": {
+          "median": 931,
+          "min": 897,
+          "max": 1394,
+          "n": 3
+        },
+        "m1-explore/high-x6/jsMs.p50": {
+          "median": 6.6,
+          "min": 5.56,
+          "max": 8.335,
+          "n": 3
+        },
+        "m1-explore/high-x6/jsMs.p95": {
+          "median": 12.865,
+          "min": 8.295,
+          "max": 14.12,
+          "n": 3
+        },
+        "m1-explore/high-x6/jsMs.p99": {
+          "median": 18.375,
+          "min": 10.075,
+          "max": 19.68,
+          "n": 3
+        },
+        "m1-explore/high-x6/jsMs.mean": {
+          "median": 7.59776,
+          "min": 5.93815,
+          "max": 9.06666,
+          "n": 3
+        },
+        "m1-explore/high-x6/frameMs.p50": {
+          "median": 7.8,
+          "min": 6.74,
+          "max": 10.46,
+          "n": 3
+        },
+        "m1-explore/high-x6/frameMs.p95": {
+          "median": 15.565,
+          "min": 10.61,
+          "max": 17.295,
+          "n": 3
+        },
+        "m1-explore/high-x6/frameMs.p99": {
+          "median": 22.125,
+          "min": 13.995,
+          "max": 23.275,
+          "n": 3
+        },
+        "m1-explore/high-x6/frameMs.mean": {
+          "median": 9.17793,
+          "min": 7.18618,
+          "max": 11.0616,
+          "n": 3
+        },
+        "m1-explore/high-x6/gpuMs.p50": {
+          "median": 1.33692,
+          "min": 1.3352,
+          "max": 1.33972,
+          "n": 3
+        },
+        "m1-explore/high-x6/gpuMs.p95": {
+          "median": 1.38068,
+          "min": 1.37236,
+          "max": 1.62116,
+          "n": 3
+        },
+        "m1-explore/high-x6/gpuMs.mean": {
+          "median": 1.34146,
+          "min": 1.3347,
+          "max": 1.36808,
+          "n": 3
+        },
+        "m1-explore/high-x6/frames.over25ms": {
+          "median": 3,
+          "min": 2,
+          "max": 3,
+          "n": 3
+        },
+        "m1-explore/high-x6/frames.over50ms": {
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "n": 3
+        },
+        "m1-explore/high-x6/longTasks": {
+          "median": 0,
+          "min": 0,
+          "max": 1,
+          "n": 3
+        },
+        "m1-explore/high-x6/drawCalls.mean": {
+          "median": 189,
+          "min": 189,
+          "max": 189,
+          "n": 3
+        },
+        "m1-explore/high-x6/drawCalls.max": {
+          "median": 204,
+          "min": 204,
+          "max": 204,
+          "n": 3
+        },
+        "m1-explore/high-x6/triangles.mean": {
+          "median": 290823,
+          "min": 290823,
+          "max": 290823,
+          "n": 3
+        },
+        "m1-explore/high-x6/triangles.max": {
+          "median": 320240,
+          "min": 320240,
+          "max": 320240,
+          "n": 3
+        },
+        "m1-explore/high-x6/shaderLinks.warmup": {
+          "median": 60,
+          "min": 60,
+          "max": 60,
+          "n": 3
+        },
+        "m1-explore/high-x6/shaderLinks.window": {
+          "median": 2,
+          "min": 2,
+          "max": 2,
+          "n": 3
+        },
+        "m1-explore/high-x6/hudMutations.perFrame": {
+          "median": 10.96,
+          "min": 10.96,
+          "max": 10.96,
+          "n": 3
+        },
+        "m1-explore/high-x6/heap.deltaMB": {
+          "median": 18.59,
+          "min": -0.73,
+          "max": 20.63,
+          "n": 3
+        },
+        "m1-explore/high-x6/firstFrameMs": {
+          "median": 1257,
+          "min": 1217,
+          "max": 1284,
+          "n": 3
+        },
+        "m1-boss/high-x6/jsMs.p50": {
+          "median": 8.81,
+          "min": 7.76,
+          "max": 12.405,
+          "n": 3
+        },
+        "m1-boss/high-x6/jsMs.p95": {
+          "median": 12.735,
+          "min": 10.615,
+          "max": 19.765,
+          "n": 3
+        },
+        "m1-boss/high-x6/jsMs.p99": {
+          "median": 16.63,
+          "min": 12.255,
+          "max": 24.13,
+          "n": 3
+        },
+        "m1-boss/high-x6/jsMs.mean": {
+          "median": 9.27049,
+          "min": 8.09164,
+          "max": 13.1535,
+          "n": 3
+        },
+        "m1-boss/high-x6/frameMs.p50": {
+          "median": 10.68,
+          "min": 9.24,
+          "max": 15.47,
+          "n": 3
+        },
+        "m1-boss/high-x6/frameMs.p95": {
+          "median": 15.94,
+          "min": 13.555,
+          "max": 25.565,
+          "n": 3
+        },
+        "m1-boss/high-x6/frameMs.p99": {
+          "median": 20.245,
+          "min": 15.275,
+          "max": 29.64,
+          "n": 3
+        },
+        "m1-boss/high-x6/frameMs.mean": {
+          "median": 11.2629,
+          "min": 9.74091,
+          "max": 16.3777,
+          "n": 3
+        },
+        "m1-boss/high-x6/gpuMs.p50": {
+          "median": 1.4638,
+          "min": 1.46076,
+          "max": 1.47344,
+          "n": 3
+        },
+        "m1-boss/high-x6/gpuMs.p95": {
+          "median": 1.50684,
+          "min": 1.49844,
+          "max": 1.52584,
+          "n": 3
+        },
+        "m1-boss/high-x6/gpuMs.mean": {
+          "median": 1.46129,
+          "min": 1.46005,
+          "max": 1.48216,
+          "n": 3
+        },
+        "m1-boss/high-x6/frames.over25ms": {
+          "median": 1,
+          "min": 0,
+          "max": 24,
+          "n": 3
+        },
+        "m1-boss/high-x6/frames.over50ms": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "m1-boss/high-x6/longTasks": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "m1-boss/high-x6/drawCalls.mean": {
+          "median": 281,
+          "min": 281,
+          "max": 281,
+          "n": 3
+        },
+        "m1-boss/high-x6/drawCalls.max": {
+          "median": 294,
+          "min": 294,
+          "max": 294,
+          "n": 3
+        },
+        "m1-boss/high-x6/triangles.mean": {
+          "median": 387950,
+          "min": 387950,
+          "max": 387950,
+          "n": 3
+        },
+        "m1-boss/high-x6/triangles.max": {
+          "median": 480158,
+          "min": 480158,
+          "max": 480158,
+          "n": 3
+        },
+        "m1-boss/high-x6/shaderLinks.warmup": {
+          "median": 63,
+          "min": 63,
+          "max": 63,
+          "n": 3
+        },
+        "m1-boss/high-x6/shaderLinks.window": {
+          "median": 2,
+          "min": 2,
+          "max": 2,
+          "n": 3
+        },
+        "m1-boss/high-x6/hudMutations.perFrame": {
+          "median": 15.97,
+          "min": 15.97,
+          "max": 15.97,
+          "n": 3
+        },
+        "m1-boss/high-x6/heap.deltaMB": {
+          "median": 13.02,
+          "min": 3.01,
+          "max": 25.64,
+          "n": 3
+        },
+        "m1-boss/high-x6/firstFrameMs": {
+          "median": 1258,
+          "min": 1221,
+          "max": 1281,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/jsMs.p50": {
+          "median": 15.015,
+          "min": 11.275,
+          "max": 19.335,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/jsMs.p95": {
+          "median": 21.555,
+          "min": 15.97,
+          "max": 28.415,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/jsMs.p99": {
+          "median": 24.995,
+          "min": 20.475,
+          "max": 32.985,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/jsMs.mean": {
+          "median": 15.584,
+          "min": 11.9794,
+          "max": 19.8761,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/frameMs.p50": {
+          "median": 16.99,
+          "min": 12.8,
+          "max": 22.33,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/frameMs.p95": {
+          "median": 24.185,
+          "min": 18.22,
+          "max": 32.22,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/frameMs.p99": {
+          "median": 29.415,
+          "min": 24.11,
+          "max": 39.8,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/frameMs.mean": {
+          "median": 17.7369,
+          "min": 13.5923,
+          "max": 22.7913,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/gpuMs.p50": {
+          "median": 1.82236,
+          "min": 1.81748,
+          "max": 1.8346,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/gpuMs.p95": {
+          "median": 1.87668,
+          "min": 1.86484,
+          "max": 2.3468,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/gpuMs.mean": {
+          "median": 1.83944,
+          "min": 1.83264,
+          "max": 1.90417,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/frames.over25ms": {
+          "median": 15,
+          "min": 2,
+          "max": 126,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/frames.over50ms": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/longTasks": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/drawCalls.mean": {
+          "median": 481,
+          "min": 481,
+          "max": 481,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/drawCalls.max": {
+          "median": 573,
+          "min": 573,
+          "max": 573,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/triangles.mean": {
+          "median": 831237,
+          "min": 831237,
+          "max": 831237,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/triangles.max": {
+          "median": 906523,
+          "min": 906523,
+          "max": 906523,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/shaderLinks.warmup": {
+          "median": 60,
+          "min": 60,
+          "max": 60,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/shaderLinks.window": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/hudMutations.perFrame": {
+          "median": 12.37,
+          "min": 12.37,
+          "max": 12.37,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/heap.deltaMB": {
+          "median": 3.4,
+          "min": -5.74,
+          "max": 12.4,
+          "n": 3
+        },
+        "m30-squad-boss/high-x6/firstFrameMs": {
+          "median": 1721,
+          "min": 1714,
+          "max": 2198,
+          "n": 3
+        },
+        "m1-explore/low-x6/jsMs.p50": {
+          "median": 4.245,
+          "min": 4.04,
+          "max": 4.83,
+          "n": 3
+        },
+        "m1-explore/low-x6/jsMs.p95": {
+          "median": 7.91,
+          "min": 5.98,
+          "max": 8.45,
+          "n": 3
+        },
+        "m1-explore/low-x6/jsMs.p99": {
+          "median": 11.675,
+          "min": 10.86,
+          "max": 12.35,
+          "n": 3
+        },
+        "m1-explore/low-x6/jsMs.mean": {
+          "median": 4.87514,
+          "min": 4.40644,
+          "max": 5.30485,
+          "n": 3
+        },
+        "m1-explore/low-x6/frameMs.p50": {
+          "median": 5.33,
+          "min": 5.195,
+          "max": 5.935,
+          "n": 3
+        },
+        "m1-explore/low-x6/frameMs.p95": {
+          "median": 9.92,
+          "min": 8.05,
+          "max": 11.035,
+          "n": 3
+        },
+        "m1-explore/low-x6/frameMs.p99": {
+          "median": 15.86,
+          "min": 15.685,
+          "max": 16.795,
+          "n": 3
+        },
+        "m1-explore/low-x6/frameMs.mean": {
+          "median": 5.99361,
+          "min": 5.61377,
+          "max": 6.48165,
+          "n": 3
+        },
+        "m1-explore/low-x6/gpuMs.p50": {
+          "median": 0.87408,
+          "min": 0.87136,
+          "max": 0.87608,
+          "n": 3
+        },
+        "m1-explore/low-x6/gpuMs.p95": {
+          "median": 0.89104,
+          "min": 0.88652,
+          "max": 0.89404,
+          "n": 3
+        },
+        "m1-explore/low-x6/gpuMs.mean": {
+          "median": 0.872223,
+          "min": 0.867961,
+          "max": 0.875015,
+          "n": 3
+        },
+        "m1-explore/low-x6/frames.over25ms": {
+          "median": 1,
+          "min": 1,
+          "max": 2,
+          "n": 3
+        },
+        "m1-explore/low-x6/frames.over50ms": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "m1-explore/low-x6/longTasks": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "m1-explore/low-x6/drawCalls.mean": {
+          "median": 94,
+          "min": 94,
+          "max": 94,
+          "n": 3
+        },
+        "m1-explore/low-x6/drawCalls.max": {
+          "median": 103,
+          "min": 103,
+          "max": 103,
+          "n": 3
+        },
+        "m1-explore/low-x6/triangles.mean": {
+          "median": 89782,
+          "min": 89781,
+          "max": 89782,
+          "n": 3
+        },
+        "m1-explore/low-x6/triangles.max": {
+          "median": 102545,
+          "min": 102545,
+          "max": 102551,
+          "n": 3
+        },
+        "m1-explore/low-x6/shaderLinks.warmup": {
+          "median": 40,
+          "min": 38,
+          "max": 40,
+          "n": 3
+        },
+        "m1-explore/low-x6/shaderLinks.window": {
+          "median": 2,
+          "min": 2,
+          "max": 4,
+          "n": 3
+        },
+        "m1-explore/low-x6/hudMutations.perFrame": {
+          "median": 10.96,
+          "min": 10.96,
+          "max": 10.96,
+          "n": 3
+        },
+        "m1-explore/low-x6/heap.deltaMB": {
+          "median": -2.61,
+          "min": -3.75,
+          "max": 27.41,
+          "n": 3
+        },
+        "m1-explore/low-x6/firstFrameMs": {
+          "median": 915,
+          "min": 875,
+          "max": 941,
+          "n": 3
+        },
+        "m1-boss/low-x6/jsMs.p50": {
+          "median": 5.97,
+          "min": 5.91,
+          "max": 18.495,
+          "n": 3
+        },
+        "m1-boss/low-x6/jsMs.p95": {
+          "median": 9.665,
+          "min": 8.905,
+          "max": 27.355,
+          "n": 3
+        },
+        "m1-boss/low-x6/jsMs.p99": {
+          "median": 12.465,
+          "min": 10.745,
+          "max": 37.02,
+          "n": 3
+        },
+        "m1-boss/low-x6/jsMs.mean": {
+          "median": 6.49997,
+          "min": 6.31075,
+          "max": 18.768,
+          "n": 3
+        },
+        "m1-boss/low-x6/frameMs.p50": {
+          "median": 7.545,
+          "min": 7.45,
+          "max": 24.585,
+          "n": 3
+        },
+        "m1-boss/low-x6/frameMs.p95": {
+          "median": 12.265,
+          "min": 11.26,
+          "max": 35.835,
+          "n": 3
+        },
+        "m1-boss/low-x6/frameMs.p99": {
+          "median": 15.53,
+          "min": 14.035,
+          "max": 43.78,
+          "n": 3
+        },
+        "m1-boss/low-x6/frameMs.mean": {
+          "median": 8.16925,
+          "min": 7.9033,
+          "max": 24.7636,
+          "n": 3
+        },
+        "m1-boss/low-x6/gpuMs.p50": {
+          "median": 0.95472,
+          "min": 0.93568,
+          "max": 0.98232,
+          "n": 3
+        },
+        "m1-boss/low-x6/gpuMs.p95": {
+          "median": 0.99372,
+          "min": 0.99248,
+          "max": 1.4772,
+          "n": 3
+        },
+        "m1-boss/low-x6/gpuMs.mean": {
+          "median": 0.950786,
+          "min": 0.935964,
+          "max": 1.10491,
+          "n": 3
+        },
+        "m1-boss/low-x6/frames.over25ms": {
+          "median": 1,
+          "min": 0,
+          "max": 185,
+          "n": 3
+        },
+        "m1-boss/low-x6/frames.over50ms": {
+          "median": 0,
+          "min": 0,
+          "max": 1,
+          "n": 3
+        },
+        "m1-boss/low-x6/longTasks": {
+          "median": 0,
+          "min": 0,
+          "max": 1,
+          "n": 3
+        },
+        "m1-boss/low-x6/drawCalls.mean": {
+          "median": 147,
+          "min": 147,
+          "max": 147,
+          "n": 3
+        },
+        "m1-boss/low-x6/drawCalls.max": {
+          "median": 157,
+          "min": 157,
+          "max": 157,
+          "n": 3
+        },
+        "m1-boss/low-x6/triangles.mean": {
+          "median": 146696,
+          "min": 146696,
+          "max": 146696,
+          "n": 3
+        },
+        "m1-boss/low-x6/triangles.max": {
+          "median": 193403,
+          "min": 193403,
+          "max": 193403,
+          "n": 3
+        },
+        "m1-boss/low-x6/shaderLinks.warmup": {
+          "median": 43,
+          "min": 43,
+          "max": 43,
+          "n": 3
+        },
+        "m1-boss/low-x6/shaderLinks.window": {
+          "median": 2,
+          "min": 2,
+          "max": 2,
+          "n": 3
+        },
+        "m1-boss/low-x6/hudMutations.perFrame": {
+          "median": 15.97,
+          "min": 15.97,
+          "max": 15.97,
+          "n": 3
+        },
+        "m1-boss/low-x6/heap.deltaMB": {
+          "median": -16.3,
+          "min": -27.23,
+          "max": 15.08,
+          "n": 3
+        },
+        "m1-boss/low-x6/firstFrameMs": {
+          "median": 966,
+          "min": 920,
+          "max": 1395,
+          "n": 3
+        }
+      },
+      "headline": [
+        "m1-explore/high-x1/jsMs.mean",
+        "m1-explore/high-x1/frameMs.p95",
+        "m1-explore/high-x1/gpuMs.p50",
+        "m1-explore/high-x1/frames.over25ms",
+        "m1-explore/high-x1/shaderLinks.window",
+        "m1-explore/high-x1/drawCalls.mean",
+        "m1-boss/high-x1/jsMs.mean",
+        "m1-boss/high-x1/frameMs.p95",
+        "m1-boss/high-x1/gpuMs.p50",
+        "m1-boss/high-x1/frames.over25ms",
+        "m1-boss/high-x1/shaderLinks.window",
+        "m1-boss/high-x1/drawCalls.mean",
+        "m30-squad-boss/high-x1/jsMs.mean",
+        "m30-squad-boss/high-x1/frameMs.p95",
+        "m30-squad-boss/high-x1/gpuMs.p50",
+        "m30-squad-boss/high-x1/frames.over25ms",
+        "m30-squad-boss/high-x1/shaderLinks.window",
+        "m30-squad-boss/high-x1/drawCalls.mean",
+        "arena-lava/high-x1/jsMs.mean",
+        "arena-lava/high-x1/frameMs.p95",
+        "arena-lava/high-x1/gpuMs.p50",
+        "arena-lava/high-x1/frames.over25ms",
+        "arena-lava/high-x1/shaderLinks.window",
+        "arena-lava/high-x1/drawCalls.mean",
+        "m1-explore/high-x6/jsMs.mean",
+        "m1-explore/high-x6/frameMs.p95",
+        "m1-explore/high-x6/gpuMs.p50",
+        "m1-explore/high-x6/frames.over25ms",
+        "m1-explore/high-x6/shaderLinks.window",
+        "m1-explore/high-x6/drawCalls.mean",
+        "m1-boss/high-x6/jsMs.mean",
+        "m1-boss/high-x6/frameMs.p95",
+        "m1-boss/high-x6/gpuMs.p50",
+        "m1-boss/high-x6/frames.over25ms",
+        "m1-boss/high-x6/shaderLinks.window",
+        "m1-boss/high-x6/drawCalls.mean",
+        "m30-squad-boss/high-x6/jsMs.mean",
+        "m30-squad-boss/high-x6/frameMs.p95",
+        "m30-squad-boss/high-x6/gpuMs.p50",
+        "m30-squad-boss/high-x6/frames.over25ms",
+        "m30-squad-boss/high-x6/shaderLinks.window",
+        "m30-squad-boss/high-x6/drawCalls.mean",
+        "m1-explore/low-x6/jsMs.mean",
+        "m1-explore/low-x6/frameMs.p95",
+        "m1-explore/low-x6/gpuMs.p50",
+        "m1-explore/low-x6/frames.over25ms",
+        "m1-explore/low-x6/shaderLinks.window",
+        "m1-explore/low-x6/drawCalls.mean",
+        "m1-boss/low-x6/jsMs.mean",
+        "m1-boss/low-x6/frameMs.p95",
+        "m1-boss/low-x6/gpuMs.p50",
+        "m1-boss/low-x6/frames.over25ms",
+        "m1-boss/low-x6/shaderLinks.window",
+        "m1-boss/low-x6/drawCalls.mean"
+      ],
+      "info": {
+        "reps": 3,
+        "warmupFrames": 60,
+        "virtualFrameMs": 16.666666666666668,
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "windows": {
+          "m1-explore": {
+            "map": "rain",
+            "mission": 1,
+            "pilots": 1,
+            "seed": 7,
+            "start": 300,
+            "ticks": 1200
+          },
+          "m1-boss": {
+            "map": "rain",
+            "mission": 1,
+            "pilots": 1,
+            "seed": 7,
+            "start": 150,
+            "afterBoss": true,
+            "ticks": 600
+          },
+          "m30-squad-boss": {
+            "map": "abyss",
+            "mission": 30,
+            "pilots": 4,
+            "seed": 7,
+            "start": 250,
+            "afterBoss": true,
+            "ticks": 600
+          },
+          "arena-lava": {
+            "map": "lava",
+            "pilots": 1,
+            "seed": 7,
+            "start": 240,
+            "ticks": 900
+          }
+        },
+        "configs": {
+          "high-x1": {
+            "quality": "high",
+            "cpu": 1
+          },
+          "high-x6": {
+            "quality": "high",
+            "cpu": 6
+          },
+          "low-x6": {
+            "quality": "low",
+            "cpu": 6
+          }
+        },
+        "cases": [
+          "m1-explore/high-x1",
+          "m1-boss/high-x1",
+          "m30-squad-boss/high-x1",
+          "arena-lava/high-x1",
+          "m1-explore/high-x6",
+          "m1-boss/high-x6",
+          "m30-squad-boss/high-x6",
+          "m1-explore/low-x6",
+          "m1-boss/low-x6"
+        ],
+        "throttledTicks": 400,
+        "runs": {
+          "m1-explore/high-x1": {
+            "ticks": [300, 1499],
+            "bossTick": null,
+            "peakBullets": 19,
+            "peakEnemies": 8,
+            "botMsPerFrame": 0.016,
+            "gpuTimer": true,
+            "gpuDisjointSamples": 0,
+            "checksum": 3333149673
+          },
+          "m1-boss/high-x1": {
+            "ticks": [4487, 5086],
+            "bossTick": 4337,
+            "peakBullets": 134,
+            "peakEnemies": 10,
+            "botMsPerFrame": 0.014,
+            "gpuTimer": true,
+            "gpuDisjointSamples": 0,
+            "checksum": 3847313597
+          },
+          "m30-squad-boss/high-x1": {
+            "ticks": [7491, 8090],
+            "bossTick": 7241,
+            "peakBullets": 190,
+            "peakEnemies": 12,
+            "botMsPerFrame": 0.033,
+            "gpuTimer": true,
+            "gpuDisjointSamples": 0,
+            "checksum": 831373559
+          },
+          "arena-lava/high-x1": {
+            "ticks": [240, 1139],
+            "bossTick": null,
+            "peakBullets": 69,
+            "peakEnemies": 12,
+            "botMsPerFrame": 0.011,
+            "gpuTimer": true,
+            "gpuDisjointSamples": 0,
+            "checksum": 262208477
+          },
+          "m1-explore/high-x6": {
+            "ticks": [300, 699],
+            "bossTick": null,
+            "peakBullets": 4,
+            "peakEnemies": 2,
+            "botMsPerFrame": 0.073,
+            "gpuTimer": true,
+            "gpuDisjointSamples": 0,
+            "checksum": 3714746933
+          },
+          "m1-boss/high-x6": {
+            "ticks": [4487, 4886],
+            "bossTick": 4337,
+            "peakBullets": 129,
+            "peakEnemies": 10,
+            "botMsPerFrame": 0.084,
+            "gpuTimer": true,
+            "gpuDisjointSamples": 0,
+            "checksum": 1941721135
+          },
+          "m30-squad-boss/high-x6": {
+            "ticks": [7491, 7890],
+            "bossTick": 7241,
+            "peakBullets": 190,
+            "peakEnemies": 12,
+            "botMsPerFrame": 0.219,
+            "gpuTimer": true,
+            "gpuDisjointSamples": 0,
+            "checksum": 1490982867
+          },
+          "m1-explore/low-x6": {
+            "ticks": [300, 699],
+            "bossTick": null,
+            "peakBullets": 4,
+            "peakEnemies": 2,
+            "botMsPerFrame": 0.072,
+            "gpuTimer": true,
+            "gpuDisjointSamples": 0,
+            "checksum": 3714746933
+          },
+          "m1-boss/low-x6": {
+            "ticks": [4487, 4886],
+            "bossTick": 4337,
+            "peakBullets": 129,
+            "peakEnemies": 10,
+            "botMsPerFrame": 0.087,
+            "gpuTimer": true,
+            "gpuDisjointSamples": 0,
+            "checksum": 1941721135
+          }
+        }
+      }
+    }
+  }
+}

@@ -212,3 +212,4 @@ pnpm verify
 - `pnpm audio:build` rigenera le tracce e gli effetti con FFmpeg. Gli asset pronti sono inclusi. Vedi [sorgenti audio](audio-source/README.md).
 - [Combattimento](docs/combattimento.md) raccoglie i criteri di design e le prove sul primo incontro, sugli avvisi e sulle carte.
 - [Decisioni tecniche](docs/architettura.md) descrive determinismo, rete, prestazioni e limiti del prototipo.
+- [Prestazioni](docs/prestazioni.md): `pnpm bench` misura caricamento, ingresso in missione e partita sulla build di produzione, `pnpm bench:compare` confronta due risultati.
