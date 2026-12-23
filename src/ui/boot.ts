@@ -7,8 +7,12 @@
 export async function ready() {
   // Wait only for what the title screen paints with, never longer than a beat.
   const logo = document.querySelector<HTMLImageElement>('#home h1 img')
-  const cover = new Image()
-  cover.src = '/cover.webp'
+  // The same file the #cover background picks (AVIF, portrait slice on phones, WebP fallback).
+  const picture = document.createElement('picture')
+  picture.innerHTML =
+    '<source type="image/avif" media="(max-width: 720px) and (orientation: portrait)" srcset="/cover-portrait.avif">' +
+    '<source type="image/avif" srcset="/cover.avif"><img src="/cover.webp" alt="">'
+  const cover = picture.querySelector('img')!
   // Trigger layout after Vite has installed the font faces and title CSS.
   logo?.getBoundingClientRect()
   await Promise.race([

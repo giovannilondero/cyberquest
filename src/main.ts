@@ -7,6 +7,7 @@ import { livingTitle } from './ui/title.ts'
 import { ready } from './ui/boot.ts'
 import { navigate, painted } from './ui/motion.ts'
 import { deploy, type Deploy } from './ui/deploy.ts'
+import { afterBoot } from './after-boot.ts'
 import './ui/panel.css'
 import './ui/hud.css'
 import { get, mountIcons, button, icon, notify, el } from './ui/elements.ts'
@@ -351,4 +352,4 @@ document.addEventListener('pointerover', (e) => {
   if (e.target instanceof Element && e.target.matches('button')) audio.ui('hover')
 })
 sync()
-void ready()
+void ready().then(afterBoot)

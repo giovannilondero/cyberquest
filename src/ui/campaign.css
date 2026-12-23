@@ -235,6 +235,10 @@
     background-image:
       linear-gradient(90deg, #070d12f2 10%, #070d1280 55%, transparent),
       linear-gradient(transparent 30%, #070d12d9), url('/sectors.webp');
+    background-image:
+      linear-gradient(90deg, #070d12f2 10%, #070d1280 55%, transparent),
+      linear-gradient(transparent 30%, #070d12d9),
+      image-set(url('/sectors.avif') type('image/avif'), url('/sectors.webp') type('image/webp'));
     background-size:
       100% 100%,
       100% 100%,

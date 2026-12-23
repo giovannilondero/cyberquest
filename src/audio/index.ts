@@ -35,6 +35,9 @@ const songTrim: Record<Song, number> = { menu: 1, battle: 0.72, boss: 0.72 }
 /** Music sits under the effects at equal slider positions. */
 const musicHeadroom = 0.6
 
+/** The song that usually plays next: loaded ahead, the rest only when asked for. */
+const next: Record<Song, Song | undefined> = { menu: 'battle', battle: 'boss', boss: undefined }
+
 /** Crossfade times in ms, [fade out, fade in], by destination. */
 const fades: Record<Track, readonly [number, number]> = {
   menu: [1400, 1800],
@@ -107,9 +110,13 @@ export const createAudio = (options: AudioOptions = {}): GameAudio => {
     return d
   }
 
-  /** Once the first song is in, loads the others so later switches are instant. */
-  const prefetch = (): void => {
-    for (const song of ['menu', 'battle', 'boss'] as const) deck(song)
+  /** Once a song is in, loads the one that usually follows so that switch is instant. */
+  const prefetch = (song: Song): void => {
+    const d = deck(song)
+    const following = next[song]
+    if (!following) return
+    if (d.howl.state() === 'loaded') deck(following)
+    else d.howl.once('load', () => !disposed && deck(following))
   }
 
   const apply = (): void => {
@@ -135,6 +142,7 @@ export const createAudio = (options: AudioOptions = {}): GameAudio => {
       }
     }
     if (wanted === 'off') return
+    prefetch(wanted)
     const d = deck(wanted)
     if (d.stop) {
       clearTimeout(d.stop)
@@ -207,11 +215,8 @@ export const createAudio = (options: AudioOptions = {}): GameAudio => {
         const defs: Record<string, [number, number]> = {}
         for (const [k, [at, ms]] of Object.entries(sprite)) defs[k] = [at, ms]
         fx = new Howl({ src: src('sfx'), sprite: defs, preload: true, onloaderror: warn('sfx') })
-        // The wanted song loads first; the others follow once it is in.
-        const first = wanted === 'off' ? 'menu' : wanted
-        const d = deck(first)
-        if (d.howl.state() === 'loaded') prefetch()
-        else d.howl.once('load', prefetch)
+        // The wanted song loads first; the one after it follows once it is in.
+        prefetch(wanted === 'off' ? 'menu' : wanted)
       }
       const ctx = Howler.ctx as AudioContext | undefined
       if (ctx) {

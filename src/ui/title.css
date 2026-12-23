@@ -19,6 +19,8 @@
     position: absolute;
     inset: 0;
     background: url('/cover.webp') center 40% / cover;
+    background: image-set(url('/cover.avif') type('image/avif'), url('/cover.webp') type('image/webp')) center
+      40% / cover;
     animation: cq-push 44s ease-in-out infinite alternate;
   }
   #cover .flash {
@@ -96,6 +98,11 @@
     #cover .sky,
     #cover .flash {
       background-position: 66% center;
+      /* The slice of the cover this layout shows (scripts/encode-images.sh). */
+      background-image: image-set(
+        url('/cover-portrait.avif') type('image/avif'),
+        url('/cover.webp') type('image/webp')
+      );
     }
     #cover .shade {
       background: linear-gradient(0deg, #03070bc9 10%, #03070b99 45%, transparent 83%);

@@ -5,6 +5,7 @@ import { createSimulation } from '../src/sim/index.ts'
 
 interface Env {
   ROOMS: DurableObjectNamespace<Rooms>
+  ASSETS: Fetcher
 }
 
 const encoder = new TextEncoder()
@@ -59,9 +60,31 @@ export class Rooms extends DurableObject<Env> {
   }
 }
 
+/**
+ * Cloudflare does not compress `model/gltf-binary` on the fly: serve the Brotli file the
+ * build writes next to each model (2.3 MB -> 0.34 MB), or the plain one.
+ */
+async function model(request: Request, env: Env, url: URL): Promise<Response> {
+  if (/\bbr\b/i.test(request.headers.get('Accept-Encoding') ?? '')) {
+    const response = await env.ASSETS.fetch(new Request(new URL(url.pathname + '.br', url), request))
+    if (response.status === 200 || response.status === 304) {
+      const headers = new Headers(response.headers)
+      headers.set('Content-Type', 'model/gltf-binary')
+      headers.set('Vary', 'Accept-Encoding')
+      if (response.status === 200) headers.set('Content-Encoding', 'br')
+      return new Response(response.body, { status: response.status, headers, encodeBody: 'manual' })
+    }
+  }
+  const response = await env.ASSETS.fetch(request)
+  const headers = new Headers(response.headers)
+  headers.set('Vary', 'Accept-Encoding')
+  return new Response(response.body, { status: response.status, headers })
+}
+
 export default {
   fetch(request, env) {
     const url = new URL(request.url)
+    if (url.pathname.startsWith('/models/') && url.pathname.endsWith('.glb')) return model(request, env, url)
     if (url.pathname !== path) return new Response('Not found', { status: 404 })
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
       return new Response('WebSocket required', { status: 426 })

@@ -27,7 +27,11 @@ export async function decodeModels(family: Family, data: ArrayBuffer): Promise<M
 export async function loadModels(families: Family[] = Object.keys(groups) as Family[]): Promise<Models> {
   const files = await Promise.all(
     families.map(async (family) => {
-      const response = await fetch('/models/' + family + '.glb', { signal: AbortSignal.timeout(12000) })
+      // Low priority: the title screen's script, fonts and cover come first.
+      const response = await fetch('/models/' + family + '.glb', {
+        signal: AbortSignal.timeout(12000),
+        priority: 'low',
+      })
       if (!response.ok) throw new Error(family + ' HTTP ' + response.status)
       return decodeModels(family, await response.arrayBuffer())
     }),
