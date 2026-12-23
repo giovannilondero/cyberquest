@@ -93,6 +93,10 @@
       linear-gradient(90deg, rgba(4, 10, 14, 0.62), rgba(4, 10, 14, 0.22) 37%, transparent 65%),
       linear-gradient(0deg, #02050894, transparent 28%),
       url('/cover.webp') center 40%/cover;
+    background:
+      linear-gradient(90deg, rgba(4, 10, 14, 0.62), rgba(4, 10, 14, 0.22) 37%, transparent 65%),
+      linear-gradient(0deg, #02050894, transparent 28%),
+      image-set(url('/cover.avif') type('image/avif'), url('/cover.webp') type('image/webp')) center 40%/cover;
   }
   #message {
     margin: 0 auto;
@@ -334,6 +338,11 @@
   @media (max-width: 720px) and (orientation: portrait) {
     #cover {
       background-position: 66% center;
+      /* The slice of the cover this layout shows (scripts/encode-images.sh). */
+      background-image:
+        linear-gradient(90deg, rgba(4, 10, 14, 0.62), rgba(4, 10, 14, 0.22) 37%, transparent 65%),
+        linear-gradient(0deg, #02050894, transparent 28%),
+        image-set(url('/cover-portrait.avif') type('image/avif'), url('/cover.webp') type('image/webp'));
     }
     #cover:after {
       content: '';
