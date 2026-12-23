@@ -6,9 +6,16 @@ export const IDLE_MS = 1000
 /** Streams stay open as long as they play: they never count as "in flight". */
 const longLived = new Set(['Media', 'WebSocket', 'EventSource'])
 
+/**
+ * A request still open after this long without any network event is treated as
+ * finished: CDP occasionally never reports the end of a request (seen with an
+ * image answered from the memory cache on a reload).
+ */
+const STUCK_MS = 10_000
+
 /** Counts requests in flight through CDP, to know when the network has gone quiet. */
 export function inflight(cdp: CDPSession, quietMs = IDLE_MS) {
-  const open = new Map<string, string>()
+  const open = new Map<string, { url: string; since: number }>()
   let lastChange = Date.now()
   const begin = ({
     requestId,
@@ -19,7 +26,7 @@ export function inflight(cdp: CDPSession, quietMs = IDLE_MS) {
     type?: string
     request: { url: string }
   }) => {
-    if (!longLived.has(type ?? '')) open.set(requestId, request.url)
+    if (!longLived.has(type ?? '')) open.set(requestId, { url: request.url, since: Date.now() })
     lastChange = Date.now()
   }
   const end = ({ requestId }: { requestId: string }) => {
@@ -37,9 +44,14 @@ export function inflight(cdp: CDPSession, quietMs = IDLE_MS) {
     },
     async idle(timeoutMs = 90_000) {
       const until = Date.now() + timeoutMs
-      while (open.size || Date.now() - lastChange < quietMs) {
+      const active = () => [...open.values()].filter((r) => Date.now() - r.since < STUCK_MS)
+      while (active().length || Date.now() - lastChange < quietMs) {
         if (Date.now() > until)
-          throw new Error(`network not idle after ${timeoutMs} ms: ${[...open.values()].join(', ')}`)
+          throw new Error(
+            `network not idle after ${timeoutMs} ms: ${active()
+              .map((r) => r.url)
+              .join(', ')}`,
+          )
         await new Promise((resolve) => setTimeout(resolve, 100))
       }
     },
