@@ -7,11 +7,13 @@ import { tacticalMap } from './ui/tactical.ts'
 import { inventory } from './ui/inventory.ts'
 import { arsenal } from './ui/labels.ts'
 import type { Models } from './render/baku.ts'
-import { defaultGuns, EMPTY_GUN, neutral, type Run, type Command } from './game.ts'
+import { defaultGuns, EMPTY_GUN, neutral, type Run, type Command, type View } from './game.ts'
 import { getMission, missions } from './campaign.ts'
 import { createSimulation } from './sim/index.ts'
-import { DRAFT_INTRO, DRAFT_SECONDS, HZ } from './sim/catalog.ts'
+import { DRAFT_INTRO, DRAFT_SECONDS } from './sim/catalog.ts'
 import { createWorld } from './render/world.ts'
+import { createPresenter } from './render/interpolate.ts'
+import { FixedStep, FrameTimer, Playout, presentAt, SnapshotRing } from './render/playout.ts'
 import { input } from './input.ts'
 import { button, el, get, notify } from './ui/elements.ts'
 import { hud } from './ui/hud.ts'
@@ -22,6 +24,9 @@ import { closePanel, openPanel, help, settings } from './ui/panel.ts'
 import type { Connection } from './net/client.ts'
 import type { Profile } from './profile.ts'
 import type { createAudio } from './audio/index.ts'
+
+/** `?interp=0` draws the newest tick as is (the pre-interpolation renderer), for A/B comparison. */
+const interpolation = new URLSearchParams(location.search).get('interp') !== '0'
 
 interface SessionOptions {
   models: Models | undefined
@@ -79,8 +84,14 @@ export function startSession({
     finished = false,
     disposed = false
   let frame = 0,
-    last = 0,
-    elapsed = 0
+    last = 0
+  // Solo steps a fixed timestep; co-op steps on arrival and presents along a playout clock.
+  const clock = new FixedStep()
+  const timer = new FrameTimer()
+  const playout = new Playout()
+  const ring = new SnapshotRing()
+  const presenter = createPresenter()
+  ring.put(view)
   let clearCue: (() => void) | undefined
   let startedAt = 0
   let ending: Finale | undefined
@@ -125,7 +136,8 @@ export function startSession({
     mapPanel = undefined
     closePanel()
     canvas.focus()
-    last = elapsed = 0
+    last = 0
+    clock.reset()
     controls.clear()
     paused = false
   }
@@ -248,6 +260,8 @@ export function startSession({
     const previous = view
     const phase = view.phase
     view = simulation.step(commands)
+    ring.put(view)
+    if (online) playout.arrive(view.tick, performance.now())
     const now = local()
     const old = previous.players.find((p) => p.id === id)
     if ((bag || mapPanel) && now.hp <= 0) resume()
@@ -339,14 +353,16 @@ export function startSession({
       frame = requestAnimationFrame(render)
       return
     }
-    const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
+    // Interpolated frames run on a cadence-smoothed clock (rAF timestamps are noisy).
+    const time = timer.frame(now)
+    const dt = !last ? 0 : interpolation ? Math.min(0.1, timer.dt) : Math.min(0.1, (now - last) / 1000)
     last = now
     if (bag) controls.menu(bag.navigate)
     else if (mapPanel) controls.menu(mapPanel.navigate)
     if (!paused && !finished && !waiting) {
-      if (!online) elapsed += dt * HZ
+      if (!online) clock.accumulate(dt)
       // Consume pressed edges only when the simulation can accept them.
-      if (online || elapsed >= 1) {
+      if (online || clock.due) {
         const {
           controls: state,
           pause: requested,
@@ -362,27 +378,30 @@ export function startSession({
         else {
           const command = { ...state, ...fitting, id }
           fitting = undefined
-          while (elapsed >= 1 && !finished) {
-            elapsed--
+          // Sampled input feeds the ticks right away, then the frame is drawn.
+          clock.drain(() => {
             advance([command], [])
             command.gear = command.hack = command.dash = false
             command.choice = -1
             delete command.swap
             if (view.phase === 'draft') {
-              elapsed = 0
-              break
+              clock.reset()
+              return false
             }
-          }
+            return !finished
+          })
         }
       }
+      if (!online && interpolation) clock.settle()
     }
     if (!paused || online) {
-      const p = local()
+      const shown = present(time, Math.min(0.1, timer.dt))
+      const p = shown.players.find((player) => player.id === id)!
       const seconds = Math.max(0, (now - startedAt) / 1000)
       if (ending) ending.elapsed = Math.min(FINALE_SECONDS, seconds)
-      world.draw(view, p, dt, ending)
+      world.draw(shown, p, dt, ending)
       drawn()
-      if (view.phase === 'fight') display(view, p)
+      if (view.phase === 'fight') display(shown, p)
       if (view.phase === 'draft' && !progress) {
         // Use the server's clock in co-op. The cards animate in during the
         // last part of the announcement, leaving a full decision window.
@@ -421,6 +440,25 @@ export function startSession({
       }
     }
     frame = requestAnimationFrame(render)
+  }
+  /**
+   * The view to draw this frame: positions between the two ticks around the presentation
+   * time, everything else (and `tick`, `events`) from the newest tick. Drafts, the finale,
+   * the co-op handshake and `?interp=0` draw the newest tick as before.
+   */
+  function present(now: number, dt: number): View {
+    if (!interpolation) return view
+    // The co-op clock keeps running through drafts and menus so it never jumps back.
+    const position = online ? playout.frame(now, dt, view.tick, view.tick - ring.size + 2) : NaN
+    if (ending || waiting || view.phase !== 'fight' || !view.tick) return view
+    const shown = presentAt(presenter, ring, view, online ? position : view.tick - 1 + clock.alpha)
+    // The local mech follows the mouse at once: presentation only, commands are unchanged.
+    const p = shown.players.find((player) => player.id === id)
+    if (shown !== view && p && !online && !paused && p.hp > 0) {
+      const yaw = controls.aimYaw(p)
+      if (Number.isFinite(yaw)) p.yaw = yaw
+    }
+    return shown
   }
   canvas.tabIndex = -1
   canvas.hidden = false

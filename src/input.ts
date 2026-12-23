@@ -213,6 +213,10 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
       else if (b.dpadUp.pressed) navigate('prevGun')
       else if (b.dpadDown.pressed) navigate('nextGun')
     },
+    /** Live mouse aim from `p` for drawing, without consuming input. NaN for sticks and arrow keys. */
+    aimYaw(p: Player) {
+      return mouse && live && !directional ? world.aim(px, py, p) : Number.NaN
+    },
     sample(p: Player, active: boolean) {
       const { actions, vectors } = keyboard.snapshot()
       const gamepad = pad.snapshot()
