@@ -18,6 +18,7 @@ export function mapSelect(
   back: () => void,
   hangar: () => void,
   start: () => void,
+  selected?: () => void,
 ) {
   const section = openPanel(
     'Scegli la missione',
@@ -26,6 +27,8 @@ export function mapSelect(
     'wide campaign-sheet',
   )
   const heading = section.querySelector('h2')!
+  // Selection handlers run first; then the caller re-targets its preparation.
+  if (selected) for (const type of ['click', 'keyup']) section.addEventListener(type, selected)
   // tabs: campaign route or the classic four-sector arena
   const tabs = el('div', 'campaign-tabs')
   tabs.setAttribute('role', 'tablist')

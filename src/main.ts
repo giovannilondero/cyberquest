@@ -217,6 +217,10 @@ async function lobby(code: string) {
     if (request === loading) fail(e)
   }
 }
+// Prepare the selected mission's world while the player is on the selection screen.
+function prewarm() {
+  void Promise.all([import('./render/prewarm.ts'), assets]).then(([m, models]) => m.prewarm(profile, models))
+}
 function choose(team: boolean) {
   loading++
   mapSelect(
@@ -225,7 +229,9 @@ function choose(team: boolean) {
     team ? coop : home,
     () => hangar(() => choose(team)),
     team ? () => lobby('') : solo,
+    prewarm,
   )
+  prewarm()
 }
 function coop() {
   dispose()

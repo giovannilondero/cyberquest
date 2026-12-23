@@ -320,6 +320,11 @@ export function startSession({
   }
   function render(now: number) {
     if (disposed) return
+    // The world prepares in time slices (see render/world.ts): draw nothing until it can.
+    if (!world.prepared) {
+      frame = requestAnimationFrame(render)
+      return
+    }
     if (stopStory) {
       // Warm the actual world exactly once. Leave the simulation on tick 0.
       if (firstDraw) {
