@@ -29,7 +29,7 @@ const HEIGHTS = [0, TOP] as const
  * the rectangle, in steps, never beyond the original map.
  */
 export class ShadowFit {
-  private readonly light: THREE.DirectionalLight
+  readonly light: THREE.DirectionalLight
   /** World metres per texel at full quality. */
   private readonly texel: number
   private readonly maxSize: THREE.Vector2

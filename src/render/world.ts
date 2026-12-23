@@ -1,7 +1,8 @@
 import type { Models } from './baku.ts'
 import * as T from 'three'
 import { getMission } from '../campaign.ts'
-import { AutoResolution, renderSize } from './resolution.ts'
+import { renderSize } from './resolution.ts'
+import { Governor } from './governor.ts'
 import { blastOffset, type Finale } from './finale.ts'
 import { pitch, cameraScale } from './framing.ts'
 import { defaultGuns } from '../game.ts'
@@ -31,9 +32,9 @@ export function createWorld(
   models?: Models,
 ) {
   const auto = profile.quality === 'auto'
-  const high =
-    profile.quality === 'high' ||
-    (auto && navigator.hardwareConcurrency >= 6 && !matchMedia('(pointer:coarse)').matches)
+  // `auto` builds the full scene on desktops and lets the governor trade resolution
+  // and shadows for frame rate from measured frame times; touch devices stay light.
+  const high = profile.quality === 'high' || (auto && !matchMedia('(pointer:coarse)').matches)
   const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance', antialias: !high })
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = looks[run.map].exposure
@@ -74,20 +75,23 @@ export function createWorld(
     renderer.capabilities.maxTextureSize,
     gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number,
   )
-  let resolution = new AutoResolution()
+  const governor = auto ? new Governor() : null
+  const sunStrength = suns.map((sun) => sun.light.shadow.intensity)
+  let shadowFade = 1
+  let lastFrame = 0
   let frames = 0
   let density = devicePixelRatio
   let distance = 34,
     framing = 1
   function resize() {
     density = devicePixelRatio
-    resolution = new AutoResolution()
+    governor?.reset()
     sizeBuffers()
   }
   function sizeBuffers() {
     const w = Math.max(1, innerWidth),
       h = Math.max(1, innerHeight)
-    const size = renderSize(w, h, density, high, resolution.scale, limit)
+    const size = renderSize(w, h, density, high, governor?.step.scale ?? 1, limit)
     renderer.setSize(size.width, size.height, false)
     composer?.setSize(size.width, size.height)
     camera.aspect = w / h
@@ -151,9 +155,15 @@ export function createWorld(
         shake = 0.23
     },
     draw(view: View, p: Player, dt: number, ending?: Finale) {
+      // Real frame intervals: `dt` is clamped for the simulation's sake.
+      const now = performance.now()
+      const interval = lastFrame ? now - lastFrame : 0
+      lastFrame = now
       if (density !== devicePixelRatio) resize()
-      else if (auto && frames > 30 && !document.hidden && view.phase === 'fight' && resolution.update(dt))
-        sizeBuffers()
+      else if (governor && frames > 30 && !document.hidden && view.phase === 'fight') {
+        const scale = governor.step.scale
+        if (governor.frame(interval) && governor.step.scale !== scale) sizeBuffers()
+      }
       time += dt
       shake *= Math.exp(-dt * 12)
       const ease = frames ? 1 - Math.exp(-9 * dt) : 1
@@ -182,7 +192,16 @@ export function createWorld(
       }
       position()
       arena.update(time, ending?.x ?? p.x, ending?.z ?? p.z)
-      for (const sun of suns) sun.fit(camera)
+      const shadows = governor?.step.shadows ?? 'full'
+      for (const sun of suns) sun.fit(camera, shadows === 'coarse' ? 0.5 : 1)
+      if (suns.length) {
+        // Shadows fade out rather than vanish, and the map stops rendering once they are
+        // gone; they return more slowly, so a step up the governor undoes barely shows.
+        shadowFade = T.MathUtils.clamp(shadowFade + (shadows === 'off' ? -2 * dt : dt), 0, 1)
+        suns.forEach((sun, i) => (sun.light.shadow.intensity = (sunStrength[i] ?? 1) * shadowFade))
+        renderer.shadowMap.autoUpdate = false
+        renderer.shadowMap.needsUpdate = shadowFade > 0 && (shadows === 'full' || (frames & 1) === 0)
+      }
       bounds.update(camera, suns[0]?.toLight ?? null)
       salvage?.update(view.expedition, time, bounds.contains)
       loot.update(ending ? [] : (p.weaponDrops ?? []), time)
