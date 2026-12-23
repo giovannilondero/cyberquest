@@ -7,9 +7,12 @@ import type { Scenario } from './types.ts'
  * rasterizer) at 1280×720 with the `auto` quality profile, which adapts its
  * resolution to the frame rate, so the game sees real frame timestamps here.
  */
+/** SwiftShader draws about three of these frames per second: keep the window short. */
+const SOFTWARE_TICKS = 120
+
 export const software: Scenario = {
   name: 'software',
-  description: 'm1-boss on SwiftShader at 1280×720, quality auto (only with --only=software)',
+  description: 'm1-boss (120 ticks) on SwiftShader at 1280×720, quality auto (only with --only=software)',
   default: false,
   async run(context) {
     const reps = context.reps ?? (context.quick ? 1 : 3)
@@ -25,7 +28,7 @@ export const software: Scenario = {
           gpu: 'software',
           viewport: { width: 1280, height: 720 },
           virtualInterval: 0,
-          ticks: 300,
+          ticks: SOFTWARE_TICKS,
         })
         const s = summarize(result)
         // Frame time instead of fps, so lower is better like every other metric.
@@ -48,7 +51,7 @@ export const software: Scenario = {
           reps,
           meanFps: frame ? Number((1000 / frame).toFixed(1)) : null,
           viewport: '1280x720',
-          ticks: 300,
+          ticks: SOFTWARE_TICKS,
         },
       }
     })

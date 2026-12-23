@@ -178,10 +178,16 @@ export const play: Scenario = {
           throw new Error(`play ${name} [${variant.name}]: the replay is not deterministic (${[...sums]})`)
     return results.map((samples, i) => ({
       metrics: collect(samples),
+      // JS p99 stays in the metrics: one burst of outside load moves it by half (paired A/A test).
       headline: cases.flatMap((c) =>
-        ['jsMs.mean', 'jsMs.p99', 'frameMs.p95', 'gpuMs.p50', 'frames.over25ms', 'drawCalls.mean'].map(
-          (m) => `${c.name}/${m}`,
-        ),
+        [
+          'jsMs.mean',
+          'frameMs.p95',
+          'gpuMs.p50',
+          'frames.over25ms',
+          'shaderLinks.window',
+          'drawCalls.mean',
+        ].map((m) => `${c.name}/${m}`),
       ),
       info: {
         reps,

@@ -5,15 +5,31 @@ server and measures three scenarios in a real browser. The method, the baseline 
 how to read the numbers are in [docs/prestazioni.md](../docs/prestazioni.md) (Italian).
 
 ```sh
-pnpm bench                      # full suite, ~8 min → .local/bench/<short-sha>.json
-pnpm bench --quick              # smoke run, ~1.5 min (fewer cases and repetitions)
+pnpm bench                      # full suite, ~6 min plus any lock wait → .local/bench/<short-sha>.json
+pnpm bench --quick              # smoke run, ~1 min (fewer cases and repetitions)
 pnpm bench --only=play --label=after
 pnpm bench:compare bench/baseline.json .local/bench/after.json [--headline] [--changed]
 ```
 
 Options: `--label=<name>`, `--only=load,entry,play,software` (`software` is opt-in),
-`--quick`, `--out=<path>`, `--no-build` (reuse `.local/bench/{dist,lab}` while working on
-the bench itself). `CQ_BROWSER` sets the browser executable (default `/usr/bin/brave`).
+`--quick`, `--out=<path>`, `--reps=<n>`, `--against=<git ref>`, `--no-build` (reuse
+`.local/bench/{dist,lab}` while working on the bench itself). `CQ_BROWSER` sets the
+browser executable (default `/usr/bin/brave`).
+
+## Proving a change: `--against`
+
+Timings between two separate runs differ by 5–25% on this shared machine (other
+agents' builds, tests and browsers load the CPU and the GPU), so a 10% CPU change
+cannot be shown by comparing two plain runs. Counts (draw calls, triangles, shader
+links, HUD mutations, bytes, requests) are exact and comparable across runs.
+
+`pnpm bench --against=main --only=play` extracts `main` into `.local/bench/against/<sha>`
+(with this checkout's `bench/` and `node_modules`), builds both, and runs every case on
+both builds back to back, alternating the order (A B, B A, …). It writes `<label>.json`,
+`<label>.base.json` and `<label>.compare.md`, and prints the headline table. Use
+`--reps=5` when the change is small: with three repetitions, the ranges of two identical
+builds still fail to overlap about one time in ten, so `compare` also requires a 5%
+median change before it marks a timing.
 
 Runs from different checkouts queue on `/tmp/cyberquest-bench.lock` (`CQ_BENCH_LOCK`):
 the build happens before the lock, the measurement while holding it. Everything is

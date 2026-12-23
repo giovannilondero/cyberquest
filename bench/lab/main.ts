@@ -137,7 +137,8 @@ async function prepare(spec: PlaySpec) {
       loadout: botLoadout,
     })),
   }
-  // Classic arena runs still need a map for the bot's line-of-sight helper; it only shoots there.
+  // The autopilot needs a mission grid. In the classic arena it has no objectives, so it only
+  // aims at enemies, with line of sight from mission 1's grid: inexact, but just as deterministic.
   const bots = Array.from({ length: spec.pilots }, () => expeditionBot(mission ?? getMission(1)))
   let loaded: () => void = () => {}
   const first = new Promise<void>((resolve) => (loaded = resolve))

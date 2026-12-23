@@ -34,7 +34,7 @@ if (values.help) {
   --label=<name>   result name: .local/bench/<name>.json (default: short commit SHA)
   --only=<list>    comma-separated scenarios: ${scenarios.map((s) => s.name + (s.default ? '' : '*')).join(', ')}
                    (* not part of a default run)
-  --quick          fewer repetitions and cases (about a minute and a half)
+  --quick          fewer repetitions and cases (about a minute)
   --out=<path>     write the JSON result here instead
   --against=<ref>  paired comparison: also build <ref> (e.g. main) and measure both builds
                    alternately in one session; writes <label>.json, <label>.base.json and

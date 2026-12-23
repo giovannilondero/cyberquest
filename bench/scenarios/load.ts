@@ -51,8 +51,9 @@ export const load: Scenario = {
         const sizes = await buildSizes(context.variants[i]!.gameDir)
         return {
           metrics: { ...collect(samples), ...aggregate([sizes.metrics]) },
+          // First contentful paint stays in the metrics but jumps between ~130 and ~310 ms
+          // from run to run on the same build: too bimodal for a headline.
           headline: [
-            'fcpMs',
             'menuInteractiveMs',
             'menu.kB',
             'idle.kB',
