@@ -14,6 +14,7 @@ import { createEffects } from './fx.ts'
 import { createMonsters } from './monsters.ts'
 import { createMech } from './mech.ts'
 import { environment } from './studio.ts'
+import { seeShadowProxies } from './shadow-proxy.ts'
 import { looks, postprocess, react } from './post/index.ts'
 import type { Run, View, Player } from '../game.ts'
 import type { Profile } from '../profile.ts'
@@ -55,6 +56,7 @@ export function createWorld(
     scene.add(m.root)
     mechs.set(p.id, m)
   }
+  seeShadowProxies(scene)
   const post = high ? postprocess(renderer, scene, camera, run.map, reduced) : null
   const composer = post?.composer
   const gl = renderer.getContext()
