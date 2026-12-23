@@ -127,9 +127,18 @@ export function deploy(info: DeployInfo): Deploy {
     pct.textContent = value + '%'
     track.setAttribute('aria-valuenow', value)
   }
+  // A dialog opened in the top layer (the intro scene, a lobby update) must stay under the card.
+  const raise = new MutationObserver(() => {
+    if (removed || !card.matches(':popover-open')) return
+    if (!document.querySelector('dialog[open]')) return
+    card.hidePopover()
+    card.showPopover()
+  })
+  raise.observe(document.body, { subtree: true, attributeFilter: ['open'] })
   function remove() {
     if (removed) return
     removed = true
+    raise.disconnect()
     if (card.isConnected && card.matches(':popover-open')) card.hidePopover()
     card.remove()
   }
