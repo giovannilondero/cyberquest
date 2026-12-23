@@ -3,8 +3,14 @@
 // silhouette rim glow, hit flash, charge-up surge and a noise dissolve used
 // for spawn-in / death. Per-instance data arrives in `instFx`
 // (x flash, y charge, z seed, w dissolve).
+//
+// One instance is one creature: every part of the rig is in a single geometry,
+// and each vertex takes its part's matrix from the `uBones` texture in place of
+// `instanceMatrix`. Creatures are packed one after another, `uBoneStride` texels
+// each (four per part copy), in rows of BONE_ROW texels; a matrix never straddles
+// two rows because every offset is a multiple of four.
 
-import { Color, MeshStandardMaterial, type IUniform } from 'three'
+import { Color, MeshDepthMaterial, MeshStandardMaterial, type IUniform, type Texture } from 'three'
 
 export type MapId = 'rain' | 'lava' | 'forest' | 'abyss'
 export type KindId =
@@ -100,6 +106,34 @@ varying vec3 vPart;
 varying vec4 vFx;
 `
 
+// After three's prefix, so `instanceMatrix` in the stock chunks reads the bone.
+/** Width of the bone texture in texels. */
+export const BONE_ROW = 1024
+
+const BONE_HEAD = /* glsl */ `
+uniform highp sampler2D uBones;
+uniform int uBoneStride;
+attribute vec2 aBone; // x part copy, y 1 when it casts a shadow
+mat4 cqBone;
+#define instanceMatrix cqBone
+`
+
+const BONE_MAIN = /* glsl */ `void main() {
+  {
+    int t = gl_InstanceID * uBoneStride + int(aBone.x + 0.5) * 4;
+    ivec2 b = ivec2(t % ${BONE_ROW}, t / ${BONE_ROW});
+    cqBone = mat4(
+      texelFetch(uBones, b, 0),
+      texelFetch(uBones, b + ivec2(1, 0), 0),
+      texelFetch(uBones, b + ivec2(2, 0), 0),
+      texelFetch(uBones, b + ivec2(3, 0), 0));
+  }`
+
+function boneVertex(shader: string): string {
+  if (!shader.includes('void main() {')) throw new Error('monsters: vertex main missing')
+  return BONE_HEAD + shader.replace('void main() {', BONE_MAIN)
+}
+
 const FRAG_HEAD = /* glsl */ `
 uniform float uTime;
 uniform float uDetail;
@@ -192,14 +226,23 @@ const FRAG_EMISSIVE = /* glsl */ `
 
 export interface MonsterMaterial {
   material: MeshStandardMaterial
+  /** Shadow pass: same bones, and parts that cast no shadow fall outside the map. */
+  depth: MeshDepthMaterial
   time: IUniform<number>
+  bones: IUniform<Texture | null>
+  /** Texels per creature in `bones`. */
+  stride: IUniform<number>
 }
 
 export function createMonsterMaterial(map: MapId, kind: KindId, detail: number): MonsterMaterial {
   const pal = PALETTES[map]
   const time: IUniform<number> = { value: 0 }
+  const bones: IUniform<Texture | null> = { value: null }
+  const stride: IUniform<number> = { value: 0 }
   const uniforms: Record<string, IUniform> = {
     uTime: time,
+    uBones: bones,
+    uBoneStride: stride,
     uDetail: { value: detail },
     uWet: { value: pal.wet },
     uGlowGain: {
@@ -215,7 +258,7 @@ export function createMonsterMaterial(map: MapId, kind: KindId, detail: number):
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader =
       VERT_HEAD +
-      shader.vertexShader.replace(
+      boneVertex(shader.vertexShader).replace(
         '#include <begin_vertex>',
         '#include <begin_vertex>\nvLocal = position; vPart = aPart; vFx = instFx;',
       )
@@ -225,6 +268,17 @@ export function createMonsterMaterial(map: MapId, kind: KindId, detail: number):
       .replace('#include <metalnessmap_fragment>', FRAG_METAL)
       .replace('#include <emissivemap_fragment>', FRAG_EMISSIVE)
   }
-  material.customProgramCacheKey = () => 'cq-monster-v1'
-  return { material, time }
+  material.customProgramCacheKey = () => 'cq-monster-v2'
+  const depth = new MeshDepthMaterial()
+  depth.onBeforeCompile = (shader) => {
+    shader.uniforms.uBones = bones
+    shader.uniforms.uBoneStride = stride
+    if (!shader.vertexShader.includes('#include <project_vertex>')) throw new Error('monsters: depth vertex')
+    shader.vertexShader = boneVertex(shader.vertexShader).replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\nif (aBone.y < 0.5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);',
+    )
+  }
+  depth.customProgramCacheKey = () => 'cq-monster-depth-v1'
+  return { material, depth, time, bones, stride }
 }
