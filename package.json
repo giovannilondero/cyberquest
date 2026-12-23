@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json && tsc -p tsconfig.sw.json",
     "build": "pnpm typecheck && vite build",
     "test": "node --test test/*.test.ts",
     "lint": "oxlint cloudflare src test e2e audio-source model-source && ritmo-devtools lint src/sim/lint.ts",

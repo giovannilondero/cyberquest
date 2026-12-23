@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "Cyberquest",
+  "short_name": "Cyberquest",
+  "description": "Sparatutto 3D con visuale dall’alto: 30 missioni in solo o in co-op fino a quattro hacker, e quattro arene a ondate.",
+  "lang": "it",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#090f13",
+  "theme_color": "#0b1014",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

@@ -17,6 +17,9 @@ export default defineConfig({
     // SwiftShader draws every pixel on the runner CPU. Keep CSS layout and inputs unchanged.
     deviceScaleFactor: ci ? 0.4 : 1,
     viewport: { width: 1024, height: 690 },
+    // page.route cannot see requests a service worker answers: keep the network deterministic.
+    // e2e/offline.spec.ts opts back in.
+    serviceWorkers: 'block',
     trace: ci ? 'off' : 'retain-on-failure',
     launchOptions: { ...(browser ? { executablePath: browser } : {}), args: ['--enable-unsafe-swiftshader'] },
   },

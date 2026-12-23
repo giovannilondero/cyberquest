@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import { createSimulation } from './src/sim/index.ts'
 import { coop } from './src/net/vite.ts'
+import { delivery } from './src/build/delivery.ts'
 
 export default defineConfig({
   // Cache Three separately from the hangar and the changing procedural models.
@@ -22,5 +23,5 @@ export default defineConfig({
       },
     },
   },
-  plugins: [coop({ createSimulation, loadTimeoutMs: 30_000 })],
+  plugins: [coop({ createSimulation, loadTimeoutMs: 30_000 }), delivery()],
 })
