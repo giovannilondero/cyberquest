@@ -4,6 +4,7 @@ import {
   GLSL_NOISE_BASE,
   HX,
   HZ,
+  addRim,
   addSun,
   fbm2,
   heightfield,
@@ -193,11 +194,12 @@ totalEmissiveRadiance += vec3(1., .35, .1) * glassy * pow(max(vWN.y, 0.), 6.) * 
 
 export function buildLava(ctx: Ctx): void {
   ctx.uFogColor.value.setRGB(0.07, 0.03, 0.022)
-  ctx.uFogDensity.value = 0.0155
+  ctx.uFogDensity.value = 0.0105
 
   /* ------------------------------------------------------------ lights */
-  ctx.root.add(new THREE.HemisphereLight(0x4a2a22, 0xff4a10, 0.55))
-  addSun(ctx, 0xffa070, 0.75, new THREE.Vector3(0.35, 1, -0.6))
+  ctx.root.add(new THREE.HemisphereLight(0x4a2a22, 0xff4a10, 0.42))
+  addSun(ctx, 0xffb486, 1.3, new THREE.Vector3(0.35, 1, -0.6))
+  addRim(ctx, 0xff7a30, 1.4)
   const lavaLights: THREE.PointLight[] = []
   const spots: Array<[number, number]> = ctx.high
     ? [

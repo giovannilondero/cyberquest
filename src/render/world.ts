@@ -1,9 +1,5 @@
 import type { Models } from './baku.ts'
 import * as T from 'three'
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { getMission } from '../campaign.ts'
 import { AutoResolution, renderSize } from './resolution.ts'
 import { blastOffset, type Finale } from './finale.ts'
@@ -18,35 +14,11 @@ import { createEffects } from './fx.ts'
 import { createMonsters } from './monsters.ts'
 import { createMech } from './mech.ts'
 import { environment } from './studio.ts'
+import { looks, postprocess, react } from './post/index.ts'
 import type { Run, View, Player } from '../game.ts'
 import type { Profile } from '../profile.ts'
 
 const accents = [0xff561c, 0x33dfff, 0x91fd42, 0xc17aff]
-function postprocess(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera) {
-  // The scene is drawn into the composer, not the canvas. Request samples
-  // on the actual HDR target and respect the driver's per-format limit.
-  const gl = renderer.getContext() as WebGL2RenderingContext
-  if (
-    !renderer.extensions.has('EXT_color_buffer_float') &&
-    !renderer.extensions.has('EXT_color_buffer_half_float')
-  )
-    return null
-  const supported: Int32Array = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) ?? []
-  const samples = Math.max(0, ...Array.from(supported).filter((n) => n <= 4))
-  const composer = new EffectComposer(
-    renderer,
-    new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples }),
-  )
-  composer.addPass(new RenderPass(scene, camera))
-  composer.addPass(new UnrealBloomPass(new T.Vector2(1, 1), 0.168, 0.18, 1.22))
-  // Bloom composites in place and the final pass writes straight to the
-  // screen. Reuse the same multisampled buffer instead of alternating two.
-  const output = new OutputPass()
-  output.needsSwap = false
-  composer.addPass(output)
-  return composer
-}
-
 export function createWorld(
   canvas: HTMLCanvasElement,
   run: Run,
@@ -60,7 +32,7 @@ export function createWorld(
     (auto && navigator.hardwareConcurrency >= 6 && !matchMedia('(pointer:coarse)').matches)
   const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance', antialias: !high })
   renderer.toneMapping = T.ACESFilmicToneMapping
-  renderer.toneMappingExposure = run.map === 'forest' ? 0.78 : run.map === 'abyss' ? 0.95 : 1.13
+  renderer.toneMappingExposure = looks[run.map].exposure
   renderer.shadowMap.enabled = high
   renderer.shadowMap.type = T.PCFShadowMap
   const scene = new T.Scene()
@@ -70,14 +42,8 @@ export function createWorld(
   const arena = mission ? createTerrain(scene, mission, high) : createArena(scene, run.map, high)
   const salvage = mission ? createSalvage(scene, run.map, high) : undefined
   const objects = mission ? createObjects(scene, high) : undefined
-  if (run.map === 'rain') {
-    if (!mission) scene.add(new T.HemisphereLight(0xc9e5ff, 0x899bd1, 0.64))
-    scene.environmentIntensity = 0.48
-  }
-  if (run.map === 'forest') {
-    scene.environmentIntensity = 0.15
-    if (!mission && scene.fog instanceof T.FogExp2) scene.fog.color.setRGB(0.1, 0.18, 0.15)
-  }
+  scene.environmentIntensity = looks[run.map].environment
+  if (run.map === 'rain' && !mission) scene.add(new T.HemisphereLight(0xa9c5ff, 0x6a7bb1, 0.42))
   const loot = createWeaponLoot(scene, models)
   const monsters = createMonsters(scene, run.map, models, run.mission)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -89,7 +55,8 @@ export function createWorld(
     scene.add(m.root)
     mechs.set(p.id, m)
   }
-  const composer = high ? postprocess(renderer, scene, camera) : null
+  const post = high ? postprocess(renderer, scene, camera, run.map, reduced) : null
+  const composer = post?.composer
   const gl = renderer.getContext()
   const limit = Math.min(
     renderer.capabilities.maxTextureSize,
@@ -164,6 +131,7 @@ export function createWorld(
     },
     emit(view: View) {
       fx.emit(view, id)
+      if (post) react(post.grade, view, id)
       if (
         profile.shake &&
         view.events.some((e) => e.playerId === id && (e.kind === 'hurt' || e.kind === 'hack'))
@@ -226,6 +194,10 @@ export function createWorld(
       const enemies = ending && !ending.won ? view.enemies.map((e) => blastOffset(e, ending)) : view.enemies
       monsters.update(enemies, time, view.players)
       fx.update(view, dt, id)
+      if (post) {
+        post.grade.vitals(ending ? 1 : p.hp / p.maxHp)
+        post.grade.update(dt, camera)
+      }
       if (composer) composer.render(dt)
       else renderer.render(scene, camera)
       frames++
