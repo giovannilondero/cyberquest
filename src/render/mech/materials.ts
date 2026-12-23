@@ -127,19 +127,6 @@ export async function prepareMaterials(): Promise<void> {
   if (!shared) await mechPixels()
 }
 
-/** Every texture of the shared set, to upload before the first frame. */
-export function materialTextures(): THREE.Texture[] {
-  const textures = new Set<THREE.Texture>()
-  if (shared)
-    for (const m of [
-      ...Object.values(shared.materials.slots),
-      shared.materials.scarf,
-      shared.materials.flash,
-    ])
-      for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v)
-  return [...textures]
-}
-
 export function acquireMaterials(): MechMaterials {
   shared ??= create()
   refs++

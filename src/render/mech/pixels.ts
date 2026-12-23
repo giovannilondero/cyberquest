@@ -16,10 +16,6 @@ function generate(): MechPixels {
   }
 }
 
-export function mechPixelsReady(): boolean {
-  return !!cached
-}
-
 export function mechPixelsNow(): MechPixels {
   cached ??= generate()
   return cached
