@@ -1,4 +1,5 @@
 import './guide.css'
+import { hudPrefs } from './hud/prefs.ts'
 import { button, el, get, icon, notify } from './elements.ts'
 import { parseName } from '../net/protocol.ts'
 import type { Profile } from '../profile.ts'
@@ -141,10 +142,20 @@ export function settings(profile: Profile, changed: () => void, back: () => void
     changed()
   }
   scenes.append(play)
+  const numbers = el('label', 'option', 'Numeri di danno')
+  const damage = el('input')
+  damage.type = 'checkbox'
+  damage.checked = profile.numbers !== false
+  damage.onchange = () => {
+    profile.numbers = hudPrefs.numbers = damage.checked
+    changed()
+  }
+  numbers.append(damage)
   section.append(
     quality,
     view,
     shake,
+    numbers,
     scenes,
     el('p', 'muted', 'La qualità grafica si applica alla prossima partita.'),
     button('Fatto', back, 'row primary', 'check'),

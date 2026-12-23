@@ -39,6 +39,8 @@ const Stored = Schema.Struct({
   zoom: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 90, maximum: 130 }))),
   quality: Schema.Literals(['auto', 'high', 'low']),
   shake: Schema.Boolean,
+  /** Floating damage numbers in the HUD ("Numeri di danno"); absent means on. */
+  numbers: Schema.optionalKey(Schema.Boolean),
   scenes: Schema.optionalKey(Schema.Boolean),
   introduced: Schema.optionalKey(Schema.mutable(Schema.Array(MissionSchema)).check(Schema.isUnique())),
   recordings: Schema.optionalKey(
@@ -59,7 +61,7 @@ type Mutable<T> = {
       : Exclude<T[K], undefined>
 }
 type StoredProfile = Mutable<typeof Stored.Type>
-export type Profile = StoredProfile & { loadout: { chip: Chip } }
+export type Profile = Omit<StoredProfile, 'numbers'> & { numbers?: boolean; loadout: { chip: Chip } }
 const fresh = (): Profile => ({
   name: 'Hacker_01',
   loadout: { ...standard, guns: [defaultGuns[0]], chip: 'none' },
