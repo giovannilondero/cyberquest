@@ -7,6 +7,7 @@ import type { Mission } from '../mission.ts'
 import type { Profile } from '../profile.ts'
 import { button, el, icon } from './elements.ts'
 import { sectors } from './labels.ts'
+import { navigate } from './motion.ts'
 
 export const completedSet = (profile: Profile) => new Set(profile.completed)
 /** The first mission not yet completed (the last one once the campaign is over). */
@@ -227,7 +228,9 @@ export function campaignPicker(profile: Profile, picked: () => void = () => {}) 
 
   const brief = el('article', 'campaign-brief')
   brief.setAttribute('aria-live', 'polite')
+  let shown = 0
   function select(id: number, user = false) {
+    const from = current
     current = id
     chooseMission(profile, id)
     for (const [key, node] of nodes) {
@@ -235,12 +238,19 @@ export function campaignPicker(profile: Profile, picked: () => void = () => {}) 
       node.tabIndex = key === id ? 0 : -1
     }
     nodes.get(id)?.scrollIntoView({ block: 'nearest' })
-    briefing(brief, getMission(id), done.has(id) ? 'done' : id === next ? 'next' : 'open')
-    const clips = el('div', 'story-clips')
-    clips.append(button('Introduzione', () => playStory(id, 'intro', profile, 'archive'), '', 'play'))
-    if (done.has(id))
-      clips.append(button('Epilogo', () => playStory(id, 'victory', profile, 'archive'), '', 'play'))
-    brief.querySelector('.campaign-hero')!.prepend(clips)
+    const show = () => {
+      // Only the latest selection paints, however quickly the player scrolls.
+      if (current !== id && shown) return
+      shown = id
+      briefing(brief, getMission(id), done.has(id) ? 'done' : id === next ? 'next' : 'open')
+      const clips = el('div', 'story-clips')
+      clips.append(button('Introduzione', () => playStory(id, 'intro', profile, 'archive'), '', 'play'))
+      if (done.has(id))
+        clips.append(button('Epilogo', () => playStory(id, 'victory', profile, 'archive'), '', 'play'))
+      brief.querySelector('.campaign-hero')!.prepend(clips)
+    }
+    if (user && shown && id !== shown) navigate(show, id < from ? 'brief-back' : 'brief')
+    else show()
     if (user) picked()
   }
   root.append(route, brief)

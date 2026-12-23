@@ -9,8 +9,67 @@ import { button, el, icon, type Icon } from './elements.ts'
 import { openPanel } from './panel.ts'
 import { getMission, missions } from '../campaign.ts'
 import { timeLabel } from './hud.ts'
-import { BOSS_WAVE, isUpgrade, upgradeLimit, upgrades, type UpgradeId } from '../sim/catalog.ts'
+import {
+  BOSS_WAVE,
+  DRAFT_SECONDS,
+  isUpgrade,
+  upgradeLimit,
+  upgrades,
+  type UpgradeId,
+} from '../sim/catalog.ts'
 import type { Player, View, Biome } from '../game.ts'
+import { reducedMotion } from './motion.ts'
+import './report.css'
+
+/** After the dialog closes, the chosen card stamps itself and fades over the resumed fight. */
+function afterglow(card: HTMLElement) {
+  const dialog = card.closest('dialog')
+  const rect = card.getBoundingClientRect()
+  if (!dialog || reducedMotion.matches || !rect.width) return
+  dialog.addEventListener(
+    'close',
+    () => {
+      if (!card.isConnected) return
+      const ghost = card.cloneNode(true) as HTMLElement
+      ghost.removeAttribute('id')
+      ghost.setAttribute('aria-hidden', 'true')
+      ghost.inert = true
+      ghost.classList.add('upgrade-ghost')
+      ghost.style.cssText = `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px`
+      document.body.append(ghost)
+      ghost
+        .animate(
+          [
+            { opacity: 1, transform: 'none' },
+            { opacity: 0.9, transform: 'translateY(-8px) scale(1.02)', offset: 0.3 },
+            { opacity: 0, transform: 'translateY(-40px) scale(0.86)' },
+          ],
+          { duration: 520, easing: 'cubic-bezier(0.3, 0, 0.2, 1)', fill: 'forwards' },
+        )
+        .finished.finally(() => ghost.remove())
+    },
+    { once: true },
+  )
+}
+/** Counts the leading integer of a stat up to its final value. The final text is always restored. */
+function countUp(node: HTMLElement, delay: number) {
+  const text = node.textContent ?? ''
+  const match = /^(\d+)(\D.*)?$/.exec(text)
+  if (!match || reducedMotion.matches || text.includes(':')) return
+  const target = Number(match[1])
+  const rest = match[2] ?? ''
+  if (target < 2) return
+  const start = performance.now() + delay
+  const step = (now: number) => {
+    if (!node.isConnected) return
+    const k = Math.min(1, Math.max(0, (now - start) / 650))
+    node.textContent = Math.round(target * (1 - (1 - k) ** 3)) + rest
+    if (k < 1) requestAnimationFrame(step)
+    else node.textContent = text
+  }
+  node.textContent = '0' + rest
+  requestAnimationFrame(step)
+}
 
 // A modal can open between keydown and keyup, including in the middle of
 // repeated dashes. Space is never a purchase. Tab + Enter and 1–3 are explicit.
@@ -88,6 +147,10 @@ export function draft(
   const affordable = (i: number) => price(i) <= (p.credits ?? 0)
   const choices = el('div', 'draft')
   const status = el('p', 'muted')
+  // Co-op decision window, drained along the top edge of the sheet.
+  const timer = el('div', 'draft-timer')
+  timer.setAttribute('aria-hidden', 'true')
+  timer.hidden = true
   const icons: Record<UpgradeId, Icon> = {
     overclock: 'cpu',
     calibro: 'target',
@@ -108,7 +171,12 @@ export function draft(
   function pick(i: number) {
     if (chosen || !p.options[i] || !affordable(i)) return
     chosen = true
-    for (const node of choices.querySelectorAll('button')) node.disabled = true
+    const cards = [...choices.querySelectorAll('button')]
+    cards.forEach((node, n) => {
+      node.disabled = true
+      node.classList.add(n === i ? 'picked' : 'passed')
+    })
+    if (cards[i]) afterglow(cards[i])
     choose(i)
   }
   p.options.forEach((key, i) => {
@@ -120,6 +188,7 @@ export function draft(
     const owned = p.upgrades.filter((id) => id === key).length
     const rank = owned ? ' · ' + (owned + 1) + '/' + upgradeLimit[key] : ''
     card.dataset.tier = String(tier)
+    card.style.setProperty('--deal', String(i))
     shortcut.append(
       icon(icons[key]),
       el('span', 'meta', ['Comune', 'Raro', 'Epico'][tier] + rank),
@@ -146,8 +215,10 @@ export function draft(
         combos.append(hint)
       }
     card.append(combos)
+    if (combos.querySelector('.recipe.ready')) card.classList.add('evolves')
     if (level) {
       card.disabled = !affordable(i)
+      card.dataset.cost = !price(i) ? 'free' : affordable(i) ? 'paid' : 'short'
       const left = (p.credits ?? 0) - price(i)
       card.append(
         el(
@@ -161,9 +232,11 @@ export function draft(
     }
     choices.append(card)
   })
-  section.append(choices, status, button('Abbandona partita', exit, 'flat', 'back'))
+  section.append(timer, choices, status, button('Abbandona partita', exit, 'flat', 'back'))
   protectActions(section, pick)
   return (seconds: number) => {
+    timer.hidden = seconds <= 0 || chosen
+    if (seconds > 0) timer.style.transform = `scaleX(${Math.min(1, seconds / DRAFT_SECONDS).toFixed(4)})`
     const label =
       (chosen
         ? 'In attesa dei compagni…'
@@ -259,9 +332,20 @@ export function outcome(
           .join('   /   '),
       ),
     )
+  sheet.classList.add('staged')
   const advance = won && exp && exp.mission < missions.length
   if (advance) sheet.append(button('Prossima missione', online ? retry : next, 'row primary', 'next'))
   if (!advance || !online)
     sheet.append(button(online ? 'Rivincita' : 'Riprova', retry, advance ? 'row' : 'row primary', 'rotate'))
   sheet.append(button('Menu principale', exit, 'flat', 'back'))
+  // Banner, then the numbers, then what was earned, then the way forward.
+  let stage = 0
+  for (const child of sheet.children) {
+    if (child.classList.contains('sheet-head')) continue
+    const isAction = child.matches('button.row, button.flat')
+    if (isAction && stage < 4) stage = 4
+    ;(child as HTMLElement).style.setProperty('--stage', String(stage))
+    if (!isAction) stage++
+  }
+  summary.querySelectorAll('strong').forEach((value, i) => countUp(value, 380 + i * 90))
 }

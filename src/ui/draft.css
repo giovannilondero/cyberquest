@@ -63,3 +63,149 @@
     }
   }
 }
+/* Level-up cards: dealt in, rarity, price, evolution, co-op timer, selection. */
+@layer components {
+  .draft-sheet {
+    position: relative;
+  }
+  .draft-sheet .upgrade {
+    position: relative;
+    animation: cq-deal 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.12) both;
+    animation-delay: calc(0.04s + var(--deal, 0) * 60ms);
+    transition:
+      transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
+      border-color 0.16s,
+      box-shadow 0.18s,
+      opacity 0.2s,
+      background 0.16s;
+  }
+  .draft-sheet .upgrade:enabled:is(:hover, :focus-visible) {
+    transform: translateY(-4px);
+    border-color: var(--tier) var(--text) var(--text);
+    background: color-mix(in srgb, var(--tier) 9%, #23303ab8);
+  }
+  .draft-sheet .upgrade[data-tier='1'] {
+    background: linear-gradient(170deg, #59e2ff14, var(--tint) 45%);
+    box-shadow: 0 14px 34px -26px #59e2ff;
+  }
+  .draft-sheet .upgrade[data-tier='2'] {
+    background: linear-gradient(170deg, #d69aff24, var(--tint) 55%);
+    box-shadow:
+      0 0 0 1px #d69aff3d,
+      0 16px 40px -24px #d69aff;
+    overflow: hidden;
+  }
+  /* One sheen across epic cards once they land. */
+  .draft-sheet .upgrade[data-tier='2']::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(105deg, transparent 35%, #f1dcff38 50%, transparent 65%);
+    transform: translateX(-110%);
+    animation: cq-sheen 0.8s calc(0.35s + var(--deal, 0) * 60ms) ease-in-out both;
+  }
+  /* The module completes an evolution recipe. */
+  .draft-sheet .upgrade.evolves {
+    border-color: var(--tier) #81ffce99 #81ffce99;
+    box-shadow:
+      0 0 0 1px #81ffce66,
+      0 0 28px -8px #81ffce80;
+  }
+  .draft-sheet .upgrade.evolves h3::after {
+    content: 'Evoluzione' / '';
+    display: inline-block;
+    vertical-align: middle;
+    margin-left: 10px;
+    padding: 3px 7px 2px;
+    font: 600 10px/1 var(--mono);
+    letter-spacing: 0.12em;
+    color: var(--ink);
+    background: #81ffce;
+  }
+  /* Free versus paid, readable before reading the numbers. */
+  .draft-sheet .upgrade .cost {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .draft-sheet .upgrade .cost::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    flex: none;
+    rotate: 45deg;
+    background: currentColor;
+  }
+  .draft-sheet .upgrade[data-cost='free'] .cost {
+    color: var(--ready);
+    font-weight: 600;
+  }
+  .draft-sheet .upgrade[data-cost='free'] {
+    border-bottom: 2px solid var(--ready);
+  }
+  .draft-sheet .upgrade[data-cost='paid'] .cost {
+    color: #ffcc78;
+  }
+  .draft-sheet .upgrade[data-cost='short'] .cost {
+    color: #ff9b85;
+  }
+  .draft-sheet .upgrade[data-cost='short'] {
+    background: repeating-linear-gradient(-45deg, transparent 0 10px, #ffffff06 10px 20px), var(--tint);
+  }
+  /* Selection feedback while the squad decides. */
+  .draft-sheet .upgrade.picked {
+    opacity: 1;
+    transform: translateY(-6px);
+    border-color: var(--ready);
+    box-shadow:
+      0 0 0 2px var(--ready),
+      0 18px 40px -22px var(--ready);
+  }
+  .draft-sheet .upgrade.passed {
+    opacity: 0.32;
+    transform: scale(0.97);
+  }
+  .draft-timer {
+    position: absolute;
+    top: -3px;
+    left: -1px;
+    right: -1px;
+    height: 3px;
+    transform-origin: 0 50%;
+    background: linear-gradient(90deg, #ff765e, #ffcc78 30%, var(--ready));
+    box-shadow: 0 0 10px #5df6cb88;
+  }
+  .upgrade-ghost {
+    position: fixed;
+    z-index: 30;
+    margin: 0;
+    pointer-events: none;
+    display: grid;
+    gap: 10px;
+    text-align: left;
+    text-transform: none;
+    padding: clamp(15px, 2.1vw, 36px);
+    color: var(--text);
+    background: #10202ae6;
+    border: 1px solid var(--ready);
+    box-shadow: 0 0 0 2px var(--ready);
+  }
+  @keyframes cq-deal {
+    from {
+      opacity: 0;
+      transform: translateY(46px) rotate(-2.5deg) scale(0.94);
+    }
+  }
+  @keyframes cq-sheen {
+    to {
+      transform: translateX(110%);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .draft-sheet .upgrade::before {
+    animation: none !important;
+    display: none;
+  }
+}

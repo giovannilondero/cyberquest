@@ -11,6 +11,7 @@ import { button, el, icon, notify } from './elements.ts'
 import { action, openPanel } from './panel.ts'
 import { modules, sectors, traits } from './labels.ts'
 import { chipLabel, chipPicker } from './chips.ts'
+import { navigate } from './motion.ts'
 
 export function mapSelect(
   profile: Profile,
@@ -64,7 +65,7 @@ export function mapSelect(
   arena.append(el('p', 'muted', 'Sopravvivi a tre ondate e sconfiggi il guardiano del settore.'), grid, info)
   const panes = [campaign, arena] as const
   const tabButtons = (['Campagna', 'Arena'] as const).map((text, i) => {
-    const tab = button(text, () => show(i), 'campaign-tab', i ? 'target' : 'radio')
+    const tab = button(text, () => go(i), 'campaign-tab', i ? 'target' : 'radio')
     tab.setAttribute('role', 'tab')
     const pane = panes[i]!
     tab.id = 'mode-tab-' + i
@@ -75,7 +76,7 @@ export function mapSelect(
     tab.onkeydown = (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
       e.preventDefault()
-      show(1 - i)
+      go(1 - i)
       tabButtons[1 - i]!.focus()
     }
     tabs.append(tab)
@@ -89,7 +90,12 @@ export function mapSelect(
     )
     tabButtons[0]!.append(done)
   }
+  let mode = -1
+  function go(index: number) {
+    if (index !== mode) navigate(() => show(index), index ? 'tab' : 'tab-back')
+  }
   function show(index: number) {
+    mode = index
     tabButtons.forEach((tab, i) => {
       tab.setAttribute('aria-selected', String(i === index))
       tab.tabIndex = i === index ? 0 : -1

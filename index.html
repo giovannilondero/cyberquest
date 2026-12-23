@@ -183,7 +183,16 @@
         'Browser non supportato. Aggiorna il browser per giocare.'
     </script>
     <main>
-      <div id="cover" aria-hidden="true"><canvas id="embers"></canvas></div>
+      <div id="cover" aria-hidden="true">
+        <div class="layer" data-depth="-14">
+          <div class="sky"></div>
+          <div class="flash"></div>
+        </div>
+        <div class="layer" data-depth="-24"><div class="rain far"></div></div>
+        <div class="layer" data-depth="-32"><canvas id="embers"></canvas></div>
+        <div class="layer" data-depth="-46"><div class="rain near"></div></div>
+        <div class="shade"></div>
+      </div>
       <section id="home">
         <header>
           <button id="profile" aria-label="Modifica nome hacker">
