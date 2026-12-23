@@ -53,7 +53,7 @@ const proxyMaterial = new THREE.MeshBasicMaterial({ name: 'shadow-proxy', colorW
 export function bakeStaticShadows(
   root: THREE.Object3D,
   skip: (o: THREE.Object3D) => boolean = () => false,
-  cell = 16,
+  cell = 24,
 ): THREE.Object3D | null {
   root.updateMatrixWorld(true)
   let sun: THREE.DirectionalLight | undefined

@@ -9,7 +9,6 @@ import { buildProps, propMaterial } from './terrain/props.ts'
 import { buildSurface, heightFn } from './terrain/surface.ts'
 import { theme } from './terrain/theme.ts'
 import { bakeStaticShadows } from './shadow-proxy.ts'
-import { tileMesh } from './arena/tiles.ts'
 
 export interface Terrain {
   /** time in seconds, player world position */
@@ -58,10 +57,6 @@ export function createTerrain(scene: T.Scene, mission: Mission, high: boolean, a
   scene.fog = fog
   scene.background = ctx.uFogColor.value
   for (const u of ctx.updaters) u(0, 0, 0)
-  // Ground, props and details are baked per 32 m chunk; finer tiles cull far more of them.
-  const tiles = new Set(['terrain:chunk', 'terrain:props'])
-  for (const mesh of root.children.filter((o): o is T.Mesh => o instanceof T.Mesh && tiles.has(o.name)))
-    tileMesh(mesh, 16)
   // Static casters draw into the shadow map through merged proxies; rotors spin.
   if (high) bakeStaticShadows(root, (o) => o.name === 'terrain:landmark-rotor')
 
