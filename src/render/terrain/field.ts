@@ -51,12 +51,14 @@ export function* analyseJob(mission: Mission, res = 0.5): Job<Field> {
   }
   const n = nx * nz
   const solid = new Uint8Array(n)
-  for (let j = 0; j < nz; j++)
+  for (let j = 0; j < nz; j++) {
+    if (j % 16 === 0) yield
     for (let i = 0; i < nx; i++) {
       const x = x0 + i * res
       const z = z0 + j * res
       solid[j * nx + i] = solidCell(Math.round(x / TILE), Math.round(z / TILE)) ? 1 : 0
     }
+  }
   yield
   // Two-pass chamfer distance transforms (to floor for solid samples, to solid for floor samples).
   const INF = 1e9
@@ -70,7 +72,8 @@ export function* analyseJob(mission: Mission, res = 0.5): Job<Field> {
   const d = res * Math.SQRT2
   for (const f of [toFloor, toSolid]) {
     yield
-    for (let j = 0; j < nz; j++)
+    for (let j = 0; j < nz; j++) {
+      if (j % 16 === 0) yield
       for (let i = 0; i < nx; i++) {
         const k = j * nx + i
         let v = f[k]!
@@ -82,8 +85,10 @@ export function* analyseJob(mission: Mission, res = 0.5): Job<Field> {
         }
         f[k] = v
       }
+    }
     yield
-    for (let j = nz - 1; j >= 0; j--)
+    for (let j = nz - 1; j >= 0; j--) {
+      if (j % 16 === 0) yield
       for (let i = nx - 1; i >= 0; i--) {
         const k = j * nx + i
         let v = f[k]!
@@ -95,6 +100,7 @@ export function* analyseJob(mission: Mission, res = 0.5): Job<Field> {
         }
         f[k] = v
       }
+    }
   }
   yield
   const sd = new Float32Array(n)
@@ -103,6 +109,7 @@ export function* analyseJob(mission: Mission, res = 0.5): Job<Field> {
   // North clearance: running distance since the last walkable sample, then widened by ±1 m.
   const raw = new Float32Array(n)
   for (let i = 0; i < nx; i++) {
+    if (i % 16 === 0) yield
     let run = 200
     for (let j = 0; j < nz; j++) {
       const k = j * nx + i
@@ -113,7 +120,8 @@ export function* analyseJob(mission: Mission, res = 0.5): Job<Field> {
   yield
   const north = new Float32Array(n)
   const w = Math.max(1, Math.round(1 / res))
-  for (let j = 0; j < nz; j++)
+  for (let j = 0; j < nz; j++) {
+    if (j % 16 === 0) yield
     for (let i = 0; i < nx; i++) {
       let m = 200
       for (let o = -w; o <= w; o++) {
@@ -122,6 +130,7 @@ export function* analyseJob(mission: Mission, res = 0.5): Job<Field> {
       }
       north[j * nx + i] = m
     }
+  }
   const bilinear = (arr: Float32Array, x: number, z: number): number => {
     const fx = Math.min(nx - 1.001, Math.max(0, (x - x0) / res))
     const fz = Math.min(nz - 1.001, Math.max(0, (z - z0) / res))

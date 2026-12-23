@@ -15,8 +15,8 @@ import { createObjects, type Objects } from './objects.ts'
 import { terrainJob, type Terrain } from './terrain.ts'
 import { createArena, type Arena } from './arena.ts'
 import { createEffects, type Effects } from './fx.ts'
-import { createMonsters, type Monsters } from './monsters.ts'
-import { createMech, type Mech } from './mech.ts'
+import { createMonsters, monsterRigs, type Monsters } from './monsters.ts'
+import { createMech, prepareMech, type Mech } from './mech.ts'
 import { prepareMaterials } from './mech/materials.ts'
 import { sharedEnvironment } from './studio.ts'
 import { warmJob, type Warmed } from './warm.ts'
@@ -194,12 +194,15 @@ function* buildJob(stage: Stage, sync: boolean): Job<Parts> {
     yield
     parts.loot = createWeaponLoot(scene, models)
     yield
-    parts.monsters = createMonsters(scene, run.map, models, run.mission)
+    const rigs = yield* monsterRigs(run.map, models, run.mission)
+    parts.monsters = createMonsters(scene, run.map, models, run.mission, rigs)
     report(0.55, 'models')
     yield
     if (pixels) yield pixels
     parts.mechs = []
     for (let i = 0; i < run.pilots.length; i++) {
+      const { legs, armor } = run.pilots[i]!.loadout
+      yield* prepareMech(legs, armor, accents[i] ?? 0xff561c, models)
       parts.mechs.push(...addMechs(scene, { ...run, pilots: run.pilots.slice(0, i + 1) }, models, i))
       yield
     }
