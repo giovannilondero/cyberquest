@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { tileMesh } from './tiles.ts'
 import {
   type Ctx,
   HX,
@@ -451,6 +452,7 @@ diffuseColor.rgb = c;`,
   mesh.receiveShadow = true
   mesh.frustumCulled = false
   ctx.root.add(mesh)
+  tileMesh(mesh)
 }
 
 export function buildForest(ctx: Ctx): void {
@@ -570,6 +572,7 @@ totalEmissiveRadiance += vec3(1., .85, .45) * edge * .35;`,
   const terrain = new THREE.Mesh(heightfield(TX0, TX1, TZ0, TZ1, ctx.high ? 0.6 : 1, forestHeight), groundMat)
   terrain.receiveShadow = true
   ctx.root.add(terrain)
+  tileMesh(terrain)
 
   /* -------------------------------------------------------------- grass */
   const bladeBase = new THREE.PlaneGeometry(0.11, 1, 1, 4).translate(0, 0.5, 0)

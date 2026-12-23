@@ -19,7 +19,14 @@ import {
 
 /** Mission interactables: gates, objectives, pickups, deployed turrets and the boss beacon. */
 export interface Objects {
-  update(expedition: Expedition | undefined, time: number, pilot?: Point, ending?: boolean): void
+  /** `visible(x, z, radius)` skips gates that can neither show nor shade the screen. */
+  update(
+    expedition: Expedition | undefined,
+    time: number,
+    pilot?: Point,
+    ending?: boolean,
+    visible?: (x: number, z: number, radius: number) => boolean,
+  ): void
   dispose(): void
 }
 
@@ -163,7 +170,8 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
   const gateState = new Map<string, GateState>()
   const dead = new T.Color(0.32, 0.3, 0.3)
 
-  function drawGate(g: Gate, i: number, time: number) {
+  /** Damage and collapse clocks of a gate, kept even while it is off screen. */
+  function trackGate(g: Gate, time: number) {
     const key = `${g.x}:${g.z}`
     let s = gateState.get(key)
     if (!s) {
@@ -175,6 +183,11 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
     if (g.hp <= 0 && s.dead === Infinity) s.dead = time
     if (g.hp > 0) s.dead = Infinity
     s.hp = g.hp
+    return s
+  }
+
+  /** `i` is the gate's index (seeds its wobble), `slot` its instance. */
+  function drawGate(g: Gate, s: GateState, i: number, slot: number, time: number) {
     const frac = g.maxHp > 0 ? clamp01(g.hp / g.maxHp) : 0
     const fall = s.dead === Infinity ? 0 : clamp01((time - s.dead) / COLLAPSE)
     const shake = Math.max(0, 1 - (time - s.hit) / 0.3) * 0.06
@@ -188,8 +201,8 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
 
     tmpL.copy(base)
     if (fall > 0) tmpL.multiply(mat(0, -0.12 * fall, 0, 0, 0, 0, 1, 1 - 0.04 * fall, 1))
-    gateFrames.setMatrixAt(i, tmpL)
-    gateFrames.setColorAt(i, tint)
+    gateFrames.setMatrixAt(slot, tmpL)
+    gateFrames.setColorAt(slot, tint)
 
     for (let p = 0; p < 4; p++) {
       const seed = hash(i * 7 + p + g.x * 0.13 + g.z * 0.71)
@@ -221,16 +234,16 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
           (seed - 0.5) * 0.25 * k,
         )
       }
-      gatePanels.setMatrixAt(i * 4 + p, tmpL.copy(base).multiply(local))
-      gatePanels.setColorAt(i * 4 + p, tint)
+      gatePanels.setMatrixAt(slot * 4 + p, tmpL.copy(base).multiply(local))
+      gatePanels.setColorAt(slot * 4 + p, tint)
     }
 
     const hk = fall * fall
     tmpL
       .copy(base)
       .multiply(mat(Math.sin(time * 60) * shake, 3.15 - 2.85 * hk, 0.4 * hk, 0.35 * hk, 0, 0.12 * hk))
-    gateHeaders.setMatrixAt(i, tmpL)
-    gateHeaders.setColorAt(i, tint)
+    gateHeaders.setMatrixAt(slot, tmpL)
+    gateHeaders.setColorAt(slot, tint)
 
     if (fall > 0) return
     // hp strip on both faces of the header and light slots on the pylons
@@ -454,7 +467,13 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
   let last = -1
   let disposed = false
 
-  function update(ex: Expedition | undefined, time: number, pilot?: Point, ending = false) {
+  function update(
+    ex: Expedition | undefined,
+    time: number,
+    pilot?: Point,
+    ending = false,
+    visible?: (x: number, z: number, radius: number) => boolean,
+  ) {
     if (disposed) return
     const dt = last < 0 ? 0 : Math.min(0.1, Math.max(0, time - last))
     last = time
@@ -509,6 +528,8 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
     for (const k of DROP_KINDS) {
       const set = dropMeshes[k]
       set.body.count = set.glow.count = set.n
+      // Empty batches skip their draws in both passes.
+      set.body.visible = set.glow.visible = set.n > 0
       set.body.instanceMatrix.needsUpdate = set.glow.instanceMatrix.needsUpdate = true
     }
     for (const id of dropBorn.keys()) if (!seen.has(id)) dropBorn.delete(id)
@@ -516,12 +537,18 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
     // gates
     for (const s of gateState.values()) s.used = false
     const gates = ex?.gates ?? []
-    const gn = Math.min(GATE_CAP, gates.length)
-    for (let i = 0; i < gn; i++) drawGate(gates[i]!, i, time)
+    let gn = 0
+    for (let i = 0; i < gates.length && gn < GATE_CAP; i++) {
+      const gate = gates[i]!
+      const s = trackGate(gate, time)
+      // Off screen: the clocks run, nothing is drawn.
+      if (!visible || visible(gate.x, gate.z, 5)) drawGate(gate, s, i, gn++, time)
+    }
     for (const [k, s] of gateState) if (!s.used) gateState.delete(k)
     for (const m of [gateFrames, gateHeaders]) m.count = gn
     gatePanels.count = gn * 4
     for (const m of [gateFrames, gatePanels, gateHeaders]) {
+      m.visible = gn > 0
       m.instanceMatrix.needsUpdate = true
       if (m.instanceColor) m.instanceColor.needsUpdate = true
     }

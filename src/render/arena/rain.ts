@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { tileMesh } from './tiles.ts'
 import { type Ctx, HX, HZ, addRim, addSun, instanced, merge, particles, patch } from './common.ts'
 import { AUX_FRAG_HEAD, AUX_VERT, AUX_VERT_HEAD, Bake, clump } from './ground.ts'
 
@@ -214,6 +215,7 @@ if (kind == 3.) {
   mesh.castShadow = true
   mesh.frustumCulled = false
   ctx.root.add(mesh)
+  tileMesh(mesh)
 }
 
 export function buildRain(ctx: Ctx): void {

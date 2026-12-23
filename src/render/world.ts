@@ -15,6 +15,8 @@ import { createMonsters } from './monsters.ts'
 import { createMech } from './mech.ts'
 import { environment } from './studio.ts'
 import { seeShadowProxies } from './shadow-proxy.ts'
+import { ShadowFit } from './shadow-fit.ts'
+import { ViewBounds } from './view-bounds.ts'
 import { looks, postprocess, react } from './post/index.ts'
 import type { Run, View, Player } from '../game.ts'
 import type { Profile } from '../profile.ts'
@@ -57,6 +59,12 @@ export function createWorld(
     mechs.set(p.id, m)
   }
   seeShadowProxies(scene)
+  const suns: ShadowFit[] = []
+  if (high)
+    scene.traverse((o) => {
+      if (o instanceof T.DirectionalLight && o.castShadow) suns.push(new ShadowFit(o))
+    })
+  const bounds = new ViewBounds()
   const post = high ? postprocess(renderer, scene, camera, run.map, reduced) : null
   const composer = post?.composer
   const gl = renderer.getContext()
@@ -172,9 +180,11 @@ export function createWorld(
       }
       position()
       arena.update(time, ending?.x ?? p.x, ending?.z ?? p.z)
-      salvage?.update(view.expedition, time)
+      for (const sun of suns) sun.fit(camera)
+      bounds.update(camera, suns[0]?.toLight ?? null)
+      salvage?.update(view.expedition, time, bounds.contains)
       loot.update(ending ? [] : (p.weaponDrops ?? []), time)
-      if (view.expedition) objects?.update(view.expedition, time, p, !!ending)
+      if (view.expedition) objects?.update(view.expedition, time, p, !!ending, bounds.contains)
       for (const [key, mech] of mechs) {
         const player = view.players.find((v) => v.id === key)
         mech.root.visible = !!player
@@ -194,7 +204,7 @@ export function createWorld(
         mech.update(time, 0, player.recoil, guns[0]!, player)
       }
       const enemies = ending && !ending.won ? view.enemies.map((e) => blastOffset(e, ending)) : view.enemies
-      monsters.update(enemies, time, view.players)
+      monsters.update(enemies, time, view.players, bounds.contains)
       fx.update(view, dt, id)
       if (post) {
         post.grade.vitals(ending ? 1 : p.hp / p.maxHp)

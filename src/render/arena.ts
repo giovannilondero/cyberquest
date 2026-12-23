@@ -4,6 +4,7 @@ import { buildRain } from './arena/rain.ts'
 import { buildLava } from './arena/lava.ts'
 import { buildForest } from './arena/forest.ts'
 import { buildAbyss } from './arena/abyss.ts'
+import { bakeStaticShadows } from './shadow-proxy.ts'
 
 export type ArenaMap = 'rain' | 'lava' | 'forest' | 'abyss'
 
@@ -51,6 +52,8 @@ export function createArena(scene: THREE.Scene, map: ArenaMap, high: boolean): A
   })
   // prime positions (shadow camera etc.)
   for (const u of ctx.updaters) u(0, 0, 0)
+  // Static casters draw into the shadow map through merged proxies.
+  if (high) bakeStaticShadows(root)
 
   let disposed = false
   return {

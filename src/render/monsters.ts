@@ -59,7 +59,16 @@ export interface EnemyView {
 type GroundPositions = readonly { x: number; z: number }[]
 
 export interface Monsters {
-  update(enemies: readonly EnemyView[], time: number, pilots?: GroundPositions): void
+  /**
+   * `visible(x, z, radius)` limits posing and drawing to creatures that can show on
+   * screen or cast a shadow into it; the rest only keep their gait clocks running.
+   */
+  update(
+    enemies: readonly EnemyView[],
+    time: number,
+    pilots?: GroundPositions,
+    visible?: (x: number, z: number, radius: number) => boolean,
+  ): void
   dispose(): void
 }
 
@@ -330,7 +339,12 @@ export function createMonsters(scene: Scene, map: MonsterMap, models?: Models, m
     tr.stamp = frame
   }
 
-  function update(enemies: readonly EnemyView[], time: number, pilots?: GroundPositions): void {
+  function update(
+    enemies: readonly EnemyView[],
+    time: number,
+    pilots?: GroundPositions,
+    visible?: (x: number, z: number, radius: number) => boolean,
+  ): void {
     if (disposed) return
     if (Number.isNaN(last)) last = time
     if (time < last) {
@@ -390,6 +404,8 @@ export function createMonsters(scene: Scene, map: MonsterMap, models?: Models, m
       const sy = Math.sin(tr.yaw)
       const speed = Math.hypot(tr.vx, tr.vz) / sc
       if (!dying && dt > 0) tr.gait += (dt * speed) / rig.strideLen
+      // Off screen: no pose, no instance, no ground decal (telegraphs reach 1.8 radii).
+      if (visible && !visible(tr.x, tr.z, tr.radius * 2.5)) continue
       if (speed > 1e-3) {
         // inverse yaw rotation of world velocity
         ctx.dirX = (tr.vx * cy - tr.vz * sy) / (speed * sc)
