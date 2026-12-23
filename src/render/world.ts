@@ -209,6 +209,7 @@ export function createWorld(
         renderer.shadowMap.needsUpdate = shadowFade > 0 && (shadows === 'full' || (frames & 1) === 0)
       }
       bounds.update(camera, suns[0]?.toLight ?? null)
+      arena.cull?.(bounds.contains)
       salvage?.update(view.expedition, time, bounds.contains)
       loot.update(ending ? [] : (p.weaponDrops ?? []), time)
       if (view.expedition) objects?.update(view.expedition, time, p, !!ending, bounds.contains)

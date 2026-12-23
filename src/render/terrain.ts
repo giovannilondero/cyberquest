@@ -10,10 +10,13 @@ import { buildSurface, heightFn } from './terrain/surface.ts'
 import { theme } from './terrain/theme.ts'
 import { bakeStaticShadows } from './shadow-proxy.ts'
 import { freezeStatic } from './static.ts'
+import { tileMesh } from './arena/tiles.ts'
 
 export interface Terrain {
   /** time in seconds, player world position */
   update(time: number, x: number, z: number): void
+  /** Hides the ground and prop blocks `visible(x, z, radius)` rules out. */
+  cull(visible: (x: number, z: number, radius: number) => boolean): void
   dispose(): void
 }
 
@@ -58,13 +61,33 @@ export function createTerrain(scene: T.Scene, mission: Mission, high: boolean, a
   scene.fog = fog
   scene.background = ctx.uFogColor.value
   for (const u of ctx.updaters) u(0, 0, 0)
+  // The ground and the props, the heaviest scenery, are culled in 16 m tiles rather than
+  // the 32 m chunks they are built in, so the camera draws less of what it cannot see.
+  const heavy: T.Mesh[] = []
+  root.traverse((o) => {
+    if ((o as T.Mesh).isMesh && (o.name === 'terrain:chunk' || o.name === 'terrain:props'))
+      heavy.push(o as T.Mesh)
+  })
+  // Each 32 m block keeps its tiles in one group: a block out of view is skipped whole,
+  // and the renderer only tests the tiles of the blocks around the camera.
+  const box = new T.Box3()
+  const blocks = heavy.map((mesh) => {
+    const group = tileMesh(mesh, 16)
+    box.setFromObject(group)
+    const { min, max } = box
+    const radius = Math.hypot(max.x - min.x, max.z - min.z) / 2
+    return { group, x: (min.x + max.x) / 2, z: (min.z + max.z) / 2, radius }
+  })
   // Static casters draw into the shadow map through merged proxies; rotors spin.
   const rotor = (o: T.Object3D) => o.name === 'terrain:landmark-rotor'
-  if (high) bakeStaticShadows(root, rotor)
+  if (high) bakeStaticShadows(root, rotor, 16)
   freezeStatic(root, rotor)
 
   let disposed = false
   return {
+    cull(visible) {
+      for (const b of blocks) b.group.visible = visible(b.x, b.z, b.radius)
+    },
     update(time, x, z) {
       if (disposed) return
       ctx.uTime.value = time

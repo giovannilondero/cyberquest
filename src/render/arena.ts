@@ -12,6 +12,8 @@ export type ArenaMap = 'rain' | 'lava' | 'forest' | 'abyss'
 export interface Arena {
   /** time in seconds, player world position */
   update(time: number, x: number, z: number): void
+  /** Hides scenery blocks `visible(x, z, radius)` rules out (mission terrain only). */
+  cull?(visible: (x: number, z: number, radius: number) => boolean): void
   dispose(): void
 }
 
