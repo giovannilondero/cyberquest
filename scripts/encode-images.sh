@@ -12,9 +12,10 @@ encode() { # src.webp dst.avif quality [magick operations...]
   avifenc -q "$q" -s 4 -j all "$tmp/in.png" "$dst" >/dev/null
 }
 encode cover.webp cover.avif 60
-# Portrait phones show only this slice of the cover (background-position 66%, see base.css):
-# same pixels per CSS px as the full image, a third of the bytes.
-encode cover.webp cover-portrait.avif 60 -crop 600x941+707+0 +repage
+# Portrait screens (aspect <= 1) show only this square of the cover: at background-position
+# 66% (base.css) a square from x = (1672 - 941) * 0.66 frames exactly what the full image shows,
+# at the same pixels per CSS px.
+encode cover.webp cover-portrait.avif 60 -crop 941x941+482+0 +repage
 encode sectors.webp sectors.avif 60
 for f in story/*.webp; do encode "$f" "${f%.webp}.avif" 60; done
 ls -l cover*.avif sectors.avif story/*.avif
