@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { finish, type Job } from './slice.ts'
 import { type Ctx, mulberry32 } from './arena/common.ts'
 import { buildRain } from './arena/rain.ts'
 import { buildLava } from './arena/lava.ts'
@@ -13,7 +14,7 @@ export interface Arena {
   dispose(): void
 }
 
-const BUILDERS: Record<ArenaMap, (ctx: Ctx) => void> = {
+const BUILDERS: Record<ArenaMap, (ctx: Ctx) => Job<void>> = {
   rain: buildRain,
   lava: buildLava,
   forest: buildForest,
@@ -25,6 +26,11 @@ const BUILDERS: Record<ArenaMap, (ctx: Ctx) => void> = {
  * Owns its lights, fog and background; everything is parented to one group.
  */
 export function createArena(scene: THREE.Scene, map: ArenaMap, high: boolean): Arena {
+  return finish(arenaJob(scene, map, high))
+}
+
+/** `createArena` as a resumable job (see slice.ts); a cancelled build removes what it added. */
+export function* arenaJob(scene: THREE.Scene, map: ArenaMap, high: boolean): Job<Arena> {
   const prevFog = scene.fog
   const prevBg = scene.background
   const root = new THREE.Group()
@@ -41,7 +47,16 @@ export function createArena(scene: THREE.Scene, map: ArenaMap, high: boolean): A
     updaters: [],
     rng: mulberry32(map.length * 7919 + 1337),
   }
-  ;(BUILDERS[map] ?? buildRain)(ctx)
+  let built = false
+  try {
+    yield* (BUILDERS[map] ?? buildRain)(ctx)
+    built = true
+  } finally {
+    if (!built) {
+      scene.remove(root)
+      release(root)
+    }
+  }
   const fog = new THREE.FogExp2(ctx.uFogColor.value.getHex(), ctx.uFogDensity.value)
   fog.color = ctx.uFogColor.value
   scene.fog = fog
@@ -64,28 +79,31 @@ export function createArena(scene: THREE.Scene, map: ArenaMap, high: boolean): A
       if (disposed) return
       disposed = true
       scene.remove(root)
-      const textures = new Set<THREE.Texture>()
-      const materials = new Set<THREE.Material>()
-      root.traverse((o) => {
-        const m = o as THREE.Mesh
-        if (m.geometry) m.geometry.dispose()
-        if (m.material)
-          for (const mat of Array.isArray(m.material) ? m.material : [m.material]) materials.add(mat)
-        if (o instanceof THREE.InstancedMesh) o.dispose()
-        if ((o instanceof THREE.DirectionalLight || o instanceof THREE.PointLight) && o.shadow.map)
-          o.shadow.map.dispose()
-      })
-      for (const mat of materials) {
-        for (const v of Object.values(mat)) if (v instanceof THREE.Texture) textures.add(v)
-        if (mat instanceof THREE.ShaderMaterial)
-          for (const u of Object.values(mat.uniforms))
-            if (u.value instanceof THREE.Texture) textures.add(u.value)
-        mat.dispose()
-      }
-      for (const t of textures) t.dispose()
+      release(root)
       if (scene.fog === fog) scene.fog = prevFog
       if (scene.background === ctx.uFogColor.value) scene.background = prevBg
       ctx.updaters.length = 0
     },
   }
+}
+
+function release(root: THREE.Object3D) {
+  const textures = new Set<THREE.Texture>()
+  const materials = new Set<THREE.Material>()
+  root.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (m.geometry) m.geometry.dispose()
+    if (m.material)
+      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) materials.add(mat)
+    if (o instanceof THREE.InstancedMesh) o.dispose()
+    if ((o instanceof THREE.DirectionalLight || o instanceof THREE.PointLight) && o.shadow.map)
+      o.shadow.map.dispose()
+  })
+  for (const mat of materials) {
+    for (const v of Object.values(mat)) if (v instanceof THREE.Texture) textures.add(v)
+    if (mat instanceof THREE.ShaderMaterial)
+      for (const u of Object.values(mat.uniforms)) if (u.value instanceof THREE.Texture) textures.add(u.value)
+    mat.dispose()
+  }
+  for (const t of textures) t.dispose()
 }

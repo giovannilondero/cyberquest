@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { finish, type Job } from '../slice.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 /** Playable rectangle (half extents around origin). */
@@ -245,13 +246,30 @@ export function heightfield(
   step: number,
   h: (x: number, z: number) => number,
 ): THREE.BufferGeometry {
+  return finish(heightfieldJob(x0, x1, z0, z1, step, h))
+}
+
+/** `heightfield`, pausing between rows of samples. */
+export function* heightfieldJob(
+  x0: number,
+  x1: number,
+  z0: number,
+  z1: number,
+  step: number,
+  h: (x: number, z: number) => number,
+): Job<THREE.BufferGeometry> {
   const nx = Math.round((x1 - x0) / step)
   const nz = Math.round((z1 - z0) / step)
   const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, nx, nz)
   g.rotateX(-Math.PI / 2)
   g.translate((x0 + x1) / 2, 0, (z0 + z1) / 2)
+  yield
   const pos = g.attributes['position'] as THREE.BufferAttribute
-  for (let i = 0; i < pos.count; i++) pos.setY(i, h(pos.getX(i), pos.getZ(i)))
+  for (let i = 0; i < pos.count; i++) {
+    if (i % (nx + 1) === 0) yield
+    pos.setY(i, h(pos.getX(i), pos.getZ(i)))
+  }
+  yield
   g.computeVertexNormals()
   g.deleteAttribute('uv')
   return g

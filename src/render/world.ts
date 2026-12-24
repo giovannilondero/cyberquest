@@ -13,7 +13,7 @@ import { createWeaponLoot, type WeaponLoot } from './weapon-loot.ts'
 import { createSalvage, type Salvage } from './salvage.ts'
 import { createObjects, type Objects } from './objects.ts'
 import { terrainJob, type Terrain } from './terrain.ts'
-import { createArena, type Arena } from './arena.ts'
+import { arenaJob, type Arena } from './arena.ts'
 import { createEffects, type Effects } from './fx.ts'
 import { createMonsters, monsterRigs, type Monsters } from './monsters.ts'
 import { createMech, prepareMech, type Mech } from './mech.ts'
@@ -177,7 +177,7 @@ function* buildJob(stage: Stage, sync: boolean): Job<Parts> {
     report(0.08, 'terrain')
     yield
     const mission = run.mission ? getMission(run.mission) : undefined
-    parts.arena = mission ? yield* terrainJob(scene, mission, high) : createArena(scene, run.map, high)
+    parts.arena = mission ? yield* terrainJob(scene, mission, high) : yield* arenaJob(scene, run.map, high)
     report(0.45, 'models')
     yield
     parts.salvage = mission ? createSalvage(scene, run.map, high) : undefined
@@ -209,12 +209,24 @@ function* buildJob(stage: Stage, sync: boolean): Job<Parts> {
     parts.fx = createEffects(scene, high, (e) => stage.fire(e), run.map)
     yield
     parts.composer = high ? postprocess(renderer, scene, camera) : null
-    if (parts.composer) {
-      // Allocate the buffers at the expected size now, so the first frame does not.
+    {
+      // Allocate the buffers at the expected size now, so the first frame does not
+      // (the canvas only when no running session is drawing to it).
       const gl = renderer.getContext()
-      const limit = Math.min(renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number)
-      const size = renderSize(Math.max(1, innerWidth), Math.max(1, innerHeight), devicePixelRatio, high, new AutoResolution().scale, limit)
-      parts.composer.setSize(size.width, size.height)
+      const limit = Math.min(
+        renderer.capabilities.maxTextureSize,
+        gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number,
+      )
+      const size = renderSize(
+        Math.max(1, innerWidth),
+        Math.max(1, innerHeight),
+        devicePixelRatio,
+        high,
+        new AutoResolution().scale,
+        limit,
+      )
+      if (live?.canvas !== stage.canvas) renderer.setSize(size.width, size.height, false)
+      parts.composer?.setSize(size.width, size.height)
     }
     report(0.65, 'shaders')
     yield

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Job } from '../slice.ts'
 import {
   type Ctx,
   HX,
@@ -6,7 +7,7 @@ import {
   addSun,
   canvasTexture,
   fbm2,
-  heightfield,
+  heightfieldJob,
   instanced,
   jitter,
   lightShafts,
@@ -452,16 +453,19 @@ diffuseColor.rgb = c;`,
   ctx.root.add(mesh)
 }
 
-export function buildForest(ctx: Ctx): void {
+export function* buildForest(ctx: Ctx): Job<void> {
   const r = ctx.rng
   ctx.uFogColor.value.setRGB(0.42, 0.5, 0.42)
   ctx.uFogDensity.value = 0.009
 
+  yield
   /* ------------------------------------------------------------ lights */
   ctx.root.add(new THREE.HemisphereLight(0xbcd6ff, 0x2f3f18, 0.6))
   addSun(ctx, 0xffd3a0, 3.3, new THREE.Vector3(0.55, 0.85, -0.65), 36)
 
+  yield
   /* ----------------------------------------------------------- terrain */
+  yield
   /* ------------------------------------------------- terrain data tex */
   const res = 1
   const nx = Math.round((TX1 - TX0) / res) + 1
@@ -565,10 +569,14 @@ totalEmissiveRadiance += vec3(1., .85, .45) * edge * .35;`,
       post: 'outgoingLight *= dapple(p, sd);',
     },
   )
-  const terrain = new THREE.Mesh(heightfield(TX0, TX1, TZ0, TZ1, ctx.high ? 0.6 : 1, forestHeight), groundMat)
+  const terrain = new THREE.Mesh(
+    yield* heightfieldJob(TX0, TX1, TZ0, TZ1, ctx.high ? 0.6 : 1, forestHeight),
+    groundMat,
+  )
   terrain.receiveShadow = true
   ctx.root.add(terrain)
 
+  yield
   /* -------------------------------------------------------------- grass */
   const bladeBase = new THREE.PlaneGeometry(0.11, 1, 1, 4).translate(0, 0.5, 0)
   {
@@ -646,6 +654,7 @@ diffuseColor.rgb = mix(gb, gt, smoothstep(0., 1., vGH));`,
   grass.receiveShadow = true
   ctx.root.add(grass)
 
+  yield
   /* -------------------------------------------------------------- trees */
   const barkMat = patch(
     new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 }),
@@ -753,6 +762,7 @@ diffuseColor.rgb *= mix(vec3(.9, 1., .75), vec3(1.15, 1.05, .7), tv) * (.75 + .5
   })
   instanced(ctx, bushGeo, leafMat, bushes, { cast: true, receive: true })
 
+  yield
   /* -------------------------------------------------- rocks & logs */
   const mossyMat = patch(
     new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0 }),
@@ -779,6 +789,7 @@ diffuseColor.rgb = mix(rc, mix(vec3(.08, .17, .03), vec3(.2, .3, .06), rn), moss
       }
     },
   )
+  yield
   // river stones lining the path (border marker)
   for (let i = 0; i < (ctx.high ? 160 : 90); i++) {
     const t = r()
@@ -812,6 +823,7 @@ diffuseColor.rgb = mix(rc, mix(vec3(.08, .17, .03), vec3(.2, .3, .06), rn), moss
     { cast: true, receive: true },
   )
 
+  yield
   // wooden posts + rope along the border, lanterns at corners
   const postItems: Array<{ x: number; y: number; z: number; s: number; ry: number }> = []
   const ropes: THREE.BufferGeometry[] = []
@@ -866,6 +878,7 @@ diffuseColor.rgb = mix(rc, mix(vec3(.08, .17, .03), vec3(.2, .3, .06), rn), moss
 
   forestFloor(ctx, TRAIL_GLSL)
 
+  yield
   /* ------------------------------------------------------------- atmos */
   lightShafts(
     ctx,
