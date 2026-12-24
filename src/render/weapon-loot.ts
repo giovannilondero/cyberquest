@@ -127,6 +127,20 @@ export function createWeaponLoot(scene: THREE.Scene, models: Models | undefined)
   let pad: THREE.BufferGeometry | undefined
   let ring: THREE.BufferGeometry | undefined
   let mats: MechMaterials | undefined
+  // Copies of the mech materials for these plain meshes: the mechs draw the originals
+  // skinned, and a material drawn both ways switches program every frame. The copies
+  // share the originals' colour objects, so the animated glow stays in step.
+  let gunMats: MechMaterials['slots'] | undefined
+  const copyMaterials = (m: MechMaterials) => {
+    const copies = { ...m.slots }
+    for (const slot of SLOTS) {
+      const source = m.slots[slot] as THREE.MeshBasicMaterial
+      const copy = source.clone()
+      if (source.color) copy.color = source.color
+      copies[slot] = copy
+    }
+    return copies
+  }
   const guns = new Map<number, Part>()
   const slots: Slot[] = []
   const live = new Map<number, Slot>()
@@ -153,22 +167,44 @@ export function createWeaponLoot(scene: THREE.Scene, models: Models | undefined)
     s.kind = gun
     s.gun.clear()
     const part = gunPart(gun)
-    if (!part || !mats) return
+    if (!part || !gunMats) return
     for (const slot of SLOTS) {
       const geo = part.get(slot)
       if (!geo) continue
-      const mesh = new THREE.Mesh(geo, mats.slots[slot])
+      const mesh = new THREE.Mesh(geo, gunMats[slot])
       mesh.name = `weaponLoot:gun/${slot}`
       mesh.castShadow = slot === 'paint' || slot === 'metal'
       s.gun.add(mesh)
     }
   }
 
+  // Hidden meshes with every material a drop will use, built up front so that
+  // `renderer.compile` links their programs before play instead of at the first drop.
+  const primer = new THREE.Group()
+  primer.name = 'weaponLoot:primer'
+  primer.visible = false
+  scene.add(primer)
+  mats = acquireMaterials()
+  gunMats = copyMaterials(mats)
+  pad = padGeometry()
+  ring = ringGeometry()
+  primer.add(new THREE.Mesh(pad, holo))
+  for (const slot of SLOTS)
+    for (let gun = 0; gun < WEAPON_BUILDERS.length; gun++) {
+      const geo = gunPart(gun)?.get(slot)
+      if (!geo) continue
+      const mesh = new THREE.Mesh(geo, gunMats[slot])
+      mesh.castShadow = slot === 'paint' || slot === 'metal'
+      primer.add(mesh)
+      break
+    }
+
   const acquire = (): Slot | undefined => {
     const reuse = free.pop()
     if (reuse) return reuse
     if (slots.length >= LOOT_CAP) return undefined
     mats ??= acquireMaterials()
+    gunMats ??= copyMaterials(mats)
     pad ??= padGeometry()
     ring ??= ringGeometry()
     const group = new THREE.Group()
@@ -236,7 +272,8 @@ export function createWeaponLoot(scene: THREE.Scene, models: Models | undefined)
   const dispose = () => {
     if (disposed) return
     disposed = true
-    scene.remove(root)
+    scene.remove(root, primer)
+    primer.clear()
     root.clear()
     for (const s of slots) s.gun.clear()
     live.clear()
@@ -247,6 +284,8 @@ export function createWeaponLoot(scene: THREE.Scene, models: Models | undefined)
     pad?.dispose()
     ring?.dispose()
     holo.dispose()
+    for (const m of Object.values(gunMats ?? {})) m.dispose()
+    gunMats = undefined
     if (mats) releaseMaterials()
     mats = undefined
   }

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { tileMesh } from './tiles.ts'
 import { type Ctx, HX, HZ, addRim, addSun, instanced, merge, particles, patch } from './common.ts'
 import { AUX_FRAG_HEAD, AUX_VERT, AUX_VERT_HEAD, Bake, clump } from './ground.ts'
 
@@ -214,6 +215,7 @@ if (kind == 3.) {
   mesh.castShadow = true
   mesh.frustumCulled = false
   ctx.root.add(mesh)
+  tileMesh(mesh)
 }
 
 export function buildRain(ctx: Ctx): void {
@@ -427,13 +429,14 @@ diffuseColor.rgb *= mix(.55, 1.05, grime) * (1. - streak * .4 * (1. - abs(vWN.y)
       roughness: `roughnessFactor = mix(.12, .45, grime);`,
     },
   )
-  const darkMat = patch(
-    new THREE.MeshStandardMaterial({ color: 0x1c1f24, roughness: 0.35, metalness: 0.6 }),
-    ctx,
-    {
+  const darkMaterial = () =>
+    patch(new THREE.MeshStandardMaterial({ color: 0x1c1f24, roughness: 0.35, metalness: 0.6 }), ctx, {
       pre: wetGLSL,
-    },
-  )
+    })
+  const darkMat = darkMaterial()
+  // the instanced posts and masts get their own copy: a material drawn both plain and
+  // instanced switches program every frame
+  const darkInstMat = darkMaterial()
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x0b1424,
     roughness: 0.08,
@@ -586,7 +589,7 @@ diffuseColor.rgb *= mix(.55, 1.05, grime) * (1. - streak * .4 * (1. - abs(vWN.y)
     new THREE.CylinderGeometry(0.2, 0.22, 0.06, 12).translate(0, 0.03, 0),
     new THREE.CylinderGeometry(0.13, 0.11, 0.05, 10).translate(0, 0.9, 0),
   ])
-  instanced(ctx, postGeo, darkMat, posts, { cast: true, receive: true })
+  instanced(ctx, postGeo, darkInstMat, posts, { cast: true, receive: true })
   const capMat = patch(
     new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.2, emissive: 0xffffff }),
     ctx,
@@ -605,7 +608,7 @@ diffuseColor.rgb *= mix(.55, 1.05, grime) * (1. - streak * .4 * (1. - abs(vWN.y)
   instanced(
     ctx,
     merge([new THREE.CylinderGeometry(0.09, 0.12, 1, 8).translate(0, 0.5, 0)]),
-    darkMat,
+    darkInstMat,
     mastItems,
     { cast: true, receive: true },
   )
@@ -644,6 +647,7 @@ totalEmissiveRadiance = vec3(1., .5, .1) * (2. + 22. * lobe);`,
     .rotateZ(Math.PI / 2 + 0.12)
   const beams = corners.map(([x, z, h], i) => {
     const m = new THREE.Mesh(beamGeo, beamMat)
+    m.name = 'arena:beam'
     m.position.set(x, h + 0.1, z)
     m.renderOrder = 4
     m.userData['i'] = i

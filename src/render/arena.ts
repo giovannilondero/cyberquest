@@ -4,12 +4,16 @@ import { buildRain } from './arena/rain.ts'
 import { buildLava } from './arena/lava.ts'
 import { buildForest } from './arena/forest.ts'
 import { buildAbyss } from './arena/abyss.ts'
+import { bakeStaticShadows } from './shadow-proxy.ts'
+import { freezeStatic } from './static.ts'
 
 export type ArenaMap = 'rain' | 'lava' | 'forest' | 'abyss'
 
 export interface Arena {
   /** time in seconds, player world position */
   update(time: number, x: number, z: number): void
+  /** Hides scenery blocks `visible(x, z, radius)` rules out (mission terrain only). */
+  cull?(visible: (x: number, z: number, radius: number) => boolean): void
   dispose(): void
 }
 
@@ -51,6 +55,10 @@ export function createArena(scene: THREE.Scene, map: ArenaMap, high: boolean): A
   })
   // prime positions (shadow camera etc.)
   for (const u of ctx.updaters) u(0, 0, 0)
+  // Static casters draw into the shadow map through merged proxies.
+  if (high) bakeStaticShadows(root)
+  // the rain arena's beacon beams turn; lights follow the player
+  freezeStatic(root, (o) => o.name === 'arena:beam')
 
   let disposed = false
   return {

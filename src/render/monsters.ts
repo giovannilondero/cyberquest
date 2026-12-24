@@ -2,18 +2,25 @@ import { mobNames, type Models } from './baku.ts'
 // Biomechanical alien monsters for the top-down arena.
 //
 // Every kind is a procedural rig of a few rigid parts (carapace, limbs,
-// jaws, tendrils). Each part is one InstancedMesh shared by all creatures of
-// that kind, so the whole horde costs ~30 draw calls regardless of count.
+// jaws, tendrils). All parts of a kind are merged into one InstancedMesh with
+// one instance per creature; each part copy reads its matrix from a small float
+// texture, so every kind costs one draw (and one shadow draw) regardless of count.
 // Poses (IK legs, gaits, charge-up, recoil, spawn/death dissolve) are
 // computed on the CPU per frame and streamed as instance matrices; surface
 // detail, glowing weak spots and hit flashes are done in the shader.
 
 import {
+  BufferAttribute,
+  BufferGeometry,
   Color,
+  DataTexture,
   DynamicDrawUsage,
+  FloatType,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
+  NearestFilter,
+  RGBAFormat,
   Vector3,
   type Scene,
 } from 'three'
@@ -26,6 +33,7 @@ import { mortarRig } from './monsters/mortar.ts'
 import { GroundFx } from './monsters/ground.ts'
 import {
   PALETTES,
+  BONE_ROW,
   createMonsterMaterial,
   type KindId,
   type MapId,
@@ -59,7 +67,16 @@ export interface EnemyView {
 type GroundPositions = readonly { x: number; z: number }[]
 
 export interface Monsters {
-  update(enemies: readonly EnemyView[], time: number, pilots?: GroundPositions): void
+  /**
+   * `visible(x, z, radius)` limits posing and drawing to creatures that can show on
+   * screen or cast a shadow into it; the rest only keep their gait clocks running.
+   */
+  update(
+    enemies: readonly EnemyView[],
+    time: number,
+    pilots?: GroundPositions,
+    visible?: (x: number, z: number, radius: number) => boolean,
+  ): void
   dispose(): void
 }
 
@@ -91,9 +108,76 @@ const ANCHOR_GRID = 64
 
 // ------------------------------------------------------------------ batch ---
 
+/**
+ * Every part of `rig` in one geometry. Copy `c` of part `p` is bone
+ * `sum(count of parts before p) + c`; `aBone` holds (bone, casts a shadow).
+ */
+function mergeRig(rig: Rig): { geometry: BufferGeometry; bones: number } {
+  let vertices = 0
+  let indices = 0
+  let bones = 0
+  for (const part of rig.parts) {
+    const n = part.geometry.getAttribute('position').count
+    vertices += n * part.count
+    indices += (part.geometry.index?.count ?? n) * part.count
+    bones += part.count
+  }
+  const position = new Float32Array(vertices * 3)
+  const normal = new Float32Array(vertices * 3)
+  const tag = new Float32Array(vertices * 3)
+  const bone = new Float32Array(vertices * 2)
+  const index = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices)
+  let v = 0
+  let i = 0
+  let b = 0
+  for (const part of rig.parts) {
+    const g = part.geometry
+    const P = g.getAttribute('position')
+    const N = g.getAttribute('normal')
+    const A = g.getAttribute('aPart')
+    const I = g.index
+    const n = P.count
+    const casts = part.shadow !== false ? 1 : 0
+    for (let c = 0; c < part.count; c++, b++) {
+      for (let k = 0; k < n; k++) {
+        const o = (v + k) * 3
+        position[o] = P.getX(k)
+        position[o + 1] = P.getY(k)
+        position[o + 2] = P.getZ(k)
+        if (N) {
+          normal[o] = N.getX(k)
+          normal[o + 1] = N.getY(k)
+          normal[o + 2] = N.getZ(k)
+        }
+        if (A) {
+          tag[o] = A.getX(k)
+          tag[o + 1] = A.getY(k)
+          tag[o + 2] = A.getZ(k)
+        }
+        bone[(v + k) * 2] = b
+        bone[(v + k) * 2 + 1] = casts
+      }
+      if (I) for (let k = 0; k < I.count; k++) index[i++] = v + I.getX(k)
+      else for (let k = 0; k < n; k++) index[i++] = v + k
+      v += n
+    }
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(position, 3))
+  geometry.setAttribute('normal', new BufferAttribute(normal, 3))
+  geometry.setAttribute('aPart', new BufferAttribute(tag, 3))
+  geometry.setAttribute('aBone', new BufferAttribute(bone, 2))
+  geometry.setIndex(new BufferAttribute(index, 1))
+  return { geometry, bones }
+}
+
 class Batch {
-  readonly meshes: InstancedMesh[] = []
-  private readonly fx: InstancedBufferAttribute[] = []
+  readonly mesh: InstancedMesh
+  private readonly fx: InstancedBufferAttribute
+  /** Four RGBA texels (a column-major matrix) per part copy, creature after creature. */
+  private readonly bones: DataTexture
+  private readonly matrices: Float32Array
+  private readonly stride: number
   private readonly scratch: Matrix4[][]
   private readonly world = new Matrix4()
   private n = 0
@@ -106,21 +190,28 @@ class Batch {
     this.mat = mat
     this.cap = cap
     this.scratch = scratchFor(rig)
-    for (const part of rig.parts) {
-      const total = cap * part.count
-      const fx = new InstancedBufferAttribute(new Float32Array(total * 4), 4).setUsage(DynamicDrawUsage)
-      part.geometry.setAttribute('instFx', fx)
-      const mesh = new InstancedMesh(part.geometry, mat.material, total)
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage)
-      mesh.frustumCulled = false
-      mesh.castShadow = part.shadow !== false
-      mesh.receiveShadow = true
-      mesh.count = 0
-      mesh.name = `monster-${name}`
-      scene.add(mesh)
-      this.meshes.push(mesh)
-      this.fx.push(fx)
-    }
+    const { geometry, bones } = mergeRig(rig)
+    this.stride = bones * 16
+    const rows = Math.ceil((bones * 4 * cap) / BONE_ROW)
+    this.matrices = new Float32Array(BONE_ROW * 4 * rows)
+    this.bones = new DataTexture(this.matrices, BONE_ROW, rows, RGBAFormat, FloatType)
+    this.bones.magFilter = this.bones.minFilter = NearestFilter
+    this.bones.generateMipmaps = false
+    this.bones.needsUpdate = true
+    mat.bones.value = this.bones
+    mat.stride.value = bones * 4
+    this.fx = new InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(DynamicDrawUsage)
+    geometry.setAttribute('instFx', this.fx)
+    const mesh = new InstancedMesh(geometry, mat.material, cap)
+    mesh.customDepthMaterial = mat.depth
+    mesh.frustumCulled = false
+    mesh.castShadow = rig.parts.some((part) => part.shadow !== false)
+    mesh.receiveShadow = true
+    mesh.count = 0
+    mesh.visible = false
+    mesh.name = `monster-${name}`
+    scene.add(mesh)
+    this.mesh = mesh
   }
 
   begin(): void {
@@ -131,42 +222,45 @@ class Batch {
     if (this.n >= this.cap) return
     this.rig.pose(ctx, this.scratch)
     const parts = this.rig.parts
+    let offset = this.n * this.stride
     for (let p = 0; p < parts.length; p++) {
       const count = at(parts, p).count
-      const mesh = at(this.meshes, p)
-      const fx = at(this.fx, p)
       const locals = at(this.scratch, p)
-      const arr = mesh.instanceMatrix.array
       for (let i = 0; i < count; i++) {
-        const idx = this.n * count + i
-        this.world.multiplyMatrices(root, at(locals, i)).toArray(arr, idx * 16)
-        fx.setXYZW(idx, flash, charge, seed, dissolve)
+        this.world.multiplyMatrices(root, at(locals, i)).toArray(this.matrices, offset)
+        offset += 16
       }
     }
+    this.fx.setXYZW(this.n, flash, charge, seed, dissolve)
     this.n++
   }
 
   end(time: number, ax: number, az: number): void {
     this.mat.time.value = time
-    const parts = this.rig.parts
-    for (let p = 0; p < parts.length; p++) {
-      const mesh = at(this.meshes, p)
-      mesh.count = this.n * at(parts, p).count
-      // empty batches skip their draw and shadow passes entirely
-      mesh.visible = this.n > 0
-      mesh.position.set(ax, 0, az)
-      mesh.instanceMatrix.needsUpdate = true
-      at(this.fx, p).needsUpdate = true
-    }
+    const mesh = this.mesh
+    mesh.count = this.n
+    // empty batches skip their draw and shadow passes, and their uploads
+    mesh.visible = this.n > 0
+    mesh.position.set(ax, 0, az)
+    if (this.n === 0) return
+    // upload only the rows in use
+    const row = BONE_ROW * 4
+    this.bones.clearUpdateRanges()
+    for (let start = 0; start < this.n * this.stride; start += row) this.bones.addUpdateRange(start, row)
+    this.bones.needsUpdate = true
+    this.fx.clearUpdateRanges()
+    this.fx.addUpdateRange(0, this.n * 4)
+    this.fx.needsUpdate = true
   }
 
   dispose(scene: Scene): void {
-    for (const m of this.meshes) {
-      scene.remove(m)
-      m.dispose()
-    }
+    scene.remove(this.mesh)
+    this.mesh.dispose()
+    this.mesh.geometry.dispose()
     for (const p of this.rig.parts) p.geometry.dispose()
+    this.bones.dispose()
     this.mat.material.dispose()
+    this.mat.depth.dispose()
   }
 }
 
@@ -330,7 +424,12 @@ export function createMonsters(scene: Scene, map: MonsterMap, models?: Models, m
     tr.stamp = frame
   }
 
-  function update(enemies: readonly EnemyView[], time: number, pilots?: GroundPositions): void {
+  function update(
+    enemies: readonly EnemyView[],
+    time: number,
+    pilots?: GroundPositions,
+    visible?: (x: number, z: number, radius: number) => boolean,
+  ): void {
     if (disposed) return
     if (Number.isNaN(last)) last = time
     if (time < last) {
@@ -390,6 +489,8 @@ export function createMonsters(scene: Scene, map: MonsterMap, models?: Models, m
       const sy = Math.sin(tr.yaw)
       const speed = Math.hypot(tr.vx, tr.vz) / sc
       if (!dying && dt > 0) tr.gait += (dt * speed) / rig.strideLen
+      // Off screen: no pose, no instance, no ground decal (telegraphs reach 1.8 radii).
+      if (visible && !visible(tr.x, tr.z, tr.radius * 2.5)) continue
       if (speed > 1e-3) {
         // inverse yaw rotation of world velocity
         ctx.dirX = (tr.vx * cy - tr.vz * sy) / (speed * sc)

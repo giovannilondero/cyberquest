@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { tileMesh } from './tiles.ts'
 import {
   type Ctx,
   GLSL_NOISE_BASE,
@@ -190,6 +191,7 @@ totalEmissiveRadiance += vec3(1., .35, .1) * glassy * pow(max(vWN.y, 0.), 6.) * 
   mesh.receiveShadow = true
   mesh.frustumCulled = false
   ctx.root.add(mesh)
+  tileMesh(mesh)
 }
 
 export function buildLava(ctx: Ctx): void {
@@ -302,6 +304,7 @@ totalEmissiveRadiance += vec3(.9, .18, .02) * nearC * live * inA * (.03 + .1 * p
   terrain.receiveShadow = true
   terrain.castShadow = true
   ctx.root.add(terrain)
+  tileMesh(terrain)
 
   /* --------------------------------------------------------------- lava */
   const lavaMat = new THREE.ShaderMaterial({

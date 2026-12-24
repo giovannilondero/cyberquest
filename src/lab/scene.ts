@@ -3,6 +3,7 @@ import { enemyStats } from '../sim/catalog.ts'
 import { createMech, type Mech, type MechLegs, type MechArmor } from '../render/mech.ts'
 import { createMonsters, type EnemyView, type MonsterMap } from '../render/monsters.ts'
 import { environment } from '../render/studio.ts'
+import { SHADOW_PROXY_LAYER } from '../render/shadow-proxy.ts'
 import { mobNames as mobs, type Models } from '../render/baku.ts'
 
 export const maps: MonsterMap[] = ['rain', 'lava', 'forest', 'abyss']
@@ -60,6 +61,7 @@ export function exhibit(spec: Spec, models: Models | undefined, env: T.Texture |
   const key = new T.DirectionalLight(0xfff1de, 2.1)
   key.position.set(-0.8, 1.3, 1).multiplyScalar(span)
   key.castShadow = true
+  key.shadow.camera.layers.enable(SHADOW_PROXY_LAYER)
   key.shadow.mapSize.set(1024, 1024)
   Object.assign(key.shadow.camera, {
     left: -span,
@@ -144,7 +146,7 @@ export function exhibit(spec: Spec, models: Models | undefined, env: T.Texture |
     mechs.push(mech)
     if (gun || rack) {
       for (let j = 0; j < (rack ? 8 : 1); j++) {
-        const group = mech.root.getObjectByName('weapon' + (rack ? j : index))!.clone()
+        const group = mech.weaponModel(rack ? j : index)
         group.visible = true
         group.rotation.y = Math.PI / 2
         group.position.set((rack ? ((j % 2) - 0.5) * 2 : 0) - 0.36, rack ? 1.43 - Math.floor(j / 2) : 0, 0)

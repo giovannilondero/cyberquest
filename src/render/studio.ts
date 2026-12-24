@@ -2,6 +2,7 @@ import type { Models } from './baku.ts'
 import * as T from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { createMech } from './mech.ts'
+import { SHADOW_PROXY_LAYER } from './shadow-proxy.ts'
 import { defaultGuns, type Loadout } from '../game.ts'
 
 export function environment(renderer: T.WebGLRenderer, scene: T.Scene, high: boolean) {
@@ -34,6 +35,7 @@ export function studio(canvas: HTMLCanvasElement, high: boolean, models?: Models
   }
   const key = light(0xfff6e8, 2, -4, 6, 3)
   key.castShadow = true
+  key.shadow.camera.layers.enable(SHADOW_PROXY_LAYER)
   key.shadow.mapSize.set(1024, 1024)
   Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2.6, bottom: -2, near: 3, far: 14 })
   key.shadow.camera.updateProjectionMatrix()

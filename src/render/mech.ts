@@ -1,14 +1,15 @@
 import { plate, type Models } from './baku.ts'
 // Player cyborg: an articulated, procedurally modelled hard-surface mech.
 //
-// Draw calls: every moving group carries one mesh per material it uses
-// (geometry merged per group+material); hydraulics, wheels and track links are
-// instanced; geometry is cached per configuration and materials/textures are
-// shared by every instance (ref-counted, released by `dispose`).
+// Draw calls: every moving group, hydraulic, wheel and track link is a bone of
+// one skinned mesh per material (see mech/skin.ts), so a whole cyborg is about
+// five draws plus one shadow-only proxy. Geometry is cached per configuration
+// and materials/textures are shared by every instance (ref-counted, released by
+// `dispose`).
 import * as THREE from 'three'
 import * as body from './mech/body.ts'
 import { solveTwoBone, twoBoneResult } from './mech/ik.ts'
-import { Kit, decal, SLOTS, type Part, type Slot } from './mech/kit.ts'
+import { Kit, decal, SLOTS, type Part } from './mech/kit.ts'
 import {
   coxa,
   femur,
@@ -24,6 +25,7 @@ import {
 import { acquireMaterials, releaseMaterials, type MechMaterials } from './mech/materials.ts'
 import { RIG, clothColor, config, type Armor, type Config, type Legs } from './mech/rig.ts'
 import { Scarf } from './mech/scarf.ts'
+import { MechSkin, type SkinBone } from './mech/skin.ts'
 import { WEAPONS, WEAPON_BUILDERS, flashColor, flashGeometry } from './mech/weapons.ts'
 import { GUN_SLOTS, STANCE_YAW, mountArm, mountBase, mountLayout } from './mech/mounts.ts'
 
@@ -65,6 +67,8 @@ export interface Mech {
   equip(guns: readonly number[]): void
   /** Muzzle of the slot that last fired (or holds) `gun`; the hand muzzle otherwise. */
   muzzleOf(gun: number): THREE.Object3D
+  /** A standalone model of weapon `gun` (one mesh per material), for galleries. */
+  weaponModel(gun: number): THREE.Group
   /**
    * @param time seconds (monotonic)
    * @param speed normalised locomotion speed 0..1
@@ -280,7 +284,8 @@ function getPart(bp: Blueprint, name: string): Part {
   return p
 }
 
-function attach(group: THREE.Object3D, p: Part, mats: MechMaterials): void {
+/** Conventional meshes of a part, one per material slot (galleries only: the rig is skinned). */
+function meshes(group: THREE.Object3D, p: Part, mats: MechMaterials): void {
   for (const slot of SLOTS) {
     const geo = p.get(slot)
     if (!geo) continue
@@ -293,6 +298,13 @@ function attach(group: THREE.Object3D, p: Part, mats: MechMaterials): void {
   }
 }
 
+/** Only the metal of a part (hydraulics, wheels and track links). */
+const metalOnly = (p: Part): Part => {
+  const metal = p.get('metal')
+  if (!metal) throw new Error('mech: part without metal')
+  return new Map([['metal', metal]])
+}
+
 function node(
   name: string,
   parent: THREE.Object3D,
@@ -303,24 +315,6 @@ function node(
   g.position.set(pos[0], pos[1], pos[2])
   parent.add(g)
   return g
-}
-
-function instanced(
-  p: Part,
-  slot: Slot,
-  mats: MechMaterials,
-  count: number,
-  name: string,
-): THREE.InstancedMesh {
-  const geo = p.get(slot)
-  if (!geo) throw new Error(`mech: ${name} has no ${slot}`)
-  const m = new THREE.InstancedMesh(geo, mats.slots[slot], count)
-  m.name = name
-  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-  m.frustumCulled = false
-  m.castShadow = true
-  m.receiveShadow = true
-  return m
 }
 
 const smooth = (x: number): number => {
@@ -360,6 +354,7 @@ const _q1 = new THREE.Quaternion()
 const _q2 = new THREE.Quaternion()
 const _m1 = new THREE.Matrix4()
 const _m2 = new THREE.Matrix4()
+const _m3 = new THREE.Matrix4()
 const _s = new THREE.Vector3()
 const _e = new THREE.Euler()
 
@@ -388,6 +383,18 @@ export function createMech(
 
   const root = new THREE.Group()
   root.name = 'mech'
+  // `update` brings every matrix of the rig up to date and changes no transform after
+  // that, so the renderer's pass over the scene skips the rig once (unless a parent
+  // moved, which forces it).
+  let fresh = false
+  root.updateMatrixWorld = (force?: boolean) => {
+    const skip = fresh && !force
+    fresh = false
+    if (!skip) THREE.Object3D.prototype.updateMatrixWorld.call(root, force)
+  }
+  const bones: SkinBone[] = []
+  const attach = (group: THREE.Object3D, p: Part, _mats?: MechMaterials): number =>
+    bones.push({ group, part: p }) - 1
 
   // ── Skeleton ──
   const pelvis = node('pelvis', root, [0, RIG.pelvisY, 0])
@@ -503,6 +510,11 @@ export function createMech(
       flashUntil: 0,
     }
   })
+  // A bone per (mount, gun), reserved up front so every cyborg of a blueprint
+  // numbers its bones the same way and shares the merged geometry.
+  const mountBones = mounts.map(() =>
+    WEAPONS.map((_, gun) => bones.push({ part: getPart(bp, `weapon${gun}`) }) - 1),
+  )
   const muzzles: THREE.Object3D[] = [muzzle, ...mounts.map((m) => m.muzzle)]
   /** Weapon meshes for a mount, built once per (mount, gun) and then only toggled. */
   const mountGun = (m: Mount, gun: number): MountGun => {
@@ -510,7 +522,8 @@ export function createMech(
     if (entry) return entry
     const group = node(`${m.kick.name}/weapon${gun}`, m.kick, m.seat)
     group.scale.setScalar(m.scale)
-    attach(group, getPart(bp, `weapon${gun}`), mats)
+    const bone = bones[mountBones[mounts.indexOf(m)]?.[gun] ?? -1]
+    if (bone) bone.group = group
     const geo = bp.flashes[gun]
     if (!geo) throw new Error('mech: missing flash')
     const flash = new THREE.Mesh(geo, mats.flash)
@@ -724,14 +737,16 @@ export function createMech(
   }
   for (const s of [1, -1]) P(chest, [0.075 * s, 0.47, -0.05], head, [0.065 * s, 0.1, -0.06], 0.6)
 
-  // Instanced hydraulics
-  const pistonBodies = instanced(getPart(bp, 'pistonBody'), 'metal', mats, pistons.length, 'mech/pistonBody')
-  const pistonRods = instanced(getPart(bp, 'pistonRod'), 'metal', mats, pistons.length, 'mech/pistonRod')
-  root.add(pistonBodies, pistonRods)
+  // Hydraulics: a bone each for the body and the rod of every piston.
+  const pistonBody = metalOnly(getPart(bp, 'pistonBody'))
+  const pistonRod = metalOnly(getPart(bp, 'pistonRod'))
+  const pistonBones = bones.length
+  for (let i = 0; i < pistons.length; i++) bones.push({ part: pistonBody, shown: true })
+  for (let i = 0; i < pistons.length; i++) bones.push({ part: pistonRod, shown: true })
 
-  // Tracks: wheels + links
-  let wheels: THREE.InstancedMesh | undefined
-  let links: THREE.InstancedMesh | undefined
+  // Tracks: a bone per wheel and per link, in hull space.
+  let wheelBones = -1
+  let linkBones = -1
   const wheelSpec: Array<{ x: number; y: number; z: number; r: number }> = []
   const perimeter = 2 * RIG.trackLen + TAU * RIG.trackR
   const linkCount = Math.round(perimeter / 0.075)
@@ -743,11 +758,15 @@ export function createMech(
       wheelSpec.push({ x, y: cy, z: RIG.trackLen / 2, r: RIG.trackR - 0.035 })
       for (let i = 0; i < 4; i++) wheelSpec.push({ x, y: 0.105, z: -0.2 + i * 0.133, r: 0.075 })
     }
-    wheels = instanced(getPart(bp, 'wheel'), 'metal', mats, wheelSpec.length, 'mech/wheels')
-    links = instanced(getPart(bp, 'link'), 'metal', mats, linkCount * 2, 'mech/links')
-    // Hull space: the running gear turns and pitches with the chassis.
-    base?.add(wheels, links)
+    const wheel = metalOnly(getPart(bp, 'wheel'))
+    const link = metalOnly(getPart(bp, 'link'))
+    const hull = base as THREE.Group
+    wheelBones = bones.length
+    for (let i = 0; i < wheelSpec.length; i++) bones.push({ part: wheel, group: hull })
+    linkBones = bones.length
+    for (let i = 0; i < linkCount * 2; i++) bones.push({ part: link, group: hull })
   }
+  const skin = new MechSkin(root, bones, mats.slots, bp, 2.4)
 
   // Scarf
   const scarf = new Scarf(mats.scarf, clothColor(cfg), [
@@ -863,6 +882,7 @@ export function createMech(
   }
 
   const update = (time: number, speed: number, recoil: number, weapon: number, motion?: MechMotion): void => {
+    fresh = false
     const dt = Number.isNaN(last) ? 0 : Math.min(Math.max(time - last, 0), 0.1)
     last = time
     const rc = Math.min(Math.max(recoil, 0), 1)
@@ -1378,9 +1398,14 @@ export function createMech(
       }
     }
 
-    // ── Instanced mechanics ──
+    // ── Bones ──
     root.updateMatrixWorld(true)
     _m1.copy(root.matrixWorld).invert()
+    skin.sync()
+    for (let b = 0; b < pistonBones; b++) {
+      const group = bones[b]?.group
+      if (group && skin.shows(b)) skin.set(b, _m2.multiplyMatrices(_m1, group.matrixWorld))
+    }
     for (let i = 0; i < pistons.length; i++) {
       const p = pistons[i]
       if (!p) continue
@@ -1392,23 +1417,22 @@ export function createMech(
       _q1.setFromUnitVectors(_up, _dir)
       _s.set(p.r, len * 0.62, p.r)
       _m2.compose(_v1, _q1, _s)
-      pistonBodies.setMatrixAt(i, _m2)
+      skin.set(pistonBones + i, _m2)
       _q2.setFromUnitVectors(_up, _v3.copy(_dir).negate())
       _s.set(p.r, len * 0.6, p.r)
       _m2.compose(_v2, _q2, _s)
-      pistonRods.setMatrixAt(i, _m2)
+      skin.set(pistonBones + pistons.length + i, _m2)
     }
-    pistonBodies.instanceMatrix.needsUpdate = true
-    pistonRods.instanceMatrix.needsUpdate = true
 
-    if (wheels && links) {
+    if (base && wheelBones >= 0) {
+      // Hull space to root space.
+      _m3.multiplyMatrices(_m1, base.matrixWorld)
       wheelSpec.forEach((ws, i) => {
         _q1.setFromAxisAngle(_v1.set(1, 0, 0), (travel[ws.x > 0 ? 0 : 1] ?? 0) / ws.r)
         _s.set(0.2, ws.r, ws.r)
         _m2.compose(_v2.set(ws.x, ws.y, ws.z), _q1, _s)
-        wheels?.setMatrixAt(i, _m2)
+        skin.set(wheelBones + i, _m2.premultiply(_m3))
       })
-      wheels.instanceMatrix.needsUpdate = true
       const L = RIG.trackLen
       const R = RIG.trackR
       const cy = R + 0.02
@@ -1440,10 +1464,9 @@ export function createMech(
           }
           _q1.setFromAxisAngle(_v1.set(1, 0, 0), ang)
           _m2.compose(_v2.set(x, y, z), _q1, _s.set(1, 1, 1))
-          links.setMatrixAt(side * linkCount + i, _m2)
+          skin.set(linkBones + side * linkCount + i, _m2.premultiply(_m3))
         }
       }
-      links.instanceMatrix.needsUpdate = true
     }
 
     // ── Scarf ──
@@ -1453,6 +1476,7 @@ export function createMech(
     // ── Glow: slow breathing pulse with rare flicker (shared material) ──
     const flicker = fract(Math.sin(Math.floor(time * 24) * 91.7) * 4371.3) > 0.985 ? 0.55 : 1
     mats.glow.color.setScalar((0.86 + 0.14 * Math.sin(time * 2.2)) * flicker)
+    fresh = true
   }
 
   let disposed = false
@@ -1460,10 +1484,7 @@ export function createMech(
     if (disposed) return
     disposed = true
     root.removeFromParent()
-    pistonBodies.dispose()
-    pistonRods.dispose()
-    wheels?.dispose()
-    links?.dispose()
+    skin.dispose()
     scarf.dispose()
     releaseBlueprint(cfg, models)
     releaseMaterials()
@@ -1483,6 +1504,12 @@ export function createMech(
     fire,
     equip,
     muzzleOf,
+    weaponModel(gun: number) {
+      const group = new THREE.Group()
+      group.name = `weapon${gun}`
+      meshes(group, getPart(bp, `weapon${gun}`), mats)
+      return group
+    },
     update,
     dispose,
   }

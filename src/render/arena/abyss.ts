@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { tileMesh } from './tiles.ts'
 import {
   type Ctx,
   HX,
@@ -320,6 +321,7 @@ totalEmissiveRadiance += c * glow * (.6 + .4 * sin(uTime * 1.5 + vAux.w * 30.));
   mesh.receiveShadow = true
   mesh.frustumCulled = false
   ctx.root.add(mesh)
+  tileMesh(mesh)
 }
 
 export function buildAbyss(ctx: Ctx): void {
@@ -427,6 +429,7 @@ totalEmissiveRadiance += vec3(.2, .6, 1.) * spk * (.6 + .4 * sin(uTime * 2. + p.
   const floor = new THREE.Mesh(heightfield(-85, 85, -85, 55, ctx.high ? 0.6 : 1, seabed), sandMat)
   floor.receiveShadow = true
   ctx.root.add(floor)
+  tileMesh(floor)
 
   /* ------------------------------------------------------------- reef */
   const coralMat = patch(

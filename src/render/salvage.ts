@@ -5,7 +5,12 @@ import { box, cyl, Decals, Kit, mat, setMat, torus } from './objects/kit.ts'
 
 /** Breakable salvage props (barrels, crates, relic vaults) plus the optional incident site. */
 export interface Salvage {
-  update(exp: Expedition | undefined, time: number): void
+  /** `visible(x, z, radius)` skips props that can neither show nor shade the screen. */
+  update(
+    exp: Expedition | undefined,
+    time: number,
+    visible?: (x: number, z: number, radius: number) => boolean,
+  ): void
   dispose(): void
 }
 
@@ -401,6 +406,7 @@ class Pool {
       this.mesh.setColorAt(i, c)
     }
     this.mesh.count = this.live
+    this.mesh.visible = this.live > 0
     this.mesh.instanceMatrix.needsUpdate = true
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
   }
@@ -595,7 +601,8 @@ export function createSalvage(scene: T.Scene, map: Biome, high: boolean): Salvag
     const model = siteModel(kind)
     const group = new T.Group()
     group.name = `incident:${kind}`
-    const body = new T.Mesh(g(model.body), pbr.vault)
+    // its own copy: a material shared with the instanced vaults would switch program every frame
+    const body = new T.Mesh(g(model.body), own(pbr.vault.clone()))
     body.castShadow = body.receiveShadow = high
     const glow = own(new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }))
     const color = new T.Color(INCIDENT_COLORS[kind])
@@ -613,6 +620,8 @@ export function createSalvage(scene: T.Scene, map: Biome, high: boolean): Salvag
         depthWrite: false,
         toneMapped: false,
         side: T.DoubleSide,
+        // additive and depth-free, so one pass draws both sides the same way two would
+        forceSinglePass: true,
       }),
     )
     const beam = new T.Mesh(
@@ -823,7 +832,11 @@ export function createSalvage(scene: T.Scene, map: Biome, high: boolean): Salvag
     }
   }
 
-  const updateProps = (props: readonly Prop[], time: number) => {
+  const updateProps = (
+    props: readonly Prop[],
+    time: number,
+    visible?: (x: number, z: number, radius: number) => boolean,
+  ) => {
     frame++
     counts.barrel = counts.crate = counts.vault = 0
     const wreckCounts: Record<Kind, number> = { barrel: 0, crate: 0, vault: 0 }
@@ -843,6 +856,8 @@ export function createSalvage(scene: T.Scene, map: Biome, high: boolean): Salvag
         burst(p, time)
       } else if (p.hp > 0 && t.dead) t.dead = false
       t.hp = p.hp
+      // Off screen: hits and bursts are tracked above, nothing is drawn.
+      if (visible && !visible(p.x, p.z, 2)) continue
       const yaw = hash(p.id * 3.7) * TAU
       const set = parts[p.kind]
       if (t.dead) {
@@ -944,11 +959,14 @@ export function createSalvage(scene: T.Scene, map: Biome, high: boolean): Salvag
         [set.wreckGlow, wreckCounts[kind]],
       ] as const) {
         mesh.count = Math.min(n, PROP_CAP)
+        // Empty batches skip their draws in both passes.
+        mesh.visible = mesh.count > 0
         mesh.instanceMatrix.needsUpdate = true
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
       }
     }
     relic.count = relics
+    relic.visible = relics > 0
     relic.instanceMatrix.needsUpdate = true
     glowMat.barrel.color.setScalar(0.65 + 0.35 * Math.max(0, Math.sin(time * 6)))
     glowMat.crate.color.setScalar(0.85 + 0.15 * Math.sin(time * 2.2))
@@ -1061,10 +1079,10 @@ export function createSalvage(scene: T.Scene, map: Biome, high: boolean): Salvag
   }
 
   return {
-    update(exp, time) {
+    update(exp, time, visible) {
       const dt = last < 0 ? 0 : Math.min(0.05, Math.max(0, time - last))
       last = time
-      updateProps(exp?.props ?? [], time)
+      updateProps(exp?.props ?? [], time, visible)
       updateIncident(exp?.incident, time)
       shards.chunk.step(dt)
       shards.plank.step(dt)

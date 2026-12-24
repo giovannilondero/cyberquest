@@ -19,7 +19,14 @@ import {
 
 /** Mission interactables: gates, objectives, pickups, deployed turrets and the boss beacon. */
 export interface Objects {
-  update(expedition: Expedition | undefined, time: number, pilot?: Point, ending?: boolean): void
+  /** `visible(x, z, radius)` skips gates that can neither show nor shade the screen. */
+  update(
+    expedition: Expedition | undefined,
+    time: number,
+    pilot?: Point,
+    ending?: boolean,
+    visible?: (x: number, z: number, radius: number) => boolean,
+  ): void
   dispose(): void
 }
 
@@ -63,6 +70,11 @@ const angleTo = (from: number, to: number) => {
   return d
 }
 
+// Gate strip offsets, hoisted so drawing a gate allocates nothing.
+const FACES = [-0.33, 0.33] as const
+const SLOTS_X = [-3.76, 3.76] as const
+const PYLONS_X = [-4.15, 4.15] as const
+
 export function createObjects(scene: T.Scene, high: boolean): Objects {
   const root = new T.Group()
   root.name = 'mission-objects'
@@ -73,7 +85,12 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
   const keep = <G extends T.BufferGeometry>(g: G) => (geometries.add(g), g)
   const own = <M extends T.Material>(m: M) => (materials.add(m), m)
 
-  const bodyMat = own(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.42 }))
+  // One body material per mesh kind (plain, instanced, instanced with per-instance tint):
+  // a material shared between kinds makes three.js look up its program again every frame.
+  const body = () => own(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.42 }))
+  const bodyMat = body()
+  const dropBodyMat = body()
+  const gateBodyMat = body()
   const glowMat = own(new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }))
   const tintGlow = () => own(new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }))
   const additive = (color: number, opacity: number) =>
@@ -86,6 +103,8 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
         depthWrite: false,
         toneMapped: false,
         side: T.DoubleSide,
+        // additive and depth-free: one pass draws both sides as two would
+        forceSinglePass: true,
       }),
     )
   const shadow = (m: T.Mesh) => {
@@ -141,7 +160,7 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
   }
   const dropMeshes = Object.fromEntries(
     DROP_KINDS.map((k) => {
-      const body = instanced(dropModels[k].body, bodyMat, DROP_CAP)
+      const body = instanced(dropModels[k].body, dropBodyMat, DROP_CAP)
       const glow = instanced(dropModels[k].glow, glowMat, DROP_CAP)
       glow.castShadow = false
       return [k, { body, glow, n: 0 }]
@@ -151,9 +170,10 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
   const seen = new Set<number>()
 
   /* --------------------------------------------------------------- gates */
-  const gateFrames = instanced(gateFrameModel(), bodyMat, GATE_CAP, true)
-  const gatePanels = instanced(gatePanelModel(), bodyMat, GATE_CAP * 4, true)
-  const gateHeaders = instanced(gateHeaderModel(), bodyMat, GATE_CAP, true)
+  const gateFrames = instanced(gateFrameModel(), gateBodyMat, GATE_CAP, true)
+  const gatePanels = instanced(gatePanelModel(), gateBodyMat, GATE_CAP * 4, true)
+  const gateHeaders = instanced(gateHeaderModel(), gateBodyMat, GATE_CAP, true)
+  const gateMeshes = [gateFrames, gatePanels, gateHeaders]
   interface GateState {
     hp: number
     hit: number
@@ -163,7 +183,8 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
   const gateState = new Map<string, GateState>()
   const dead = new T.Color(0.32, 0.3, 0.3)
 
-  function drawGate(g: Gate, i: number, time: number) {
+  /** Damage and collapse clocks of a gate, kept even while it is off screen. */
+  function trackGate(g: Gate, time: number) {
     const key = `${g.x}:${g.z}`
     let s = gateState.get(key)
     if (!s) {
@@ -175,6 +196,11 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
     if (g.hp <= 0 && s.dead === Infinity) s.dead = time
     if (g.hp > 0) s.dead = Infinity
     s.hp = g.hp
+    return s
+  }
+
+  /** `i` is the gate's index (seeds its wobble), `slot` its instance. */
+  function drawGate(g: Gate, s: GateState, i: number, slot: number, time: number) {
     const frac = g.maxHp > 0 ? clamp01(g.hp / g.maxHp) : 0
     const fall = s.dead === Infinity ? 0 : clamp01((time - s.dead) / COLLAPSE)
     const shake = Math.max(0, 1 - (time - s.hit) / 0.3) * 0.06
@@ -188,8 +214,8 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
 
     tmpL.copy(base)
     if (fall > 0) tmpL.multiply(mat(0, -0.12 * fall, 0, 0, 0, 0, 1, 1 - 0.04 * fall, 1))
-    gateFrames.setMatrixAt(i, tmpL)
-    gateFrames.setColorAt(i, tint)
+    gateFrames.setMatrixAt(slot, tmpL)
+    gateFrames.setColorAt(slot, tint)
 
     for (let p = 0; p < 4; p++) {
       const seed = hash(i * 7 + p + g.x * 0.13 + g.z * 0.71)
@@ -221,16 +247,16 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
           (seed - 0.5) * 0.25 * k,
         )
       }
-      gatePanels.setMatrixAt(i * 4 + p, tmpL.copy(base).multiply(local))
-      gatePanels.setColorAt(i * 4 + p, tint)
+      gatePanels.setMatrixAt(slot * 4 + p, tmpL.copy(base).multiply(local))
+      gatePanels.setColorAt(slot * 4 + p, tint)
     }
 
     const hk = fall * fall
     tmpL
       .copy(base)
       .multiply(mat(Math.sin(time * 60) * shake, 3.15 - 2.85 * hk, 0.4 * hk, 0.35 * hk, 0, 0.12 * hk))
-    gateHeaders.setMatrixAt(i, tmpL)
-    gateHeaders.setColorAt(i, tint)
+    gateHeaders.setMatrixAt(slot, tmpL)
+    gateHeaders.setColorAt(slot, tint)
 
     if (fall > 0) return
     // hp strip on both faces of the header and light slots on the pylons
@@ -238,7 +264,7 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
     const flick = frac < 0.3 ? 0.55 + 0.45 * Math.sign(Math.sin(time * 23 + i)) : 1
     hot.multiplyScalar(2.4 * flick)
     const len = 7.4 * frac
-    for (const z of [-0.33, 0.33]) {
+    for (const z of FACES) {
       bars.push(
         tmpL.copy(base).multiply(mat(0, 3.05, z, 0, 0, 0, 7.4, 0.13, 0.03)),
         tmpC.setRGB(0.08, 0.05, 0.03),
@@ -248,14 +274,14 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
           tmpL.copy(base).multiply(mat(-3.7 + len / 2, 3.05, z * 1.01, 0, 0, 0, len, 0.11, 0.035)),
           hot,
         )
-      for (const x of [-3.76, 3.76])
+      for (const x of SLOTS_X)
         bars.push(tmpL.copy(base).multiply(mat(x, 1.8, z * 1.0, 0, 0, 0, 0.07, 2.6, 0.05)), hot)
-      for (const x of [-4.15, 4.15])
+      for (const x of PYLONS_X)
         bars.push(tmpL.copy(base).multiply(mat(x, 3.2, z * 2.02, 0, 0, 0, 0.4, 0.08, 0.03)), hot)
     }
     // pylon warning beacons pulse on top
     const pulse = 0.5 + 0.5 * Math.sin(time * 5 + i)
-    for (const x of [-4.15, 4.15])
+    for (const x of PYLONS_X)
       bars.push(
         tmpL.copy(base).multiply(mat(x, 4.2, 0.3, 0, time * 3, 0, 0.16, 0.12, 0.16)),
         tmpC.copy(hot).multiplyScalar(0.6 + pulse),
@@ -312,6 +338,8 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
           depthWrite: false,
           toneMapped: false,
           side: T.DoubleSide,
+          // additive and depth-free: one pass draws both sides as two would
+          forceSinglePass: true,
         }),
       )
       const beam = add(keep(new T.CylinderGeometry(0.05, 0.22, 1, 8, 1, true).translate(0, 0.5, 0)), uplink)
@@ -435,6 +463,8 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
       depthWrite: false,
       toneMapped: false,
       side: T.DoubleSide,
+      // additive and depth-free: one pass draws both sides as two would
+      forceSinglePass: true,
     }),
   )
   beacon.add(shadow(new T.Mesh(bg.body, bodyMat)), new T.Mesh(bg.glow, beaconGlow))
@@ -454,7 +484,13 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
   let last = -1
   let disposed = false
 
-  function update(ex: Expedition | undefined, time: number, pilot?: Point, ending = false) {
+  function update(
+    ex: Expedition | undefined,
+    time: number,
+    pilot?: Point,
+    ending = false,
+    visible?: (x: number, z: number, radius: number) => boolean,
+  ) {
     if (disposed) return
     const dt = last < 0 ? 0 : Math.min(0.1, Math.max(0, time - last))
     last = time
@@ -509,6 +545,8 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
     for (const k of DROP_KINDS) {
       const set = dropMeshes[k]
       set.body.count = set.glow.count = set.n
+      // Empty batches skip their draws in both passes.
+      set.body.visible = set.glow.visible = set.n > 0
       set.body.instanceMatrix.needsUpdate = set.glow.instanceMatrix.needsUpdate = true
     }
     for (const id of dropBorn.keys()) if (!seen.has(id)) dropBorn.delete(id)
@@ -516,12 +554,18 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
     // gates
     for (const s of gateState.values()) s.used = false
     const gates = ex?.gates ?? []
-    const gn = Math.min(GATE_CAP, gates.length)
-    for (let i = 0; i < gn; i++) drawGate(gates[i]!, i, time)
+    let gn = 0
+    for (let i = 0; i < gates.length && gn < GATE_CAP; i++) {
+      const gate = gates[i]!
+      const s = trackGate(gate, time)
+      // Off screen: the clocks run, nothing is drawn.
+      if (!visible || visible(gate.x, gate.z, 5)) drawGate(gate, s, i, gn++, time)
+    }
     for (const [k, s] of gateState) if (!s.used) gateState.delete(k)
-    for (const m of [gateFrames, gateHeaders]) m.count = gn
+    gateFrames.count = gateHeaders.count = gn
     gatePanels.count = gn * 4
-    for (const m of [gateFrames, gatePanels, gateHeaders]) {
+    for (const m of gateMeshes) {
+      m.visible = gn > 0
       m.instanceMatrix.needsUpdate = true
       if (m.instanceColor) m.instanceColor.needsUpdate = true
     }
@@ -625,11 +669,22 @@ export function createObjects(scene: T.Scene, high: boolean): Objects {
     bars.end()
   }
 
+  // One hidden view of each kind, kept for the whole mission, so the renderer links
+  // their programs before play rather than when the first one appears.
+  const primers = (['hack', 'defend', 'destroy'] as const).map((kind) => buildObjective(kind))
+  const turretPrimer = buildTurret(0, 0).root
+  for (const v of primers) {
+    v.group.name = 'objective:primer'
+    v.group.visible = false
+  }
+  turretPrimer.visible = false
+
   return {
     update,
     dispose() {
       if (disposed) return
       disposed = true
+      for (const v of primers) v.dispose()
       for (const v of objViews) v.dispose()
       objViews.length = 0
       turretViews.clear()
