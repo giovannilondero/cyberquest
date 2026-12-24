@@ -231,8 +231,13 @@ function* buildJob(stage: Stage, sync: boolean): Job<Parts> {
     report(0.65, 'shaders')
     yield
     if (!sync)
-      parts.warmed = yield* warmJob(renderer, scene, camera, parts.composer, (f) =>
-        report(0.65 + 0.33 * f, 'shaders'),
+      parts.warmed = yield* warmJob(
+        renderer,
+        scene,
+        camera,
+        parts.composer,
+        (f) => report(0.65 + 0.33 * f, 'shaders'),
+        () => (stage.pace === FOREGROUND ? Infinity : 8),
       )
     complete = true
     return parts as Parts

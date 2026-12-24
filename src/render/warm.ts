@@ -199,6 +199,9 @@ export function* warmJob(
   camera: T.Camera,
   composer: EffectComposer | null,
   progress: (fraction: number) => void = () => {},
+  /** Most programs left compiling at once. A background warm keeps this low so that
+   * cancelling it, or a synchronous GL query elsewhere, never waits on a long queue. */
+  inFlight: () => number = () => Infinity,
 ): Job<Warmed> {
   const owned: T.Material[] = []
   const quad = new T.BufferGeometry()
@@ -207,15 +210,32 @@ export function* warmJob(
   // Any render target selects the same program variant (linear output, no tone
   // mapping) as the composer's buffers and the shadow maps.
   const offscreen = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType })
-  const compiled = new Set<T.Material>()
+  const programs = new Set<Program>()
+  const pending = new Set<Program>()
   // Another world may draw between slices: restore the target after every batch.
   const compile = (object: T.Object3D, target: T.WebGLRenderTarget | null, into: T.Scene = scene) => {
     const previous = renderer.getRenderTarget()
     renderer.setRenderTarget(target)
     try {
-      for (const m of renderer.compile(object, camera, into)) compiled.add(m)
+      for (const m of renderer.compile(object, camera, into)) {
+        const entry = renderer.properties.get(m) as { programs?: Map<string, Program> }
+        for (const p of entry.programs?.values() ?? [])
+          if (!programs.has(p)) {
+            programs.add(p)
+            pending.add(p)
+          }
+      }
     } finally {
       renderer.setRenderTarget(previous)
+    }
+  }
+  // Waits (without blocking) until fewer than `limit` programs are still compiling.
+  function* settle(limit: number): Job<void> {
+    const deadline = performance.now() + 8000
+    for (;;) {
+      for (const p of pending) if (p.isReady()) pending.delete(p)
+      if (pending.size < Math.max(1, limit) || performance.now() > deadline) return
+      yield new Promise((resolve) => setTimeout(resolve, 8))
     }
   }
   try {
@@ -236,12 +256,14 @@ export function* warmJob(
     const total = list.length + parents.length + 4
     let done = 0
     for (const unit of list) {
+      yield* settle(inFlight())
       compile(unit, sceneTarget)
       progress(0.2 + (++done / total) * 0.5)
       yield
     }
     for (const parent of parents) {
       const children = parent.children
+      yield* settle(inFlight())
       parent.children = []
       try {
         compile(parent, sceneTarget)
@@ -256,6 +278,7 @@ export function* warmJob(
       scene.fog = null
       try {
         for (const proxy of shadowCasters(scene, owned)) {
+          yield* settle(inFlight())
           compile(proxy, offscreen)
           yield
         }
@@ -271,24 +294,15 @@ export function* warmJob(
         [screen, null],
       ] as const)
         for (const material of set) {
+          yield* settle(inFlight())
           compile(new T.Mesh(quad, material), target, empty)
           yield
         }
     }
     progress(0.7)
 
-    const programs = new Set<Program>()
-    for (const m of compiled) {
-      const entry = renderer.properties.get(m) as { programs?: Map<string, Program> }
-      for (const p of entry.programs?.values() ?? []) programs.add(p)
-    }
     // Wait for the driver without blocking on it (KHR_parallel_shader_compile).
-    const pending = new Set(programs)
-    const deadline = performance.now() + 8000
-    while (pending.size && performance.now() < deadline) {
-      for (const p of pending) if (p.isReady()) pending.delete(p)
-      if (pending.size) yield new Promise((resolve) => setTimeout(resolve, 8))
-    }
+    yield* settle(0)
     progress(0.8)
     // First use: error check and uniform/attribute introspection, one program per slice.
     let n = 0
