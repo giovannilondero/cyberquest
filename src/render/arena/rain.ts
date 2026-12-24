@@ -639,7 +639,7 @@ totalEmissiveRadiance = vec3(1., .5, .1) * (2. + 22. * lobe);`,
   const beamMat = new THREE.ShaderMaterial({
     uniforms: { uFogDensity: ctx.uFogDensity },
     vertexShader: /* glsl */ `varying float vT; varying float vD; void main(){ vT = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.); vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: /* glsl */ `uniform float uFogDensity; varying float vT; varying float vD; void main(){ float a = pow(vT, 2.2) * .22 * exp(-uFogDensity * uFogDensity * vD * vD); gl_FragColor = vec4(vec3(1., .5, .12) * a, 1.); }`,
+    fragmentShader: /* glsl */ `uniform float uFogDensity; varying float vT; varying float vD; void main(){ float a = pow(max(vT, 0.), 2.2) * .22 * exp(-uFogDensity * uFogDensity * vD * vD); gl_FragColor = vec4(vec3(1., .5, .12) * a, 1.); }`,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
