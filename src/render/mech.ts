@@ -7,6 +7,7 @@ import { plate, type Models } from './baku.ts'
 // and materials/textures are shared by every instance (ref-counted, released by
 // `dispose`).
 import * as THREE from 'three'
+import { finish, type Job } from './slice.ts'
 import * as body from './mech/body.ts'
 import { solveTwoBone, twoBoneResult } from './mech/ik.ts'
 import { Kit, decal, SLOTS, type Part } from './mech/kit.ts'
@@ -168,10 +169,15 @@ function part(seed: number, fn: (kit: Kit) => void): Part {
 }
 
 function buildBlueprint(cfg: Config, models?: Models): Blueprint {
+  return finish(blueprintJob(cfg, models))
+}
+
+/** Builds the blueprint one part per step, in the same order and with the same seeds. */
+function* blueprintJob(cfg: Config, models?: Models): Job<Blueprint> {
   const parts = new Map<string, Part>()
-  let seed = 1
+  const todo: [string, (kit: Kit) => void][] = []
   const add = (name: string, fn: (kit: Kit) => void): void => {
-    parts.set(name, part(seed++, fn))
+    todo.push([name, fn])
   }
   add('pelvis', (k) => {
     body.pelvis(k, cfg)
@@ -240,6 +246,12 @@ function buildBlueprint(cfg: Config, models?: Models): Blueprint {
     add(`mountBase${i}`, (k) => mountBase(k, cfg, i))
     add(`mountArm${i}`, (k) => mountArm(k, cfg, l, i))
   })
+  let seed = 1
+  for (const [name, fn] of todo) {
+    yield
+    parts.set(name, part(seed++, fn))
+  }
+  yield
   const flashes = WEAPONS.map((spec) => flashGeometry(flashColor(cfg, spec), spec.flashSize))
   return { parts, flashes }
 }
@@ -263,6 +275,18 @@ function acquireBlueprint(cfg: Config, models?: Models): Blueprint {
   }
   entry.refs++
   return entry.bp
+}
+
+/**
+ * Builds and caches the blueprint `createMech` will need, in time slices. A
+ * blueprint no mech takes stays cached (at most one per legs/armor/accent).
+ */
+export function* prepareMech(legs: Legs, armor: Armor, accent: number, models?: Models): Job<void> {
+  const cfg = config(legs, armor, accent)
+  const key = `${cfg.legs}|${cfg.armor}|${cfg.accent}`
+  if (cache(models).has(key)) return
+  const bp = yield* blueprintJob(cfg, models)
+  if (!cache(models).has(key)) cache(models).set(key, { bp, refs: 0 })
 }
 
 function releaseBlueprint(cfg: Config, models?: Models): void {

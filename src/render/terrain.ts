@@ -2,11 +2,12 @@ import * as T from 'three'
 import type { Mission } from '../mission.ts'
 import { type Ctx, mulberry32 } from './arena/common.ts'
 import { buildAtmosphere } from './terrain/atmos.ts'
-import { buildDetails } from './terrain/details.ts'
-import { analyse } from './terrain/field.ts'
-import { weatheringStage, buildLandmarks, landmarkClear, planLandmarks } from './terrain/landmarks.ts'
-import { buildProps, propMaterial } from './terrain/props.ts'
-import { buildSurface, heightFn } from './terrain/surface.ts'
+import { detailsJob } from './terrain/details.ts'
+import { analyseJob } from './terrain/field.ts'
+import { weatheringStage, landmarksJob, landmarkClear, planJob } from './terrain/landmarks.ts'
+import { propsJob, propMaterial } from './terrain/props.ts'
+import { surfaceJob, heightFn } from './terrain/surface.ts'
+import { finish, type Job } from './slice.ts'
 import { theme } from './terrain/theme.ts'
 import { bakeStaticShadows } from './shadow-proxy.ts'
 import { freezeStatic } from './static.ts'
@@ -27,6 +28,11 @@ export interface Terrain {
  * `accent` optionally overrides the element colour (e.g. `elements[mission.element].color`).
  */
 export function createTerrain(scene: T.Scene, mission: Mission, high: boolean, accent?: string): Terrain {
+  return finish(terrainJob(scene, mission, high, accent))
+}
+
+/** `createTerrain` as a resumable job (see slice.ts). Disposes what it built when cancelled. */
+export function* terrainJob(scene: T.Scene, mission: Mission, high: boolean, accent?: string): Job<Terrain> {
   const prevFog = scene.fog
   const prevBg = scene.background
   const root = new T.Group()
@@ -47,44 +53,10 @@ export function createTerrain(scene: T.Scene, mission: Mission, high: boolean, a
     rng: mulberry32(seed),
   }
   const th = theme(mission.map, mission.element, accent)
-  const field = analyse(mission)
-  const height = heightFn(field, th)
-  buildAtmosphere(ctx, field, th)
-  buildSurface(ctx, field, th)
-  const sites = planLandmarks(mission, field, th, height, high)
-  const propMat = propMaterial(ctx, th)
-  buildProps(ctx, field, th, height, landmarkClear(sites), propMat)
-  buildLandmarks(ctx, sites, th, height, propMat, weatheringStage(mission))
-  buildDetails(ctx, mission)
-  const fog = new T.FogExp2(ctx.uFogColor.value.getHex(), ctx.uFogDensity.value)
-  fog.color = ctx.uFogColor.value
-  scene.fog = fog
-  scene.background = ctx.uFogColor.value
-  for (const u of ctx.updaters) u(0, 0, 0)
-  // The ground and the props, the heaviest scenery, are culled in 16 m tiles rather than
-  // the 32 m chunks they are built in, so the camera draws less of what it cannot see.
-  const heavy: T.Mesh[] = []
-  root.traverse((o) => {
-    if ((o as T.Mesh).isMesh && (o.name === 'terrain:chunk' || o.name === 'terrain:props'))
-      heavy.push(o as T.Mesh)
-  })
-  // Each 32 m block keeps its tiles in one group: a block out of view is skipped whole,
-  // and the renderer only tests the tiles of the blocks around the camera.
-  const box = new T.Box3()
-  const blocks = heavy.map((mesh) => {
-    const group = tileMesh(mesh, 16)
-    box.setFromObject(group)
-    const { min, max } = box
-    const radius = Math.hypot(max.x - min.x, max.z - min.z) / 2
-    return { group, x: (min.x + max.x) / 2, z: (min.z + max.z) / 2, radius }
-  })
-  // Static casters draw into the shadow map through merged proxies; rotors spin.
-  const rotor = (o: T.Object3D) => o.name === 'terrain:landmark-rotor'
-  if (high) bakeStaticShadows(root, rotor, 16)
-  freezeStatic(root, rotor)
-
+  let fog: T.FogExp2 | undefined
   let disposed = false
-  return {
+  const blocks: Array<{ group: T.Object3D; x: number; z: number; radius: number }> = []
+  const terrain: Terrain = {
     cull(visible) {
       for (const b of blocks) b.group.visible = visible(b.x, b.z, b.radius)
     },
@@ -115,9 +87,54 @@ export function createTerrain(scene: T.Scene, mission: Mission, high: boolean, a
         mat.dispose()
       }
       for (const t of textures) t.dispose()
-      if (scene.fog === fog) scene.fog = prevFog
+      if (fog && scene.fog === fog) scene.fog = prevFog
       if (scene.background === ctx.uFogColor.value) scene.background = prevBg
       ctx.updaters.length = 0
     },
+  }
+  let built = false
+  try {
+    const field = yield* analyseJob(mission)
+    const height = heightFn(field, th)
+    buildAtmosphere(ctx, field, th)
+    yield* surfaceJob(ctx, field, th)
+    const sites = yield* planJob(mission, field, th, height, high)
+    const propMat = propMaterial(ctx, th)
+    yield* propsJob(ctx, field, th, height, landmarkClear(sites), propMat)
+    yield* landmarksJob(ctx, sites, th, height, propMat, weatheringStage(mission))
+    yield* detailsJob(ctx, mission)
+    fog = new T.FogExp2(ctx.uFogColor.value.getHex(), ctx.uFogDensity.value)
+    fog.color = ctx.uFogColor.value
+    scene.fog = fog
+    scene.background = ctx.uFogColor.value
+    for (const u of ctx.updaters) u(0, 0, 0)
+    yield
+    // The ground and the props, the heaviest scenery, are culled in 16 m tiles rather than
+    // the 32 m chunks they are built in, so the camera draws less of what it cannot see.
+    const heavy: T.Mesh[] = []
+    root.traverse((o) => {
+      if ((o as T.Mesh).isMesh && (o.name === 'terrain:chunk' || o.name === 'terrain:props'))
+        heavy.push(o as T.Mesh)
+    })
+    // Each 32 m block keeps its tiles in one group: a block out of view is skipped whole,
+    // and the renderer only tests the tiles of the blocks around the camera.
+    const box = new T.Box3()
+    for (const mesh of heavy) {
+      const group = tileMesh(mesh, 16)
+      box.setFromObject(group)
+      const { min, max } = box
+      const radius = Math.hypot(max.x - min.x, max.z - min.z) / 2
+      blocks.push({ group, x: (min.x + max.x) / 2, z: (min.z + max.z) / 2, radius })
+      yield
+    }
+    // Static casters draw into the shadow map through merged proxies; rotors spin.
+    const rotor = (o: T.Object3D) => o.name === 'terrain:landmark-rotor'
+    if (high) bakeStaticShadows(root, rotor, 16)
+    yield
+    freezeStatic(root, rotor)
+    built = true
+    return terrain
+  } finally {
+    if (!built) terrain.dispose()
   }
 }

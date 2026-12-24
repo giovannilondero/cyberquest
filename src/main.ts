@@ -19,6 +19,7 @@ import { createAudio } from './audio/index.ts'
 import { getMission } from './campaign.ts'
 import type { Command, Run } from './game.ts'
 import type { startSession } from './session.ts'
+import type { Phase } from './render/world.ts'
 
 mountIcons()
 const scene = livingTitle(get('cover'))
@@ -138,6 +139,14 @@ async function hangar(done: () => void) {
     if (request === loading) fail(e)
   }
 }
+/** Deploy card labels for the world's preparation phases. */
+const phases: Record<Phase, string> = {
+  textures: 'Verniciatura delle corazze',
+  terrain: 'Costruzione del settore',
+  models: 'Assemblaggio dei mech',
+  shaders: 'Calibrazione dei sensori',
+  frame: 'Accensione dei sistemi',
+}
 function start(
   create: typeof startSession,
   models: Awaited<typeof assets>,
@@ -158,6 +167,8 @@ function start(
   try {
     session = create({
       ready: reveal,
+      // The world is staged in time slices (or was staged on the menu): show its real progress.
+      progress: (fraction, phase) => card.progress(0.56 + 0.42 * fraction, phases[phase]),
       models,
       run,
       id,
@@ -188,7 +199,6 @@ function start(
         }
       },
     })
-    card.progress(0.86, 'Accensione dei sistemi')
   } catch (e) {
     clearTimeout(fallback)
     fail(e)
@@ -208,8 +218,8 @@ function mission(run: Run, squad = 1, leave?: () => void) {
 }
 async function build(card: Deploy) {
   await card.shown
-  card.progress(0.6, 'Costruzione del settore')
-  // Let the label and the creeping bar reach the compositor before the long task.
+  card.progress(0.56, 'Costruzione del settore')
+  // Let the label and the creeping bar reach the compositor before the session starts.
   await painted()
 }
 async function solo() {
@@ -291,6 +301,10 @@ async function lobby(code: string) {
     if (request === loading) fail(e)
   }
 }
+// Prepare the selected mission's world while the player is on the selection screen.
+function prewarm() {
+  void Promise.all([import('./render/prewarm.ts'), assets]).then(([m, models]) => m.prewarm(profile, models))
+}
 function choose(team: boolean) {
   loading++
   mapSelect(
@@ -299,7 +313,9 @@ function choose(team: boolean) {
     team ? backTo(coop) : toHome,
     forward(() => hangar(backTo(() => choose(team)))),
     team ? forward(() => lobby('')) : solo,
+    prewarm,
   )
+  prewarm()
 }
 function coop() {
   dispose()

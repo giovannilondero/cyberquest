@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Job } from '../slice.ts'
 import { tileMesh } from './tiles.ts'
 import {
   type Ctx,
@@ -8,7 +9,7 @@ import {
   addRim,
   addSun,
   fbm2,
-  heightfield,
+  heightfieldJob,
   instanced,
   jitter,
   particles,
@@ -194,10 +195,11 @@ totalEmissiveRadiance += vec3(1., .35, .1) * glassy * pow(max(vWN.y, 0.), 6.) * 
   tileMesh(mesh)
 }
 
-export function buildLava(ctx: Ctx): void {
+export function* buildLava(ctx: Ctx): Job<void> {
   ctx.uFogColor.value.setRGB(0.07, 0.03, 0.022)
   ctx.uFogDensity.value = 0.0105
 
+  yield
   /* ------------------------------------------------------------ lights */
   ctx.root.add(new THREE.HemisphereLight(0x4a2a22, 0xff4a10, 0.42))
   addSun(ctx, 0xffb486, 1.3, new THREE.Vector3(0.35, 1, -0.6))
@@ -232,6 +234,7 @@ export function buildLava(ctx: Ctx): void {
     })
   })
 
+  yield
   /* ----------------------------------------------------------- terrain */
   const terrainMat = patch(
     new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, envMapIntensity: 0.25 }),
@@ -300,12 +303,13 @@ totalEmissiveRadiance += vec3(.9, .18, .02) * nearC * live * inA * (.03 + .1 * p
     },
   )
   const step = ctx.high ? 0.5 : 0.8
-  const terrain = new THREE.Mesh(heightfield(-80, 80, -95, 50, step, lavaHeight), terrainMat)
+  const terrain = new THREE.Mesh(yield* heightfieldJob(-80, 80, -95, 50, step, lavaHeight), terrainMat)
   terrain.receiveShadow = true
   terrain.castShadow = true
   ctx.root.add(terrain)
   tileMesh(terrain)
 
+  yield
   /* --------------------------------------------------------------- lava */
   const lavaMat = new THREE.ShaderMaterial({
     uniforms: { uTime: ctx.uTime, uFogColor: ctx.uFogColor, uFogDensity: ctx.uFogDensity },
@@ -335,6 +339,7 @@ ${GLSL_NOISE_BASE}
   )
   ctx.root.add(lava)
 
+  yield
   /* -------------------------------------------------------------- rocks */
   const rockMat = patch(
     new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0 }),
@@ -353,6 +358,7 @@ float cr = 1. - smoothstep(0., .05, vr.y);
 totalEmissiveRadiance += vec3(1., .3, .05) * (heat * (.5 + 1.8 * cr) + cr * .12) * (.7 + .3 * sin(uTime * 1.6 + vIO.x));`,
     },
   )
+  yield
   // boulders
   const boulderGeo = jitter(new THREE.IcosahedronGeometry(1, 2), 0.55, 1.3, 3)
   const r = ctx.rng
@@ -370,6 +376,7 @@ totalEmissiveRadiance += vec3(1., .3, .05) * (heat * (.5 + 1.8 * cr) + cr * .12)
       rx: (r() - 0.5) * 0.4,
     }
   })
+  yield
   // rim rocks hugging the island edge (border definition)
   for (let i = 0; i < (ctx.high ? 110 : 60); i++) {
     const t = r() * 2 * (HX * 2 + HZ * 2)
@@ -402,6 +409,7 @@ totalEmissiveRadiance += vec3(1., .3, .05) * (heat * (.5 + 1.8 * cr) + cr * .12)
   }
   instanced(ctx, boulderGeo, rockMat, boulders, { cast: true, receive: true })
 
+  yield
   // basalt column clusters
   const colGeo = new THREE.CylinderGeometry(0.5, 0.52, 1, 6, 1).translate(0, 0.5, 0)
   const cols: Array<{ x: number; y: number; z: number; s: THREE.Vector3; ry: number }> = []
@@ -430,6 +438,7 @@ totalEmissiveRadiance += vec3(1., .3, .05) * (heat * (.5 + 1.8 * cr) + cr * .12)
   }
   instanced(ctx, colGeo, rockMat, cols, { cast: true, receive: true })
 
+  yield
   // obsidian spires behind the arena
   const spireGeo = jitter(new THREE.ConeGeometry(1, 1, 7, 3).translate(0, 0.5, 0), 0.25, 2.5, 7)
   const spires = scatter(
@@ -457,6 +466,7 @@ totalEmissiveRadiance += vec3(1., .3, .05) * (heat * (.5 + 1.8 * cr) + cr * .12)
 
   lavaFloor(ctx)
 
+  yield
   /* ------------------------------------------------------------ atmos */
   particles(ctx, {
     count: ctx.high ? 900 : 380,
@@ -495,6 +505,7 @@ totalEmissiveRadiance += vec3(1., .3, .05) * (heat * (.5 + 1.8 * cr) + cr * .12)
     jitter: 1.2,
     additive: false,
   })
+  yield
   // faint heat haze glow over the moat
   particles(ctx, {
     count: ctx.high ? 90 : 40,

@@ -19,6 +19,17 @@ const bloom: Record<Biome, readonly [strength: number, radius: number, threshold
 }
 
 /**
+ * Multisample count of the HDR target, per GL context: the query is synchronous and
+ * can wait for the driver (100 ms or more while shaders compile in the background).
+ */
+const sampleCounts = new WeakMap<WebGL2RenderingContext, number>()
+
+export interface Post {
+  readonly composer: EffectComposer
+  readonly grade: GradePass
+}
+
+/**
  * High profile chain: scene into a multisampled HDR target, bloom in place,
  * then one grade pass to the canvas. Returns null without float targets.
  */
@@ -28,7 +39,7 @@ export function postprocess(
   camera: T.Camera,
   biome: Biome,
   reduced: { readonly matches: boolean },
-) {
+): Post | null {
   // The scene is drawn into the composer, not the canvas. Request samples
   // on the actual HDR target and respect the driver's per-format limit.
   const gl = renderer.getContext() as WebGL2RenderingContext
@@ -37,8 +48,12 @@ export function postprocess(
     !renderer.extensions.has('EXT_color_buffer_half_float')
   )
     return null
-  const supported: Int32Array = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) ?? []
-  const samples = Math.max(0, ...Array.from(supported).filter((n) => n <= 4))
+  let samples = sampleCounts.get(gl)
+  if (samples === undefined) {
+    const supported: Int32Array = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) ?? []
+    samples = Math.max(0, ...Array.from(supported).filter((n) => n <= 4))
+    sampleCounts.set(gl, samples)
+  }
   const composer = new EffectComposer(
     renderer,
     new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples }),

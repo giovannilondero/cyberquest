@@ -2,6 +2,7 @@ import * as T from 'three'
 import { type Ctx, fbm2, patch, smooth } from '../arena/common.ts'
 import type { Field } from './field.ts'
 import type { Theme } from './theme.ts'
+import { finish, type Job } from '../slice.ts'
 
 export const CHUNK = 32
 
@@ -237,6 +238,11 @@ float tH = mix(hW, hF, fl);
 `
 
 export function buildSurface(ctx: Ctx, field: Field, th: Theme): void {
+  finish(surfaceJob(ctx, field, th))
+}
+
+/** `buildSurface` as a resumable job (see slice.ts): it pauses between rows of vertices. */
+export function* surfaceJob(ctx: Ctx, field: Field, th: Theme): Job {
   const h = heightFn(field, th)
   const step = ctx.high ? 0.6 : 1.1
   const defines: Record<string, string> = { [`B_${th.biome.toUpperCase()}`]: '' }
@@ -270,7 +276,8 @@ export function buildSurface(ctx: Ctx, field: Field, th: Theme): void {
       const sdA = new Float32Array(count)
       const v = new T.Vector3()
       let k = 0
-      for (let j = 0; j <= nz; j++)
+      for (let j = 0; j <= nz; j++) {
+        yield
         for (let i = 0; i <= nx; i++) {
           const x = cx + ((x1 - cx) * i) / nx
           const z = cz + ((z1 - cz) * j) / nz
@@ -286,6 +293,7 @@ export function buildSurface(ctx: Ctx, field: Field, th: Theme): void {
           sdA[k] = field.sdAt(x, z)
           k++
         }
+      }
       const idx: number[] = []
       for (let j = 0; j < nz; j++)
         for (let i = 0; i < nx; i++) {

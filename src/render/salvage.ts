@@ -636,6 +636,9 @@ export function createSalvage(scene: T.Scene, map: Biome, high: boolean): Salvag
     sites.set(kind, s)
     return s
   }
+  // Built up front and hidden, so their materials compile with the world
+  // instead of when the first incident appears.
+  for (const kind of Object.keys(INCIDENT_COLORS) as SiteKind[]) siteFor(kind).group.visible = false
   let siteState: Incident['state'] | undefined
   let siteChangedAt = 0
   let siteKey = ''

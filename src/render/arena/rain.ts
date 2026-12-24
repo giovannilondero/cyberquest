@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Job } from '../slice.ts'
 import { tileMesh } from './tiles.ts'
 import { type Ctx, HX, HZ, addRim, addSun, instanced, merge, particles, patch } from './common.ts'
 import { AUX_FRAG_HEAD, AUX_VERT, AUX_VERT_HEAD, Bake, clump } from './ground.ts'
@@ -218,11 +219,12 @@ if (kind == 3.) {
   tileMesh(mesh)
 }
 
-export function buildRain(ctx: Ctx): void {
+export function* buildRain(ctx: Ctx): Job<void> {
   ctx.uFogColor.value.setRGB(0.035, 0.045, 0.07)
   ctx.uFogDensity.value = 0.0105
   const uFlash = { value: 0 }
 
+  yield
   /* ------------------------------------------------------------ lights */
   const hemi = new THREE.HemisphereLight(0x34446a, 0x120d14, 0.55)
   ctx.root.add(hemi)
@@ -266,6 +268,7 @@ export function buildRain(ctx: Ctx): void {
     })
   })
 
+  yield
   /* ------------------------------------------------------------- floor */
   const floorMat = patch(
     new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, envMapIntensity: 0.2 }),

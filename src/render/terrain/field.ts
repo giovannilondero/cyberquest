@@ -1,4 +1,5 @@
 import { TILE, type Mission } from '../../mission.ts'
+import { finish, type Job } from '../slice.ts'
 
 /**
  * Rasterised analysis of a mission grid. Every sample knows its signed distance to the
@@ -28,6 +29,11 @@ export interface Field {
 export const MARGIN = 30
 
 export function analyse(mission: Mission, res = 0.5): Field {
+  return finish(analyseJob(mission, res))
+}
+
+/** `analyse` as a resumable job (see slice.ts): it pauses between passes. */
+export function* analyseJob(mission: Mission, res = 0.5): Job<Field> {
   const grid = mission.grid
   const rows = grid.length
   const cols = Math.max(1, ...grid.map((r) => r.length))
@@ -45,12 +51,15 @@ export function analyse(mission: Mission, res = 0.5): Field {
   }
   const n = nx * nz
   const solid = new Uint8Array(n)
-  for (let j = 0; j < nz; j++)
+  for (let j = 0; j < nz; j++) {
+    if (j % 16 === 0) yield
     for (let i = 0; i < nx; i++) {
       const x = x0 + i * res
       const z = z0 + j * res
       solid[j * nx + i] = solidCell(Math.round(x / TILE), Math.round(z / TILE)) ? 1 : 0
     }
+  }
+  yield
   // Two-pass chamfer distance transforms (to floor for solid samples, to solid for floor samples).
   const INF = 1e9
   const toFloor = new Float32Array(n)
@@ -62,7 +71,9 @@ export function analyse(mission: Mission, res = 0.5): Field {
   const a = res
   const d = res * Math.SQRT2
   for (const f of [toFloor, toSolid]) {
-    for (let j = 0; j < nz; j++)
+    yield
+    for (let j = 0; j < nz; j++) {
+      if (j % 16 === 0) yield
       for (let i = 0; i < nx; i++) {
         const k = j * nx + i
         let v = f[k]!
@@ -74,7 +85,10 @@ export function analyse(mission: Mission, res = 0.5): Field {
         }
         f[k] = v
       }
-    for (let j = nz - 1; j >= 0; j--)
+    }
+    yield
+    for (let j = nz - 1; j >= 0; j--) {
+      if (j % 16 === 0) yield
       for (let i = nx - 1; i >= 0; i--) {
         const k = j * nx + i
         let v = f[k]!
@@ -86,13 +100,16 @@ export function analyse(mission: Mission, res = 0.5): Field {
         }
         f[k] = v
       }
+    }
   }
+  yield
   const sd = new Float32Array(n)
   for (let k = 0; k < n; k++)
     sd[k] = solid[k] ? Math.min(toFloor[k]!, 200) - res / 2 : -(Math.min(toSolid[k]!, 200) - res / 2)
   // North clearance: running distance since the last walkable sample, then widened by ±1 m.
   const raw = new Float32Array(n)
   for (let i = 0; i < nx; i++) {
+    if (i % 16 === 0) yield
     let run = 200
     for (let j = 0; j < nz; j++) {
       const k = j * nx + i
@@ -100,9 +117,11 @@ export function analyse(mission: Mission, res = 0.5): Field {
       raw[k] = run
     }
   }
+  yield
   const north = new Float32Array(n)
   const w = Math.max(1, Math.round(1 / res))
-  for (let j = 0; j < nz; j++)
+  for (let j = 0; j < nz; j++) {
+    if (j % 16 === 0) yield
     for (let i = 0; i < nx; i++) {
       let m = 200
       for (let o = -w; o <= w; o++) {
@@ -111,6 +130,7 @@ export function analyse(mission: Mission, res = 0.5): Field {
       }
       north[j * nx + i] = m
     }
+  }
   const bilinear = (arr: Float32Array, x: number, z: number): number => {
     const fx = Math.min(nx - 1.001, Math.max(0, (x - x0) / res))
     const fz = Math.min(nz - 1.001, Math.max(0, (z - z0) / res))

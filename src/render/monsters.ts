@@ -308,19 +308,43 @@ function wrapAngle(a: number): number {
 
 // ----------------------------------------------------------------- facade ---
 
-export function createMonsters(scene: Scene, map: MonsterMap, models?: Models, mission?: number): Monsters {
+function rigFor(kind: MonsterKind, map: MonsterMap, models?: Models, mission?: number): Rig {
+  const special = guardian(mission)
+  return kind === 'boss'
+    ? special === 'forge'
+      ? forgeRig()
+      : special === 'eclipse'
+        ? eclipseRig()
+        : bossRig(map, models)
+    : mobRigs[kind](models)
+}
+
+/** Builds the rigs `createMonsters` needs one per step, so a caller can spread the work over time. */
+export function* monsterRigs(
+  map: MonsterMap,
+  models?: Models,
+  mission?: number,
+): Generator<void, Map<MonsterKind, Rig>, undefined> {
+  const rigs = new Map<MonsterKind, Rig>()
+  for (const kind of KINDS) {
+    yield
+    rigs.set(kind, rigFor(kind, map, models, mission))
+  }
+  return rigs
+}
+
+export function createMonsters(
+  scene: Scene,
+  map: MonsterMap,
+  models?: Models,
+  mission?: number,
+  rigs?: ReadonlyMap<MonsterKind, Rig>,
+): Monsters {
   const special = guardian(mission)
   const batches = new Map<MonsterKind, Batch>()
   const glow = new Map<MonsterKind, Color>()
   for (const kind of KINDS) {
-    const rig =
-      kind === 'boss'
-        ? special === 'forge'
-          ? forgeRig()
-          : special === 'eclipse'
-            ? eclipseRig()
-            : bossRig(map, models)
-        : mobRigs[kind](models)
+    const rig = rigs?.get(kind) ?? rigFor(kind, map, models, mission)
     const mat = createMonsterMaterial(map, kind, rig.detail)
     batches.set(kind, new Batch(scene, rig, mat, kind === 'boss' ? BOSS_CAP : MOB_CAP, kind))
     glow.set(kind, new Color(PALETTES[map].glow[kind]))

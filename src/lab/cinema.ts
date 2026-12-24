@@ -3,7 +3,7 @@
 // and the CPU, and grabs stills. `model-source/cinema.mjs` bundles this file
 // from two source trees (base and head) into one page so both renderers see
 // the exact same frames, interleaved, under the same machine load.
-import { createWorld } from '../render/world.ts'
+import { createWorld, releaseRenderer } from '../render/world.ts'
 import { readProfile } from '../profile.ts'
 import { decodeModels } from '../render/load-models.ts'
 import { groups, type Family, type Models, type Surface } from '../render/baku.ts'
@@ -22,7 +22,7 @@ export function make(run: Run, high: boolean, pack?: Models) {
   const canvas = document.createElement('canvas')
   const profile = readProfile()
   profile.quality = high ? 'high' : 'low'
-  const world = createWorld(canvas, run, run.pilots[0]!.id, profile, pack)
+  const world = createWorld(canvas, run, run.pilots[0]!.id, profile, pack, { sync: true })
   const gl = canvas.getContext('webgl2')!
   const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2')
   const pending: WebGLQuery[] = []
@@ -74,6 +74,7 @@ export function make(run: Run, high: boolean, pack?: Models) {
     },
     dispose() {
       world.dispose()
+      releaseRenderer(canvas)
     },
   }
 }

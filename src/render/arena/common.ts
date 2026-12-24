@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { finish, type Job } from '../slice.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 /** Playable rectangle (half extents around origin). */
@@ -49,6 +50,22 @@ function hash2(x: number, z: number): number {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453123
   return s - Math.floor(s)
 }
+// Direct-mapped memo of `hash2` on integer lattice points. Terrain queries are
+// spatially coherent, so most lattice corners repeat; the value is the same bits.
+const MEMO = 1 << 14
+const memoX = new Int32Array(MEMO)
+const memoZ = new Int32Array(MEMO)
+const memoV = new Float64Array(MEMO).fill(-1)
+function lattice(x: number, z: number): number {
+  if ((x | 0) !== x || (z | 0) !== z) return hash2(x, z)
+  const k = (Math.imul(x, 73856093) ^ Math.imul(z, 19349663)) & (MEMO - 1)
+  if (memoV[k]! >= 0 && memoX[k] === x && memoZ[k] === z) return memoV[k]!
+  const v = hash2(x, z)
+  memoX[k] = x
+  memoZ[k] = z
+  memoV[k] = v
+  return v
+}
 export function noise2(x: number, z: number): number {
   const ix = Math.floor(x)
   const iz = Math.floor(z)
@@ -56,10 +73,10 @@ export function noise2(x: number, z: number): number {
   const fz = z - iz
   const ux = fx * fx * (3 - 2 * fx)
   const uz = fz * fz * (3 - 2 * fz)
-  const a = hash2(ix, iz)
-  const b = hash2(ix + 1, iz)
-  const c = hash2(ix, iz + 1)
-  const d = hash2(ix + 1, iz + 1)
+  const a = lattice(ix, iz)
+  const b = lattice(ix + 1, iz)
+  const c = lattice(ix, iz + 1)
+  const d = lattice(ix + 1, iz + 1)
   return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz
 }
 export function fbm2(x: number, z: number, oct = 4): number {
@@ -129,35 +146,51 @@ export interface Patch {
   readonly post?: string
 }
 
-let patchSerial = 0
+const patchSources = new Map<string, number>()
 
 export function patch<M extends THREE.MeshStandardMaterial>(mat: M, ctx: Ctx, p: Patch): M {
-  const key = `arena-patch-${patchSerial++}`
+  const uniDecl = Object.keys(p.uniforms ?? {})
+    .map((k) => {
+      const v = (p.uniforms ?? {})[k]?.value as unknown
+      const t =
+        typeof v === 'number'
+          ? 'float'
+          : v instanceof THREE.Color || v instanceof THREE.Vector3
+            ? 'vec3'
+            : v instanceof THREE.Vector2
+              ? 'vec2'
+              : v instanceof THREE.Vector4
+                ? 'vec4'
+                : v instanceof THREE.Texture
+                  ? 'sampler2D'
+                  : Array.isArray(v)
+                    ? `vec3`
+                    : 'float'
+      if (Array.isArray(v)) return `uniform vec3 ${k}[${v.length}];`
+      return `uniform ${t} ${k};`
+    })
+    .join('\n')
+  // Materials with the same generated source share one program, within a world
+  // and across worlds (a new mission does not relink the biome's shaders).
+  const source = JSON.stringify([
+    uniDecl,
+    p.vertexHead,
+    p.vertex,
+    p.fragHead,
+    p.pre,
+    p.roughness,
+    p.metalness,
+    p.normal,
+    p.emissive,
+    p.post,
+  ])
+  let id = patchSources.get(source)
+  if (id === undefined) patchSources.set(source, (id = patchSources.size))
+  const key = `arena-patch-${id}`
   mat.onBeforeCompile = (shader) => {
     shader.uniforms['uTime'] = ctx.uTime
     shader.uniforms['uPlayer'] = ctx.uPlayer
     if (p.uniforms) Object.assign(shader.uniforms, p.uniforms)
-    const uniDecl = Object.keys(p.uniforms ?? {})
-      .map((k) => {
-        const v = (p.uniforms ?? {})[k]?.value as unknown
-        const t =
-          typeof v === 'number'
-            ? 'float'
-            : v instanceof THREE.Color || v instanceof THREE.Vector3
-              ? 'vec3'
-              : v instanceof THREE.Vector2
-                ? 'vec2'
-                : v instanceof THREE.Vector4
-                  ? 'vec4'
-                  : v instanceof THREE.Texture
-                    ? 'sampler2D'
-                    : Array.isArray(v)
-                      ? `vec3`
-                      : 'float'
-        if (Array.isArray(v)) return `uniform vec3 ${k}[${v.length}];`
-        return `uniform ${t} ${k};`
-      })
-      .join('\n')
     const head = `uniform float uTime;\nuniform vec3 uPlayer;\n${uniDecl}\nvarying vec3 vW;\nvarying vec3 vWN;\nvarying vec3 vIO;\n`
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${head}\n${GLSL_NOISE_VERT}\n${p.vertexHead ?? ''}`)
@@ -213,13 +246,30 @@ export function heightfield(
   step: number,
   h: (x: number, z: number) => number,
 ): THREE.BufferGeometry {
+  return finish(heightfieldJob(x0, x1, z0, z1, step, h))
+}
+
+/** `heightfield`, pausing between rows of samples. */
+export function* heightfieldJob(
+  x0: number,
+  x1: number,
+  z0: number,
+  z1: number,
+  step: number,
+  h: (x: number, z: number) => number,
+): Job<THREE.BufferGeometry> {
   const nx = Math.round((x1 - x0) / step)
   const nz = Math.round((z1 - z0) / step)
   const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, nx, nz)
   g.rotateX(-Math.PI / 2)
   g.translate((x0 + x1) / 2, 0, (z0 + z1) / 2)
+  yield
   const pos = g.attributes['position'] as THREE.BufferAttribute
-  for (let i = 0; i < pos.count; i++) pos.setY(i, h(pos.getX(i), pos.getZ(i)))
+  for (let i = 0; i < pos.count; i++) {
+    if (i % (nx + 1) === 0) yield
+    pos.setY(i, h(pos.getX(i), pos.getZ(i)))
+  }
+  yield
   g.computeVertexNormals()
   g.deleteAttribute('uv')
   return g

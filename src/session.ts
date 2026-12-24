@@ -11,7 +11,7 @@ import { defaultGuns, EMPTY_GUN, neutral, type Run, type Command, type View } fr
 import { getMission, missions } from './campaign.ts'
 import { createSimulation } from './sim/index.ts'
 import { DRAFT_INTRO, DRAFT_SECONDS } from './sim/catalog.ts'
-import { createWorld } from './render/world.ts'
+import { createWorld, type Progress } from './render/world.ts'
 import { createPresenter } from './render/interpolate.ts'
 import { FixedStep, FrameTimer, Playout, presentAt, SnapshotRing } from './render/playout.ts'
 import { input } from './input.ts'
@@ -41,6 +41,8 @@ interface SessionOptions {
   exit: () => void
   /** Called once, right after the first frame of the world has been drawn. */
   ready?: () => void
+  /** Preparation of the world before its first frame (see `Phase`), for a loading screen. */
+  progress?: Progress
 }
 
 export function startSession({
@@ -55,11 +57,12 @@ export function startSession({
   retry,
   exit,
   ready,
+  progress: preparing,
 }: SessionOptions) {
   const canvas = get<HTMLCanvasElement>('world')
   const overlay = get('hud')
   const simulation = createSimulation(run)
-  const world = createWorld(canvas, run, id, profile, models)
+  const world = createWorld(canvas, run, id, profile, models, preparing ? { onProgress: preparing } : {})
   const controls = input(canvas, overlay, world)
   controls.weapon(profile.weapon)
   const nav = run.mission ? navigation(getMission(run.mission)) : undefined
@@ -345,6 +348,11 @@ export function startSession({
   }
   function render(now: number) {
     if (disposed) return
+    // The world prepares in time slices (see render/world.ts): draw nothing until it can.
+    if (!world.prepared) {
+      frame = requestAnimationFrame(render)
+      return
+    }
     if (stopStory) {
       // Warm the actual world exactly once. Leave the simulation on tick 0.
       if (firstDraw) {
