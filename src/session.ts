@@ -341,6 +341,7 @@ export function startSession({
     return view
   }
   let announced = false
+  let hudShown = true
   function drawn() {
     if (announced) return
     announced = true
@@ -411,6 +412,10 @@ export function startSession({
       if (ending) ending.elapsed = Math.min(FINALE_SECONDS, seconds)
       world.draw(shown, p, dt, ending)
       drawn()
+      if (!hudShown) {
+        hudShown = true
+        overlay.hidden = false
+      }
       if (view.phase === 'fight') display(shown, p)
       if (view.phase === 'draft' && !progress) {
         // Use the server's clock in co-op. The cards animate in during the
@@ -475,7 +480,8 @@ export function startSession({
   window.addEventListener('blur', blur)
   function beginFight() {
     stopStory = undefined
-    overlay.hidden = false
+    // Shown with the first frame of the world, which may still be preparing.
+    hudShown = false
     resume()
     audio.ui('start')
     audio.track('battle')
