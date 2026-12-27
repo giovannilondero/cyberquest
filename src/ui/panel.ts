@@ -1,5 +1,4 @@
 import './guide.css'
-import { hudPrefs } from './hud/prefs.ts'
 import { button, el, get, icon, notify } from './elements.ts'
 import { parseName } from '../net/protocol.ts'
 import type { Profile } from '../profile.ts'
@@ -149,7 +148,7 @@ export function settings(profile: Profile, changed: () => void, back: () => void
   damage.type = 'checkbox'
   damage.checked = profile.numbers !== false
   damage.onchange = () => {
-    profile.numbers = hudPrefs.numbers = damage.checked
+    profile.numbers = damage.checked
     changed()
   }
   numbers.append(damage)

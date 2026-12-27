@@ -9,7 +9,7 @@ import type { World } from '../render/world.ts'
 import type { Input } from '../input.ts'
 import type { Expedition, Mission, Objective } from '../mission.ts'
 import { elements, getMission } from '../campaign.ts'
-import { readProfile } from '../profile.ts'
+import type { Profile } from '../profile.ts'
 import { radar } from './radar.ts'
 import { sight } from './reticle.ts'
 import { type Navigation, type Trail, events, goals, objectiveColor } from './navigation.ts'
@@ -19,7 +19,6 @@ import { feedback } from './hud/feedback.ts'
 import { gauges, halo, type Gauges } from './hud/gauges.ts'
 import { guardianBar } from './hud/boss.ts'
 import { veil } from './hud/veil.ts'
-import { hudPrefs } from './hud/prefs.ts'
 import { flag, fraction, ghostTrail, hide, meterFrame, meters, pulse, text } from './hud/dom.ts'
 import './hud/visor.css'
 
@@ -68,11 +67,10 @@ export function hud(
   novice: boolean,
   nav: Navigation | undefined,
   openMap: () => void,
+  // The standalone HUD benchmark runs without a session profile.
+  prefs: Pick<Profile, 'numbers' | 'shake'> = { shake: false },
 ) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  const stored = readProfile()
-  hudPrefs.numbers = stored.numbers !== false
-  hudPrefs.haptics = stored.shake
   const top = el('div', 'status')
   const level = el('strong'),
     wave = el('span', 'meta')
@@ -447,8 +445,8 @@ export function hud(
   let previous: View | undefined, shownView: View | undefined
 
   function ingest(view: View, p: Player, now: number) {
-    fx.ingest(view, previous, p.id, now, hudPrefs.numbers)
-    if (hudPrefs.haptics && previousDevice === 'touch' && now - hapticAt > 120) {
+    fx.ingest(view, previous, p.id, now, prefs.numbers !== false)
+    if (prefs.shake && previousDevice === 'touch' && now - hapticAt > 120) {
       for (const e of view.events) {
         if (e.playerId !== p.id || (e.kind !== 'hurt' && e.kind !== 'dash')) continue
         hapticAt = now

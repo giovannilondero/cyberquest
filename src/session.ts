@@ -77,6 +77,7 @@ export function startSession({
     profile.runs < 3 && !profile.wins,
     nav,
     openMap,
+    profile,
   )
   let firstDraw = true
   let stopStory: (() => void) | undefined
