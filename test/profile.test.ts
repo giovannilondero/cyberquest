@@ -1,6 +1,6 @@
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { readProfile, save } from '../src/profile.ts'
+import { onPersistence, openProfile, persistence, readProfile, resume, save } from '../src/profile.ts'
 
 const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
 function storage(value: string | null) {
@@ -164,4 +164,130 @@ test('a read profile never shares state with the defaults', () => {
   const second = readProfile()
   assert.deepEqual(second.loadout.guns, [0])
   assert.deepEqual(second.completed, [])
+})
+
+/** A storage whose accesses throw on demand, with the bytes and the writes in view. */
+function flaky(value: string | null) {
+  const disk = { value, writes: 0, getter: false, read: false, write: false }
+  const local = {
+    getItem: () => {
+      if (disk.read) throw new Error('Read denied')
+      return disk.value
+    },
+    setItem: (_key: string, record: string) => {
+      if (disk.write) throw new Error('Quota exceeded')
+      disk.writes++
+      disk.value = record
+    },
+  }
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() {
+      if (disk.getter) throw new Error('Storage disabled')
+      return local
+    },
+  })
+  return disk
+}
+function veteran() {
+  storage(null)
+  return JSON.stringify({ ...readProfile(), name: 'Veteran', runs: 23 })
+}
+for (const failure of ['getter', 'read'] as const)
+  test(`a profile hidden by one failed ${failure} is never overwritten, and a reload recovers it`, () => {
+    const seed = veteran()
+    const disk = flaky(seed)
+    disk[failure] = true
+    const { found, profile } = openProfile()
+    assert.equal(found, 'inaccessible')
+    assert.equal(persistence(), 'unreadable')
+    assert.equal(profile.runs, 0, 'the game stays playable')
+    assert.equal(save(profile), false)
+    assert.equal(persistence(), 'unreadable')
+
+    disk[failure] = false
+    assert.equal(save(profile), false)
+    assert.equal(persistence(), 'conflict')
+    resume()
+    assert.equal(save(profile), false)
+    assert.equal(disk.writes, 0)
+    assert.equal(disk.value, seed)
+
+    const reloaded = openProfile()
+    assert.equal(reloaded.found, 'present')
+    assert.equal(reloaded.profile.runs, 23)
+    assert.equal(persistence(), 'ready')
+    assert.equal(save(reloaded.profile), true)
+  })
+test('a retry that finds no save allows saving, and keeps the changes made meanwhile', () => {
+  const disk = flaky(null)
+  disk.read = true
+  const { profile } = openProfile()
+  profile.runs = 1
+  assert.equal(save(profile), false)
+  resume()
+  assert.equal(persistence(), 'unreadable')
+  disk.read = false
+  resume()
+  assert.equal(persistence(), 'ready')
+  assert.equal(readProfile().runs, 1)
+})
+test('a retry without local changes writes nothing', () => {
+  const disk = flaky(null)
+  disk.read = true
+  const { profile } = openProfile()
+  disk.read = false
+  resume()
+  assert.equal(persistence(), 'ready')
+  assert.equal(disk.writes, 0)
+  assert.equal(save(profile), true)
+})
+test('an invalid save found by a retry keeps its bytes', () => {
+  const disk = flaky('{')
+  disk.read = true
+  const { profile } = openProfile()
+  disk.read = false
+  assert.equal(save(profile), false)
+  assert.equal(persistence(), 'conflict')
+  assert.equal(disk.value, '{')
+})
+test('opening tells an absent profile from an invalid one, and both can be saved over', () => {
+  for (const [value, found] of [
+    [null, 'absent'],
+    ['{', 'invalid'],
+  ] as const) {
+    const disk = flaky(value)
+    const opened = openProfile()
+    assert.equal(opened.found, found)
+    assert.equal(persistence(), 'ready')
+    assert.equal(save(opened.profile), true)
+    assert.equal(disk.writes, 1)
+  }
+})
+test('a failed write is reported once per outage and the next save tries again', () => {
+  const disk = flaky(null)
+  const { profile } = openProfile()
+  const seen: string[] = []
+  const stop = onPersistence((state) => seen.push(state))
+  disk.write = true
+  assert.equal(save(profile), false)
+  assert.equal(save(profile), false)
+  disk.write = false
+  assert.equal(save(profile), true)
+  disk.write = true
+  assert.equal(save(profile), false)
+  stop()
+  disk.write = false
+  assert.equal(save(profile), true)
+  assert.deepEqual(seen, ['unwritable', 'ready', 'unwritable'])
+})
+test('a read-only caller never unlocks saving', () => {
+  const seed = veteran()
+  const disk = flaky(seed)
+  disk.read = true
+  const { profile } = openProfile()
+  disk.read = false
+  assert.equal(readProfile().runs, 23)
+  assert.equal(save(profile), false)
+  assert.equal(disk.value, seed)
 })

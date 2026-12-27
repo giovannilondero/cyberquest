@@ -106,15 +106,91 @@ function migrate(stored: typeof Stored.Type): Profile {
     completed: [...(completed ?? [])],
   }
 }
-export function readProfile(): Profile {
+/**
+ * What a read of the storage found. `invalid` data still plays as a fresh profile and may be
+ * replaced, like `absent`; it is distinct so that newer or damaged saves can get their own handling.
+ */
+type Found = 'present' | 'absent' | 'invalid' | 'inaccessible'
+function load(): { found: Found; profile: Profile } {
   return Effect.runSync(
-    Effect.try(() => migrate(decode(JSON.parse(localStorage.getItem(key) ?? 'null')))).pipe(
-      Effect.orElseSucceed(fresh),
+    Effect.try(() => localStorage.getItem(key)).pipe(
+      Effect.match({
+        onFailure: () => ({ found: 'inaccessible' as const, profile: fresh() }),
+        onSuccess: parse,
+      }),
     ),
   )
 }
-export function save(profile: Profile) {
+function parse(text: string | null): { found: Found; profile: Profile } {
+  if (text === null) return { found: 'absent', profile: fresh() }
   return Effect.runSync(
+    Effect.try(() => migrate(decode(JSON.parse(text)))).pipe(
+      Effect.match({
+        onFailure: () => ({ found: 'invalid' as const, profile: fresh() }),
+        onSuccess: (profile) => ({ found: 'present' as const, profile }),
+      }),
+    ),
+  )
+}
+/** The stored profile or a fresh one, for read-only callers: it never changes what `save` may do. */
+export const readProfile = (): Profile => load().profile
+
+/**
+ * Whether this page's profile reaches the storage:
+ * - `ready`: the storage was read and the last write, if any, succeeded;
+ * - `unreadable`: the storage was never read, so nothing is written until a retry finds it empty;
+ * - `conflict`: a retry found a save this page did not start from. Read-only until a reload;
+ * - `unwritable`: the storage was read but the last write failed. The next save tries again.
+ */
+export type Persistence = 'ready' | 'unreadable' | 'conflict' | 'unwritable'
+let state: Persistence = 'unreadable'
+/** The live profile with changes that `save` had to refuse. */
+let pending: Profile | undefined
+const listeners = new Set<(state: Persistence) => void>()
+function become(next: Persistence) {
+  if (next === state) return
+  state = next
+  for (const listener of listeners) listener(next)
+}
+export const persistence = () => state
+/** Calls back on every change of `persistence()`; returns the unsubscribe function. */
+export function onPersistence(listener: (state: Persistence) => void) {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+/** Reads the profile this page plays with and saves. */
+export function openProfile() {
+  const { found, profile } = load()
+  pending = undefined
+  become(found === 'inaccessible' ? 'unreadable' : 'ready')
+  return { found, profile }
+}
+/** Retries a failed read. True once writing cannot replace a save this page has not read. */
+function writable() {
+  if (state !== 'unreadable') return state !== 'conflict'
+  const { found } = load()
+  if (found === 'absent') return true
+  // Not even an invalid save may be replaced here. This is where the `pending`
+  // changes can be merged into the profile that was found.
+  if (found !== 'inaccessible') become('conflict')
+  return false
+}
+/** The only way to the storage. False when the profile was not written; `persistence()` says why. */
+export function save(profile: Profile) {
+  if (!writable()) {
+    pending = profile
+    return false
+  }
+  const saved = Effect.runSync(
     Effect.try(() => localStorage.setItem(key, JSON.stringify(profile))).pipe(Effect.isSuccess),
   )
+  pending = saved ? undefined : profile
+  become(saved ? 'ready' : 'unwritable')
+  return saved
+}
+/** Retries a failed read when the page returns to the foreground, and saves what was refused. */
+export function resume() {
+  if (state !== 'unreadable') return
+  if (pending) save(pending)
+  else if (writable()) become('ready')
 }
