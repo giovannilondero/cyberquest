@@ -85,7 +85,7 @@ export function startSession({
   let recovered: number | undefined
   let waiting: HTMLElement | undefined
   let view = simulation.view()
-  let paused = false,
+  let paused: false | 'menu' | 'panel' = false,
     finished = false,
     disposed = false
   let frame = 0,
@@ -118,14 +118,14 @@ export function startSession({
       local().hp <= 0
     )
       return
-    paused = true
+    paused = 'panel'
     controls.clear()
     online?.send({ ...neutral, weapon: local().weapon })
     mapPanel = tacticalMap(getMission(view.expedition.mission), nav, !!online, resume, view, local())
   }
   function openInventory() {
     if (view.phase !== 'fight' || finished || waiting || local().hp <= 0) return
-    paused = true
+    paused = 'panel'
     controls.clear()
     online?.send({ ...neutral, weapon: local().weapon })
     bag = inventory(local(), !!online, resume, (slot, gun) => {
@@ -148,7 +148,7 @@ export function startSession({
   }
   function pause() {
     if (view.phase !== 'fight' || finished) return
-    paused = true
+    paused = 'menu'
     controls.clear()
     online?.send({ ...neutral, weapon: local().weapon })
     const panel = openPanel(
@@ -163,10 +163,15 @@ export function startSession({
       ...(view.expedition && view.expedition.stage !== 'boss' && local().hp > 0
         ? [button('Mappa tattica', openMap, 'row', 'target')]
         : []),
-      button('Comandi', () => help(pause), 'row', 'keyboard'),
-      button('Impostazioni', () => settings(profile, changed, pause), 'row', 'settings'),
+      button('Comandi', () => subpanel(() => help(pause)), 'row', 'keyboard'),
+      button('Impostazioni', () => subpanel(() => settings(profile, changed, pause)), 'row', 'settings'),
       button('Abbandona partita', exit, 'flat', 'back'),
     )
+  }
+  function subpanel(open: () => void) {
+    paused = 'panel'
+    controls.drain()
+    open()
   }
   /** The page is no longer visible and focused: once per loss, in any order of its events. */
   function away() {
@@ -355,7 +360,7 @@ export function startSession({
       if (view.events.some((e) => e.kind === 'chain')) notify('Breccia concatenata  ·  +50% raggio')
     }
     if (view.phase !== phase) transition(previous)
-    progress?.(Math.min(view.draftSeconds, DRAFT_SECONDS))
+    progress?.update(Math.min(view.draftSeconds, DRAFT_SECONDS))
     return view
   }
   let announced = false
@@ -388,6 +393,15 @@ export function startSession({
     last = now
     if (bag) controls.menu(bag.navigate)
     else if (mapPanel) controls.menu(mapPanel.navigate)
+    else if (paused) {
+      if (controls.dialog() === 'close') {
+        if (paused === 'menu') resume()
+        else pause()
+      }
+    } else if (progress) {
+      const intent = controls.dialog()
+      if (intent && intent !== 'close') progress.navigate(intent)
+    }
     if (!paused && !finished && !waiting) {
       if (!online) clock.accumulate(dt)
       // Consume pressed edges only when the simulation can accept them.
@@ -444,8 +458,9 @@ export function startSession({
         const remaining = view.draftSeconds > 0 ? view.draftSeconds - DRAFT_SECONDS : DRAFT_INTRO - seconds
         if (remaining <= revealSeconds) {
           dismiss()
+          controls.drain()
           progress = draft(p, view.wave, controls.choose, exit, view.expedition?.level)
-          progress(Math.min(view.draftSeconds, DRAFT_SECONDS))
+          progress.update(Math.min(view.draftSeconds, DRAFT_SECONDS))
         }
       }
       if (ending && seconds >= FINALE_SECONDS) {
