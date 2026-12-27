@@ -1,11 +1,14 @@
 import * as THREE from 'three'
+import type { Job } from '../slice.ts'
+import { tileMesh } from './tiles.ts'
 import {
   type Ctx,
   HX,
   HZ,
+  addRim,
   addSun,
   fbm2,
-  heightfield,
+  heightfieldJob,
   instanced,
   jitter,
   lightShafts,
@@ -319,16 +322,19 @@ totalEmissiveRadiance += c * glow * (.6 + .4 * sin(uTime * 1.5 + vAux.w * 30.));
   mesh.receiveShadow = true
   mesh.frustumCulled = false
   ctx.root.add(mesh)
+  tileMesh(mesh)
 }
 
-export function buildAbyss(ctx: Ctx): void {
+export function* buildAbyss(ctx: Ctx): Job<void> {
   const r = ctx.rng
   ctx.uFogColor.value.setRGB(0.008, 0.07, 0.11)
-  ctx.uFogDensity.value = 0.021
+  ctx.uFogDensity.value = 0.0135
 
+  yield
   /* ------------------------------------------------------------ lights */
-  ctx.root.add(new THREE.HemisphereLight(0x2f90b8, 0x061624, 0.4))
-  addSun(ctx, 0xbfeeff, 0.9, new THREE.Vector3(0.2, 1, -0.25))
+  ctx.root.add(new THREE.HemisphereLight(0x2f90b8, 0x061624, 0.32))
+  addSun(ctx, 0xbfeeff, 1.15, new THREE.Vector3(0.2, 1, -0.25))
+  addRim(ctx, 0xb47cff, 1.5)
   const glow: Array<[number, number, number]> = ctx.high
     ? [
         [-HX - 4, -8, 0x20ffd0],
@@ -353,6 +359,7 @@ export function buildAbyss(ctx: Ctx): void {
     glowLights.forEach((l, i) => (l.intensity = 14 + 6 * Math.sin(t * 0.9 + i * 1.9)))
   })
 
+  yield
   /* ---------------------------------------------------------- seabed */
   const CAUSTIC = /* glsl */ `
 float caus(vec2 p){ float t = uTime * .55;
@@ -422,10 +429,12 @@ float spk = step(.985, hash12(floor(p * 3.))) * smoothstep(-4., -14., vW.y);
 totalEmissiveRadiance += vec3(.2, .6, 1.) * spk * (.6 + .4 * sin(uTime * 2. + p.x * 7.)) * 2.;`,
     },
   )
-  const floor = new THREE.Mesh(heightfield(-85, 85, -85, 55, ctx.high ? 0.6 : 1, seabed), sandMat)
+  const floor = new THREE.Mesh(yield* heightfieldJob(-85, 85, -85, 55, ctx.high ? 0.6 : 1, seabed), sandMat)
   floor.receiveShadow = true
   ctx.root.add(floor)
+  tileMesh(floor)
 
+  yield
   /* ------------------------------------------------------------- reef */
   const coralMat = patch(
     new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, metalness: 0, envMapIntensity: 0.3 }),
@@ -446,6 +455,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(.5, .9, 1.) * cs * .9;
 totalEmissiveRadiance += diffuseColor.rgb * tipv * (.25 + .2 * sin(uTime * 1.7 + vIO.x));`,
     },
   )
+  yield
   // branching coral
   const branch = (() => {
     const parts: THREE.BufferGeometry[] = []
@@ -530,6 +540,7 @@ totalEmissiveRadiance += diffuseColor.rgb * tipv * (.25 + .2 * sin(uTime * 1.7 +
         c: pick(),
       }
     })
+  yield
   // dense reef ring right outside the border
   const ringItems = (k: number): Array<[number, number]> => {
     const out: Array<[number, number]> = []
@@ -581,6 +592,7 @@ totalEmissiveRadiance += diffuseColor.rgb * tipv * (.25 + .2 * sin(uTime * 1.7 +
     { cast: true, receive: true },
   )
 
+  yield
   // rocks
   const rockMat = patch(
     new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, envMapIntensity: 0.3 }),
@@ -612,6 +624,7 @@ float cs = caus(vW.xz) * smoothstep(.2, .8, vWN.y);`,
   })
   instanced(ctx, rockGeo, rockMat, rocks, { cast: true, receive: true })
 
+  yield
   // kelp forest (north and sides only, so it never hides the arena)
   const kelpGeo = (() => {
     const g = new THREE.PlaneGeometry(0.5, 1, 1, 12).translate(0, 0.5, 0)
@@ -650,6 +663,7 @@ transformed.z += cos(ph * .8 + ky * 1.1) * .3 * ky * ky * .1;`,
   })
   instanced(ctx, kelpGeo, kelpMat, kelp, { cast: true, receive: true })
 
+  yield
   // glowing anemones lining the border
   const anemone = (() => {
     const parts: THREE.BufferGeometry[] = []
@@ -682,6 +696,7 @@ totalEmissiveRadiance += hue * tip * (1.5 + 1.5 * sin(uTime * 1.7 + vIO.x * .4 +
 
   seabedDetail(ctx, CAUSTIC)
 
+  yield
   /* -------------------------------------------------------------- fish */
   const fishGeo = (() => {
     const g = new THREE.SphereGeometry(0.5, 10, 6)
@@ -723,6 +738,7 @@ vSide = lp.y;`,
   }))
   instanced(ctx, fishGeo, fishMat, fishItems, { cast: true, receive: false })
 
+  yield
   /* ------------------------------------------------------------- atmos */
   lightShafts(
     ctx,

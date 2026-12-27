@@ -1,0 +1,245 @@
+/* The living title. Continuous motion is transform/opacity only (compositor). */
+@layer layout {
+  #cover {
+    overflow: hidden;
+    background: var(--ink);
+    contain: strict;
+  }
+  #cover .layer {
+    position: absolute;
+    inset: 0;
+    transition: translate 1.4s cubic-bezier(0.16, 0.8, 0.3, 1);
+  }
+  /* Room for the deepest parallax offset without showing an edge. */
+  #cover .layer:first-child {
+    inset: -18px;
+  }
+  #cover .sky,
+  #cover .flash {
+    position: absolute;
+    inset: 0;
+    background: url('/cover.webp') center 40% / cover;
+    background: image-set(url('/cover.avif') type('image/avif'), url('/cover.webp') type('image/webp')) center
+      40% / cover;
+    animation: cq-push 44s ease-in-out infinite alternate;
+  }
+  #cover .flash {
+    opacity: 0;
+    filter: brightness(2.1) contrast(1.2) saturate(0.45) hue-rotate(-8deg);
+  }
+  #cover .flash::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse 70% 55% at 58% 0%, #c8dcff99, transparent 70%);
+  }
+  #cover .rain {
+    position: absolute;
+    inset: -440px -22%;
+    rotate: 11deg;
+    opacity: 0.5;
+    background-image: var(--rain-far);
+    background-size: 220px 220px;
+    animation: cq-rain-far 0.7s linear infinite;
+  }
+  #cover .rain.near {
+    opacity: 0.32;
+    background-image: var(--rain-near);
+    background-size: 420px 420px;
+    animation-name: cq-rain-near;
+    animation-duration: 0.46s;
+  }
+  #embers {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  #cover .shade {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(90deg, rgba(4, 10, 14, 0.62), rgba(4, 10, 14, 0.22) 37%, transparent 65%),
+      linear-gradient(0deg, #02050894, transparent 28%);
+  }
+  /* Curtain for the reveal after boot. */
+  #cover .shade::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--ink);
+    opacity: 0;
+  }
+  #cover.still,
+  #cover.still * {
+    animation-play-state: paused !important;
+  }
+
+  @keyframes cq-push {
+    from {
+      transform: scale(1.02);
+    }
+    to {
+      transform: scale(1.09) translate(-0.7%, -0.5%);
+    }
+  }
+  @keyframes cq-rain-far {
+    to {
+      transform: translateY(220px);
+    }
+  }
+  @keyframes cq-rain-near {
+    to {
+      transform: translateY(420px);
+    }
+  }
+
+  @media (max-width: 720px) and (orientation: portrait) {
+    #cover .sky,
+    #cover .flash {
+      background-position: 66% center;
+      /* The slice of the cover this layout shows (scripts/encode-images.sh). */
+      background-image: image-set(
+        url('/cover-portrait.avif') type('image/avif'),
+        url('/cover.webp') type('image/webp')
+      );
+    }
+    #cover .shade {
+      background: linear-gradient(0deg, #03070bc9 10%, #03070b99 45%, transparent 83%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #cover .rain {
+      display: none;
+    }
+  }
+}
+
+/* Choreographed arrival after the boot screen hands over. */
+@layer components {
+  html.flying #home h1 img {
+    visibility: hidden;
+  }
+  html.intro #cover .shade::before {
+    animation: cq-unveil 1.1s 0.1s ease-out both;
+  }
+  html.intro #cover .layer:first-child {
+    animation: cq-settle 1.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  html.intro #home nav .row {
+    animation: cq-row-in 0.46s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(0.36s + var(--i, 0) * 65ms);
+  }
+  html.intro #home :is(header, footer) {
+    animation: cq-fade-in 0.5s 0.62s ease-out both;
+  }
+  #home nav .row:nth-child(2) {
+    --i: 1;
+  }
+  #home nav .row:nth-child(3) {
+    --i: 2;
+  }
+  #home nav .row:nth-child(4) {
+    --i: 3;
+  }
+  /* A glint across the letters when the logo lands, clipped to the logo itself. */
+  #home h1 {
+    position: relative;
+  }
+  #home h1::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(100deg, transparent 35%, #fff9 48%, #ffd2b8 50%, transparent 62%) no-repeat;
+    background-size: 250% 100%;
+    background-position: 130% 0;
+    mask: url('/title.svg') center / 100% 100% no-repeat;
+    opacity: 0;
+  }
+  html.intro #home h1::after {
+    animation: cq-glint 0.9s 0.6s ease-in-out both;
+  }
+
+  @keyframes cq-unveil {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes cq-settle {
+    from {
+      scale: 1.08;
+    }
+  }
+  @keyframes cq-row-in {
+    from {
+      opacity: 0;
+      transform: translateX(-28px);
+    }
+  }
+  @keyframes cq-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes cq-glint {
+    from {
+      opacity: 1;
+      background-position: 130% 0;
+    }
+    to {
+      opacity: 1;
+      background-position: -30% 0;
+    }
+  }
+}
+
+@layer components {
+  #home header {
+    position: relative;
+  }
+  #save-notice {
+    position: absolute;
+    top: calc(100% + 10px);
+    left: 0;
+    width: fit-content;
+    max-width: min(100%, 440px);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--panel);
+    border-left: 3px solid var(--accent);
+    padding: 9px 12px;
+    font-size: 15px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  #save-notice:has(button:not([hidden])) {
+    border-color: var(--ready);
+  }
+  #dismiss-save {
+    flex-shrink: 0;
+    color: var(--ready);
+  }
+  #message:not([hidden]) + #save-text {
+    display: none;
+  }
+  @media (orientation: landscape) {
+    #save-notice {
+      left: auto;
+      right: 0;
+      max-width: min(42vw, 440px);
+    }
+  }
+  @media (min-width: 900px) and (min-height: 600px) {
+    #save-notice {
+      top: 50%;
+      left: 320px;
+      right: auto;
+      translate: 0 -50%;
+    }
+  }
+}

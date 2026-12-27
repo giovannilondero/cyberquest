@@ -53,13 +53,49 @@ export class Bake {
     const c = o.c ?? WHITE
     const kind = o.kind ?? 0
     const seed = o.seed ?? 0
+    const plain = (a: THREE.BufferAttribute | undefined, size: number) =>
+      !a ||
+      (!(a as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute &&
+        !a.normalized &&
+        a.itemSize === size)
+    if (!plain(p, 3) || !plain(n, 3) || !plain(uv, 2)) {
+      for (let i = 0; i < p.count; i++) {
+        this.v.fromBufferAttribute(p, i).applyMatrix4(this.m)
+        this.pos.push(this.v.x, this.v.y, this.v.z)
+        this.v.fromBufferAttribute(n, i).applyMatrix3(this.nm).normalize()
+        this.nor.push(this.v.x, this.v.y, this.v.z)
+        this.col.push(c.r, c.g, c.b)
+        this.aux.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0, kind, seed)
+      }
+      return
+    }
+    // Same arithmetic as Vector3.applyMatrix4 / applyMatrix3 / normalize, inlined.
+    const e = this.m.elements
+    const q = this.nm.elements
+    const pa = p.array
+    const na = n.array
+    const ua = uv?.array
+    const { pos, nor, col, aux } = this
     for (let i = 0; i < p.count; i++) {
-      this.v.fromBufferAttribute(p, i).applyMatrix4(this.m)
-      this.pos.push(this.v.x, this.v.y, this.v.z)
-      this.v.fromBufferAttribute(n, i).applyMatrix3(this.nm).normalize()
-      this.nor.push(this.v.x, this.v.y, this.v.z)
-      this.col.push(c.r, c.g, c.b)
-      this.aux.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0, kind, seed)
+      const x = pa[i * 3]!,
+        y = pa[i * 3 + 1]!,
+        z = pa[i * 3 + 2]!
+      const w = 1 / (e[3]! * x + e[7]! * y + e[11]! * z + e[15]!)
+      pos.push(
+        (e[0]! * x + e[4]! * y + e[8]! * z + e[12]!) * w,
+        (e[1]! * x + e[5]! * y + e[9]! * z + e[13]!) * w,
+        (e[2]! * x + e[6]! * y + e[10]! * z + e[14]!) * w,
+      )
+      const a = na[i * 3]!,
+        b = na[i * 3 + 1]!,
+        d = na[i * 3 + 2]!
+      const nx = q[0]! * a + q[3]! * b + q[6]! * d
+      const ny = q[1]! * a + q[4]! * b + q[7]! * d
+      const nz = q[2]! * a + q[5]! * b + q[8]! * d
+      const inv = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1)
+      nor.push(nx * inv, ny * inv, nz * inv)
+      col.push(c.r, c.g, c.b)
+      aux.push(ua ? ua[i * 2]! : 0, ua ? ua[i * 2 + 1]! : 0, kind, seed)
     }
   }
 

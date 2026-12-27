@@ -7,12 +7,14 @@ import { tacticalMap } from './ui/tactical.ts'
 import { inventory } from './ui/inventory.ts'
 import { arsenal } from './ui/labels.ts'
 import type { Models } from './render/baku.ts'
-import { defaultGuns, EMPTY_GUN, neutral, type Run, type Command } from './game.ts'
+import { defaultGuns, EMPTY_GUN, neutral, type Run, type Command, type View } from './game.ts'
 import { getMission, missions } from './campaign.ts'
 import { createSimulation } from './sim/index.ts'
-import { DRAFT_INTRO, DRAFT_SECONDS, HZ } from './sim/catalog.ts'
-import { createWorld } from './render/world.ts'
-import { input } from './input.ts'
+import { DRAFT_INTRO, DRAFT_SECONDS } from './sim/catalog.ts'
+import { createWorld, type Progress } from './render/world.ts'
+import { createPresenter } from './render/interpolate.ts'
+import { FixedStep, FrameTimer, Playout, presentAt, SnapshotRing } from './render/playout.ts'
+import { attention, input } from './input.ts'
 import { button, el, get, notify } from './ui/elements.ts'
 import { hud } from './ui/hud.ts'
 import { finale, FINALE_SECONDS, type Finale } from './render/finale.ts'
@@ -22,6 +24,9 @@ import { closePanel, openPanel, help, settings } from './ui/panel.ts'
 import type { Connection } from './net/client.ts'
 import type { Profile } from './profile.ts'
 import type { createAudio } from './audio/index.ts'
+
+/** `?interp=0` draws the newest tick as is (the pre-interpolation renderer), for A/B comparison. */
+const interpolation = new URLSearchParams(location.search).get('interp') !== '0'
 
 interface SessionOptions {
   models: Models | undefined
@@ -34,6 +39,10 @@ interface SessionOptions {
   next: () => void
   retry: () => void
   exit: () => void
+  /** Called once, right after the first frame of the world has been drawn. */
+  ready?: () => void
+  /** Preparation of the world before its first frame (see `Phase`), for a loading screen. */
+  progress?: Progress
 }
 
 export function startSession({
@@ -47,12 +56,15 @@ export function startSession({
   next,
   retry,
   exit,
+  ready,
+  progress: preparing,
 }: SessionOptions) {
   const canvas = get<HTMLCanvasElement>('world')
   const overlay = get('hud')
   const simulation = createSimulation(run)
-  const world = createWorld(canvas, run, id, profile, models)
-  const controls = input(canvas, overlay, world)
+  const world = createWorld(canvas, run, id, profile, models, preparing ? { onProgress: preparing } : {})
+  const focus = attention((here) => (here ? back() : away()))
+  const controls = input(canvas, overlay, world, focus)
   controls.weapon(profile.weapon)
   const nav = run.mission ? navigation(getMission(run.mission)) : undefined
   const display = hud(
@@ -66,18 +78,25 @@ export function startSession({
     profile.runs < 3 && !profile.wins,
     nav,
     openMap,
+    profile,
   )
   let firstDraw = true
   let stopStory: (() => void) | undefined
   let recovered: number | undefined
   let waiting: HTMLElement | undefined
   let view = simulation.view()
-  let paused = false,
+  let paused: false | 'menu' | 'panel' = false,
     finished = false,
     disposed = false
   let frame = 0,
-    last = 0,
-    elapsed = 0
+    last = 0
+  // Solo steps a fixed timestep; co-op steps on arrival and presents along a playout clock.
+  const clock = new FixedStep()
+  const timer = new FrameTimer()
+  const playout = new Playout()
+  const ring = new SnapshotRing()
+  const presenter = createPresenter()
+  ring.put(view)
   let clearCue: (() => void) | undefined
   let startedAt = 0
   let ending: Finale | undefined
@@ -99,14 +118,14 @@ export function startSession({
       local().hp <= 0
     )
       return
-    paused = true
+    paused = 'panel'
     controls.clear()
     online?.send({ ...neutral, weapon: local().weapon })
     mapPanel = tacticalMap(getMission(view.expedition.mission), nav, !!online, resume, view, local())
   }
   function openInventory() {
     if (view.phase !== 'fight' || finished || waiting || local().hp <= 0) return
-    paused = true
+    paused = 'panel'
     controls.clear()
     online?.send({ ...neutral, weapon: local().weapon })
     bag = inventory(local(), !!online, resume, (slot, gun) => {
@@ -122,13 +141,14 @@ export function startSession({
     mapPanel = undefined
     closePanel()
     canvas.focus()
-    last = elapsed = 0
+    last = 0
+    clock.reset()
     controls.clear()
     paused = false
   }
   function pause() {
     if (view.phase !== 'fight' || finished) return
-    paused = true
+    paused = 'menu'
     controls.clear()
     online?.send({ ...neutral, weapon: local().weapon })
     const panel = openPanel(
@@ -143,18 +163,36 @@ export function startSession({
       ...(view.expedition && view.expedition.stage !== 'boss' && local().hp > 0
         ? [button('Mappa tattica', openMap, 'row', 'target')]
         : []),
-      button('Comandi', () => help(pause), 'row', 'keyboard'),
-      button('Impostazioni', () => settings(profile, changed, pause), 'row', 'settings'),
+      button('Comandi', () => subpanel(() => help(pause)), 'row', 'keyboard'),
+      button('Impostazioni', () => subpanel(() => settings(profile, changed, pause)), 'row', 'settings'),
       button('Abbandona partita', exit, 'flat', 'back'),
     )
   }
-  function blur() {
-    if (stopStory || waiting) return
-    // Preserve a draft selection until the next sample, even when focus moves away.
-    if (view.phase !== 'fight' || finished) return
-    controls.clear()
-    if (!paused && !finished && !online && view.phase === 'fight') pause()
-    online?.send({ ...neutral, weapon: local().weapon })
+  function subpanel(open: () => void) {
+    paused = 'panel'
+    controls.drain()
+    open()
+  }
+  /** The page is no longer visible and focused: once per loss, in any order of its events. */
+  function away() {
+    controls.lose()
+    settle()
+  }
+  /** Leaves the match safe while the player is away, also when it starts like that. */
+  function settle() {
+    // Stories pause themselves. Before the first tick and after the last there is nothing to stop.
+    if (focus.here() || stopStory || waiting || finished) return
+    if (online) {
+      // No later frame may come: the neutral state goes out now, with a draft choice not sampled yet.
+      const { weapon, choice } = controls.sample(local(), false).controls
+      online.send({ ...neutral, weapon, choice }, true)
+    } else if (view.phase === 'fight' && !paused) pause()
+  }
+  /** The player is at the game again. A paused fight stays paused. */
+  function back() {
+    controls.drain()
+    clock.reset()
+    last = 0
   }
   function dismiss() {
     clearCue?.()
@@ -172,6 +210,8 @@ export function startSession({
     if (view.phase === 'fight') {
       resume()
       audio.track(view.wave === 4 ? 'boss' : 'battle')
+      // The squad already has the neutral state; a solo fight must not start unattended.
+      if (!online) settle()
       return
     }
     closePanel()
@@ -236,6 +276,7 @@ export function startSession({
       waiting.remove()
       waiting = undefined
       controls.clear()
+      settle()
     }
     for (const removedId of removed) {
       const player = view.players.find((p) => p.id === removedId)
@@ -245,6 +286,10 @@ export function startSession({
     const previous = view
     const phase = view.phase
     view = simulation.step(commands)
+    ring.put(view)
+    if (online) playout.arrive(view.tick, performance.now())
+    // Every tick, so combat feedback never misses a hit on frames that run several ticks.
+    display.collect(view, id)
     const now = local()
     const old = previous.players.find((p) => p.id === id)
     if ((bag || mapPanel) && now.hp <= 0) resume()
@@ -315,28 +360,52 @@ export function startSession({
       if (view.events.some((e) => e.kind === 'chain')) notify('Breccia concatenata  ·  +50% raggio')
     }
     if (view.phase !== phase) transition(previous)
-    progress?.(Math.min(view.draftSeconds, DRAFT_SECONDS))
+    progress?.update(Math.min(view.draftSeconds, DRAFT_SECONDS))
     return view
+  }
+  let announced = false
+  let hudShown = true
+  function drawn() {
+    if (announced) return
+    announced = true
+    ready?.()
   }
   function render(now: number) {
     if (disposed) return
+    // The world prepares in time slices (see render/world.ts): draw nothing until it can.
+    if (!world.prepared) {
+      frame = requestAnimationFrame(render)
+      return
+    }
     if (stopStory) {
       // Warm the actual world exactly once. Leave the simulation on tick 0.
       if (firstDraw) {
         world.draw(view, local(), 0)
         firstDraw = false
+        drawn()
       }
       frame = requestAnimationFrame(render)
       return
     }
-    const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
+    // Interpolated frames run on a cadence-smoothed clock (rAF timestamps are noisy).
+    const time = timer.frame(now)
+    const dt = !last ? 0 : interpolation ? Math.min(0.1, timer.dt) : Math.min(0.1, (now - last) / 1000)
     last = now
     if (bag) controls.menu(bag.navigate)
     else if (mapPanel) controls.menu(mapPanel.navigate)
+    else if (paused) {
+      if (controls.dialog() === 'close') {
+        if (paused === 'menu') resume()
+        else pause()
+      }
+    } else if (progress) {
+      const intent = controls.dialog()
+      if (intent && intent !== 'close') progress.navigate(intent)
+    }
     if (!paused && !finished && !waiting) {
-      if (!online) elapsed += dt * HZ
+      if (!online) clock.accumulate(dt)
       // Consume pressed edges only when the simulation can accept them.
-      if (online || elapsed >= 1) {
+      if (online || clock.due) {
         const {
           controls: state,
           pause: requested,
@@ -348,38 +417,50 @@ export function startSession({
         if (requested) pause()
         else if (refit) openInventory()
         else if (plan && nav && view.expedition?.stage !== 'boss') openMap()
-        else if (online) online.send(state)
-        else {
+        else if (online) {
+          // Away, the squad already has the neutral state: only a draft choice may follow it.
+          if (focus.here() || state.choice >= 0) online.send(state)
+        } else {
           const command = { ...state, ...fitting, id }
           fitting = undefined
-          while (elapsed >= 1 && !finished) {
-            elapsed--
+          // Sampled input feeds the ticks right away, then the frame is drawn.
+          clock.drain(() => {
             advance([command], [])
             command.gear = command.hack = command.dash = false
             command.choice = -1
             delete command.swap
             if (view.phase === 'draft') {
-              elapsed = 0
-              break
+              clock.reset()
+              return false
             }
-          }
+            return !finished && !paused
+          })
         }
       }
+      if (!online && interpolation) clock.settle()
     }
-    if (!paused || online) {
-      const p = local()
+    // A fight that starts paused still needs its first frame behind the dialog.
+    if (!paused || online || !hudShown) {
+      const shown = present(time, Math.min(0.1, timer.dt))
+      const p = shown.players.find((player) => player.id === id)!
       const seconds = Math.max(0, (now - startedAt) / 1000)
       if (ending) ending.elapsed = Math.min(FINALE_SECONDS, seconds)
-      world.draw(view, p, dt, ending)
-      if (view.phase === 'fight') display(view, p)
+      world.draw(shown, p, dt, ending)
+      drawn()
+      if (!hudShown) {
+        hudShown = true
+        overlay.hidden = false
+      }
+      if (view.phase === 'fight') display(shown, p)
       if (view.phase === 'draft' && !progress) {
         // Use the server's clock in co-op. The cards animate in during the
         // last part of the announcement, leaving a full decision window.
         const remaining = view.draftSeconds > 0 ? view.draftSeconds - DRAFT_SECONDS : DRAFT_INTRO - seconds
         if (remaining <= revealSeconds) {
           dismiss()
+          controls.drain()
           progress = draft(p, view.wave, controls.choose, exit, view.expedition?.level)
-          progress(Math.min(view.draftSeconds, DRAFT_SECONDS))
+          progress.update(Math.min(view.draftSeconds, DRAFT_SECONDS))
         }
       }
       if (ending && seconds >= FINALE_SECONDS) {
@@ -411,12 +492,31 @@ export function startSession({
     }
     frame = requestAnimationFrame(render)
   }
+  /**
+   * The view to draw this frame: positions between the two ticks around the presentation
+   * time, everything else (and `tick`, `events`) from the newest tick. Drafts, the finale,
+   * the co-op handshake and `?interp=0` draw the newest tick as before.
+   */
+  function present(now: number, dt: number): View {
+    if (!interpolation) return view
+    // The co-op clock keeps running through drafts and menus so it never jumps back.
+    const position = online ? playout.frame(now, dt, view.tick, view.tick - ring.size + 2) : NaN
+    if (ending || waiting || view.phase !== 'fight' || !view.tick) return view
+    const shown = presentAt(presenter, ring, view, online ? position : view.tick - 1 + clock.alpha)
+    // The local mech follows the mouse at once: presentation only, commands are unchanged.
+    const p = shown.players.find((player) => player.id === id)
+    if (shown !== view && p && !online && !paused && p.hp > 0) {
+      const yaw = controls.aimYaw(p)
+      if (Number.isFinite(yaw)) p.yaw = yaw
+    }
+    return shown
+  }
   canvas.tabIndex = -1
   canvas.hidden = false
-  window.addEventListener('blur', blur)
   function beginFight() {
     stopStory = undefined
-    overlay.hidden = false
+    // Shown with the first frame of the world, which may still be preparing.
+    hudShown = false
     resume()
     audio.ui('start')
     audio.track('battle')
@@ -427,6 +527,7 @@ export function startSession({
       waiting.setAttribute('role', 'status')
       overlay.after(waiting)
     }
+    settle()
   }
   const mission = run.mission
   if (mission && profile.scenes && !profile.introduced.includes(mission)) {
@@ -454,7 +555,7 @@ export function startSession({
       waiting?.remove()
       dismiss()
       cancelAnimationFrame(frame)
-      window.removeEventListener('blur', blur)
+      focus.dispose()
       controls.dispose()
       world.dispose()
       canvas.hidden = overlay.hidden = true

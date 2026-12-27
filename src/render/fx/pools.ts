@@ -73,6 +73,8 @@ export class Particles {
   private readonly pool: Particle[] = []
   private readonly free: number[] = []
   private cursor = 0
+  /** One past the highest slot that may be live: free slots are reused lowest first, so this stays low. */
+  private end = 0
   alive = 0
 
   constructor(capacity: number) {
@@ -86,16 +88,18 @@ export class Particles {
     const n = this.pool.length
     if (n === 0) return
     const slot = this.free.pop()
-    let p: Particle | undefined
+    let index: number
     if (slot !== undefined) {
-      p = this.pool[slot]
+      index = slot
       this.alive++
     } else {
       // Saturated: recycle the slot under the cursor (roughly the oldest).
-      p = this.pool[this.cursor]
+      index = this.cursor
       this.cursor = (this.cursor + 1) % n
     }
+    const p = this.pool[index]
     if (p === undefined) return
+    if (index >= this.end) this.end = index + 1
     const c1 = s.c1 ?? s.c
     p.x = s.x
     p.y = s.y
@@ -133,8 +137,9 @@ export class Particles {
   update(dt: number, out: Sprites): void {
     if (this.alive === 0) return
     let alive = 0
+    let end = 0
     const pool = this.pool
-    for (let i = 0; i < pool.length; i++) {
+    for (let i = 0; i < this.end; i++) {
       const p = pool[i]
       if (p === undefined || p.age >= p.life) continue
       p.age += dt
@@ -143,6 +148,7 @@ export class Particles {
         continue
       }
       alive++
+      end = i + 1
       if (p.drag > 0) {
         const k = Math.exp(-p.drag * dt)
         p.vx *= k
@@ -182,6 +188,7 @@ export class Particles {
       out.push(p.x, p.y, p.z, ax, ay, az, r, g, b, k, size, p.shape, p.tail, p.seed)
     }
     this.alive = alive
+    this.end = end
   }
 }
 

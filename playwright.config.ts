@@ -1,7 +1,8 @@
 import { defineConfig } from '@playwright/test'
 import { existsSync } from 'node:fs'
 
-const port = 5188
+// Parallel checkouts on one machine pick their own port.
+const port = Number(process.env.CQ_PORT ?? 5188)
 const baseURL = process.env.CQ_DEV ? 'http://localhost:5187' : 'http://127.0.0.1:' + port
 const browser = process.env.CQ_BROWSER ?? (existsSync('/usr/bin/brave') ? '/usr/bin/brave' : undefined)
 const ci = !!process.env.CI
@@ -16,6 +17,9 @@ export default defineConfig({
     // SwiftShader draws every pixel on the runner CPU. Keep CSS layout and inputs unchanged.
     deviceScaleFactor: ci ? 0.4 : 1,
     viewport: { width: 1024, height: 690 },
+    // page.route cannot see requests a service worker answers: keep the network deterministic.
+    // e2e/offline.spec.ts opts back in.
+    serviceWorkers: 'block',
     trace: ci ? 'off' : 'retain-on-failure',
     launchOptions: { ...(browser ? { executablePath: browser } : {}), args: ['--enable-unsafe-swiftshader'] },
   },

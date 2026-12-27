@@ -88,13 +88,7 @@
     isolation: isolate;
     overflow: hidden;
   }
-  #cover {
-    background:
-      linear-gradient(90deg, rgba(4, 10, 14, 0.62), rgba(4, 10, 14, 0.22) 37%, transparent 65%),
-      linear-gradient(0deg, #02050894, transparent 28%),
-      url('/cover.webp') center 40%/cover;
-  }
-  #message {
+  #message[popover] {
     margin: 0 auto;
     inset: auto 0 4vh;
     width: fit-content;
@@ -290,8 +284,52 @@
     border-color: var(--text);
     background: #344650eb;
   }
-  nav .row:enabled:hover {
+  nav .row:enabled:is(:hover, :focus-visible) {
     transform: translateX(6px);
+  }
+  /* Title menu: an accent edge grows in, the icon leans forward, the primary row glints. */
+  nav .row:not(.primary)::before {
+    content: '';
+    position: absolute;
+    left: -1px;
+    top: -1px;
+    bottom: -1px;
+    width: 3px;
+    background: var(--accent);
+    transform: scaleY(0);
+    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  nav .row:not(.primary):enabled:hover::before {
+    transform: none;
+  }
+  nav .row svg {
+    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  nav .row:enabled:is(:hover, :focus-visible) svg:first-child {
+    transform: translateX(3px) scale(1.08);
+  }
+  nav .primary:enabled:is(:hover, :focus-visible) svg:last-child {
+    transform: translateX(5px);
+  }
+  nav .primary {
+    overflow: hidden;
+  }
+  nav .primary::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 30%, #fff6 48%, transparent 66%);
+    transform: translateX(-110%);
+    pointer-events: none;
+  }
+  nav .primary:enabled:is(:hover, :focus-visible)::before {
+    transform: translateX(110%);
+    transition: transform 0.6s cubic-bezier(0.3, 0.6, 0.2, 1);
+  }
+  nav .row:enabled:active {
+    transform: translateX(6px);
+    filter: brightness(1.12);
+    transition-duration: 0.06s;
   }
   .primary:enabled:is(:hover, :focus-visible) {
     background: #ff7547;
@@ -332,15 +370,6 @@
     }
   }
   @media (max-width: 720px) and (orientation: portrait) {
-    #cover {
-      background-position: 66% center;
-    }
-    #cover:after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(0deg, #03070bc9 10%, #03070b99 45%, transparent 83%);
-    }
     .landing {
       align-self: end;
       margin: 0 auto 6vh;

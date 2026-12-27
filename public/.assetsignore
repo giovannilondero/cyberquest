@@ -1,0 +1,5 @@
+# Not uploaded to Cloudflare: it compresses text on the fly. The Worker serves only the
+# precompressed models (cloudflare/worker.ts).
+*.gz
+*.br
+!models/*.glb.br

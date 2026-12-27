@@ -212,3 +212,10 @@ pnpm verify
 - `pnpm audio:build` rigenera le tracce e gli effetti con FFmpeg. Gli asset pronti sono inclusi. Vedi [sorgenti audio](audio-source/README.md).
 - [Combattimento](docs/combattimento.md) raccoglie i criteri di design e le prove sul primo incontro, sugli avvisi e sulle carte.
 - [Decisioni tecniche](docs/architettura.md) descrive determinismo, rete, prestazioni e limiti del prototipo.
+- [Prestazioni](docs/prestazioni.md): `pnpm bench` misura caricamento, ingresso in missione e partita sulla build di produzione, `pnpm bench:compare` confronta due risultati.
+
+### Partite registrate
+
+`test/tapes` contiene undici partite registrate, 64.912 tick in tutto: le quattro arene, alcune missioni, una squadra di quattro piloti, un’uscita a metà partita, una sconfitta e una sequenza di comandi casuali. Ogni nastro conserva i comandi e il checksum dello stato visibile a ogni tick. `pnpm test` le rigioca tutte e, se la simulazione cambia, indica il nastro, il primo tick diverso e i comandi di quel tick. `index.txt` elenca i nastri con dimensione, esito e impronta del contenuto, quindi un file mancante, troncato o alterato fa fallire i test.
+
+Se il test fallisce dopo una modifica che non doveva toccare la simulazione, correggi la modifica. Se il cambiamento è voluto, registra di nuovo i nastri, aggiorna `index.txt` e spiega nel commit qual è il primo tick cambiato e perché. I nastri vengono dagli strumenti oracolo usati per la riscrittura del gioco, che non fanno parte di questo repository. Per ora la nuova registrazione è manuale.

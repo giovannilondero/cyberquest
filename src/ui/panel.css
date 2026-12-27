@@ -191,6 +191,10 @@
     width: 100%;
     aspect-ratio: 1.24;
     background-image: url('/sectors.webp');
+    background-image: image-set(
+      url('/sectors.avif') type('image/avif'),
+      url('/sectors.webp') type('image/webp')
+    );
     background-size: 230% 202%;
     margin-bottom: 10px;
     mask-image: linear-gradient(#000 75%, transparent);
@@ -247,6 +251,13 @@
     display: block;
     margin-top: 8px;
     color: var(--text);
+  }
+  .long-totals {
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 14px;
+  }
+  .long-totals strong {
+    overflow-wrap: anywhere;
   }
   .hangar-grid {
     display: grid;
@@ -366,6 +377,9 @@
     }
     .summary strong {
       font-size: 21px;
+    }
+    .long-totals strong {
+      font-size: min(21px, 5vw);
     }
     .upgrade {
       gap: 9px;

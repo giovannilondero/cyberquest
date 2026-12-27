@@ -363,9 +363,9 @@
     position: absolute;
     top: 0;
     left: 0;
-    width: 64px;
-    height: 64px;
-    margin: -32px 0 0 -32px;
+    width: 88px;
+    height: 88px;
+    margin: -44px 0 0 -44px;
     z-index: 5;
     pointer-events: none;
     overflow: visible;
@@ -441,13 +441,14 @@
   .xp.earned .credits {
     color: #75eaff;
   }
+  /* Opacity only: an endless box-shadow animation would restyle and repaint every frame. */
   .xp.earned .bar div {
     background: #75eaff;
+    box-shadow: 0 0 12px #75eaff;
     animation: xp-ready 0.8s alternate infinite;
   }
   @keyframes xp-ready {
     to {
-      box-shadow: 0 0 12px #75eaff;
       opacity: 0.65;
     }
   }
@@ -596,15 +597,20 @@
   }
   .slot .reload {
     position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 3px;
-    background: var(--ready);
+    inset: 0;
+    background: linear-gradient(to top, var(--ready) 0 3px, transparent 3px);
     transform-origin: left;
+    pointer-events: none;
+  }
+  /* While the mount cycles, a faint sweep fills the slot left to right. */
+  .slot.cycling .reload {
+    background: linear-gradient(to top, #f4ff2a 0 3px, #f4ff2a14 3px);
   }
   .slot.evolved .reload {
-    background: #e5adff;
+    background: linear-gradient(to top, #e5adff 0 3px, transparent 3px);
+  }
+  .slot.evolved.cycling .reload {
+    background: linear-gradient(to top, #e5adff 0 3px, #e5adff17 3px);
   }
 
   .slot.active kbd {

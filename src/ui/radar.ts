@@ -47,6 +47,7 @@ export function radar(parent: HTMLElement, expanded = false) {
     w = Math.ceil(cols * scale)
     h = Math.ceil(rows * scale)
     ratio = Math.min(2, devicePixelRatio || 1)
+    stampRadius = 0
     canvas.width = Math.round(w * ratio)
     canvas.height = Math.round(h * ratio)
     if (!expanded) {
@@ -76,6 +77,43 @@ export function radar(parent: HTMLElement, expanded = false) {
   // World (x,z) to map pixels: tile centres sit at column*TILE, row*TILE.
   const px = (x: number) => (x / TILE + 0.5) * scale
   const pz = (z: number) => (z / TILE + 0.5) * scale
+  // Disc and letter are rasterised once per (colour, letter) at device
+  // resolution; each frame only blits them and strokes the pulse ring.
+  const stamps = new Map<string, Map<string, HTMLCanvasElement>>()
+  let stampRadius = 0
+  function stamp(color: string, letter: string, r: number) {
+    if (r !== stampRadius) {
+      stampRadius = r
+      stamps.clear()
+    }
+    let byLetter = stamps.get(color)
+    if (!byLetter) stamps.set(color, (byLetter = new Map()))
+    let image = byLetter.get(letter)
+    if (image) return image
+    image = document.createElement('canvas')
+    const size = Math.ceil((r + 1) * 2 * ratio) + 2
+    image.width = image.height = size
+    const g = image.getContext('2d')!
+    g.scale(ratio, ratio)
+    const c = size / ratio / 2
+    g.fillStyle = '#000'
+    g.beginPath()
+    g.arc(c, c, r + 1, 0, Math.PI * 2)
+    g.fill()
+    g.fillStyle = color
+    g.beginPath()
+    g.arc(c, c, r, 0, Math.PI * 2)
+    g.fill()
+    g.fillStyle = '#000'
+    g.font = 'bold ' + Math.round(r * 1.5) + 'px "Barlow Condensed"'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(letter, c, c + 0.5)
+    byLetter.set(letter, image)
+    return image
+  }
+  if (typeof document !== 'undefined' && document.fonts)
+    document.fonts.addEventListener('loadingdone', () => stamps.clear())
   function glyph(x: number, z: number, color: string, letter: string, done: boolean, pulse: number) {
     if (!ctx) return
     const r = expanded ? 10 : Math.max(5, scale * 0.9)
@@ -87,19 +125,9 @@ export function radar(parent: HTMLElement, expanded = false) {
       ctx.arc(px(x), pz(z), r + 2 + pulse * 3, 0, Math.PI * 2)
       ctx.stroke()
     }
-    ctx.fillStyle = '#000'
-    ctx.beginPath()
-    ctx.arc(px(x), pz(z), r + 1, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = color
-    ctx.beginPath()
-    ctx.arc(px(x), pz(z), r, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#000'
-    ctx.font = 'bold ' + Math.round(r * 1.5) + 'px "Barlow Condensed"'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(done ? '✓' : letter, px(x), pz(z) + 0.5)
+    const image = stamp(color, done ? '✓' : letter, r)
+    const size = image.width / ratio
+    ctx.drawImage(image, px(x) - size / 2, pz(z) - size / 2, size, size)
     ctx.globalAlpha = 1
   }
   return function draw(
@@ -143,7 +171,8 @@ export function radar(parent: HTMLElement, expanded = false) {
     }
     // A nearby vault leaks a weak signal. Completing the three beats
     // triangulates it for this pilot even across the map.
-    const vault = e.props?.find((prop) => prop.kind === 'vault' && prop.hp > 0)
+    let vault: (typeof e.props & object)[number] | undefined
+    if (e.props) for (const prop of e.props) if (prop.kind === 'vault' && prop.hp > 0) vault = prop
     if (vault && discovered) {
       const beat = tick % 150
       const elapsed = beat < 14 ? beat : beat < 62 ? beat - 14 : beat - 62
@@ -171,7 +200,8 @@ export function radar(parent: HTMLElement, expanded = false) {
         o.progress >= 1,
         pulse,
       )
-    const boss = enemies.find((b) => b.kind === 'boss') ?? (e.stage !== 'explore' ? e.boss : undefined)
+    let boss: { x: number; z: number } | undefined = e.stage !== 'explore' ? e.boss : undefined
+    for (const b of enemies) if (b.kind === 'boss') boss = b
     if (boss) glyph(boss.x, boss.z, '#ff3b5c', '☠', false, e.stage === 'explore' ? 0 : pulse)
     if (trail && expanded) {
       const { x, z, color } = trail.target

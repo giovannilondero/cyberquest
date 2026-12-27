@@ -11,9 +11,10 @@ export function buildAtmosphere(ctx: Ctx, field: Field, th: Theme): void {
   ctx.root.add(hemi)
   const sun = addSun(ctx, th.sun, th.sunIntensity, th.sunDir, 30)
   sun.castShadow = ctx.high
-  // Element fill: a low accent rim from the camera side gives silhouettes a coloured edge.
-  const rim = new T.DirectionalLight(th.accent, 0.35)
-  rim.position.set(-0.4, 0.5, 1)
+  // Back light from the far side of the frame, low and coloured: the camera looks
+  // along -z, so this edges every silhouette against the darker ground.
+  const rim = new T.DirectionalLight(th.rim, th.rimIntensity)
+  rim.position.set(0.35, 0.42, -1)
   ctx.root.add(rim)
 
   const r = ctx.rng

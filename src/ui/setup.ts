@@ -1,16 +1,18 @@
 import './campaign.css'
 import './armory.css'
 import { armory, gunStrip } from './armory.ts'
-import { campaignPicker, chooseMission, completedSet, selectedMission } from './campaign.ts'
+import { campaignPicker } from './campaign.ts'
+import { missionSelection } from './selection.ts'
 import { missions } from '../campaign.ts'
 import { maps, legs, armors, classes, type Loadout } from '../game.ts'
-import type { Profile } from '../profile.ts'
+import { save, type Profile } from '../profile.ts'
 import { stats } from '../sim/catalog.ts'
 import { codeLength, parseCode } from '../net/protocol.ts'
 import { button, el, icon, notify } from './elements.ts'
 import { action, openPanel } from './panel.ts'
 import { modules, sectors, traits } from './labels.ts'
 import { chipLabel, chipPicker } from './chips.ts'
+import { navigate } from './motion.ts'
 
 export function mapSelect(
   profile: Profile,
@@ -18,6 +20,7 @@ export function mapSelect(
   back: () => void,
   hangar: () => void,
   start: () => void,
+  selected?: () => void,
 ) {
   const section = openPanel(
     'Scegli la missione',
@@ -26,28 +29,37 @@ export function mapSelect(
     'wide campaign-sheet',
   )
   const heading = section.querySelector('h2')!
+  // Selection handlers run first; then the caller re-targets its preparation.
+  if (selected) for (const type of ['click', 'keyup']) section.addEventListener(type, selected)
   // tabs: campaign route or the classic four-sector arena
   const tabs = el('div', 'campaign-tabs')
   tabs.setAttribute('role', 'tablist')
   tabs.ariaLabel = 'Modalità'
-  const picker = campaignPicker(profile)
+  const selection = missionSelection(profile)
+  function commit() {
+    selection.apply()
+    // The page reports a save that did not land (src/main.ts), once per outage.
+    void save()
+  }
+  const picker = campaignPicker(profile, selection, commit)
   const campaign = el('div', 'campaign-pane')
   campaign.append(picker.root)
   const arena = el('div', 'campaign-pane')
   const grid = el('div', 'sectors')
   const info = el('p', 'brief')
-  function selectSector() {
-    maps.forEach((map, i) => grid.children[i]?.setAttribute('aria-pressed', String(profile.map === map)))
-    info.textContent = sectors[profile.map].info
+  function showSector() {
+    maps.forEach((map, i) => grid.children[i]?.setAttribute('aria-pressed', String(selection.sector === map)))
+    info.textContent = sectors[selection.sector].info
   }
   for (const [i, id] of maps.entries()) {
     const data = sectors[id]
     const sector = button(
       '',
       () => {
-        profile.map = id
-        chooseMission(profile, 0)
-        selectSector()
+        if (!selection.arena) return
+        selection.sector = id
+        commit()
+        showSector()
       },
       'sector',
     )
@@ -64,7 +76,7 @@ export function mapSelect(
   arena.append(el('p', 'muted', 'Sopravvivi a tre ondate e sconfiggi il guardiano del settore.'), grid, info)
   const panes = [campaign, arena] as const
   const tabButtons = (['Campagna', 'Arena'] as const).map((text, i) => {
-    const tab = button(text, () => show(i), 'campaign-tab', i ? 'target' : 'radio')
+    const tab = button(text, () => go(i), 'campaign-tab', i ? 'target' : 'radio')
     tab.setAttribute('role', 'tab')
     const pane = panes[i]!
     tab.id = 'mode-tab-' + i
@@ -75,32 +87,40 @@ export function mapSelect(
     tab.onkeydown = (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
       e.preventDefault()
-      show(1 - i)
+      go(1 - i)
       tabButtons[1 - i]!.focus()
     }
     tabs.append(tab)
     return tab
   })
-  if (completedSet(profile).size) {
+  if (selection.done.size) {
     const done = el(
       'span',
       'meta campaign-count',
-      completedSet(profile).size + '/' + missions.length + ' completate',
+      selection.done.size + '/' + missions.length + ' completate',
     )
     tabButtons[0]!.append(done)
   }
-  function show(index: number) {
+  function go(index: number) {
+    const toArena = index === 1
+    if (selection.arena === toArena) return
+    // Switching tabs commits the destination pane's choice before the transition.
+    selection.arena = toArena
+    commit()
+    navigate(show, index ? 'tab' : 'tab-back')
+  }
+  function show() {
+    const index = selection.arena ? 1 : 0
     tabButtons.forEach((tab, i) => {
       tab.setAttribute('aria-selected', String(i === index))
       tab.tabIndex = i === index ? 0 : -1
       panes[i]!.hidden = i !== index
     })
     heading.textContent = index ? 'Scegli il settore' : 'Scegli la missione'
-    if (index) chooseMission(profile, 0)
-    else picker.activate()
-    selectSector()
+    if (index) showSector()
+    else picker.reveal()
   }
-  show(selectedMission(profile) === 0 ? 1 : 0)
+  show()
 
   const bottom = el('div', 'actions campaign-actions')
   const { role, legs: drive, armor, chip } = profile.loadout

@@ -5,7 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Cyberquest</title>
     <link rel="icon" href="/mark.svg" />
-    <link rel="preload" href="/cover.webp" as="image" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link
+      rel="preload"
+      as="image"
+      type="image/avif"
+      href="/cover-portrait.avif"
+      media="(max-width: 720px) and (orientation: portrait)"
+    />
+    <link
+      rel="preload"
+      as="image"
+      type="image/avif"
+      href="/cover.avif"
+      media="(min-width: 721px), (orientation: landscape)"
+    />
     <meta name="theme-color" content="#0b1014" />
     <!-- Critical boot styles: paint the brand frame before app CSS/JS arrive. -->
     <style>
@@ -183,7 +198,16 @@
         'Browser non supportato. Aggiorna il browser per giocare.'
     </script>
     <main>
-      <div id="cover" aria-hidden="true"><canvas id="embers"></canvas></div>
+      <div id="cover" aria-hidden="true">
+        <div class="layer" data-depth="-14">
+          <div class="sky"></div>
+          <div class="flash"></div>
+        </div>
+        <div class="layer" data-depth="-24"><div class="rain far"></div></div>
+        <div class="layer" data-depth="-32"><canvas id="embers"></canvas></div>
+        <div class="layer" data-depth="-46"><div class="rain near"></div></div>
+        <div class="shade"></div>
+      </div>
       <section id="home">
         <header>
           <button id="profile" aria-label="Modifica nome hacker">
@@ -192,6 +216,12 @@
               ><strong id="alias">Hacker_01</strong><small><b></b>Connesso</small></span
             >
           </button>
+          <div id="save-notice" hidden>
+            <p id="save-text" role="status"></p>
+            <button id="dismiss-save" class="tool" aria-label="Chiudi avviso" hidden>
+              <i data-icon="check"></i>
+            </button>
+          </div>
           <div class="tools">
             <button class="tool" id="sound" aria-label="Disattiva audio"><i data-icon="volume"></i></button>
             <button class="tool" id="fullscreen" aria-label="Schermo intero">
@@ -218,7 +248,7 @@
       <canvas id="world" hidden aria-label="Campo di gioco 3D"></canvas>
       <div id="hud" hidden></div>
       <dialog id="panel" aria-labelledby="heading"></dialog>
-      <output id="message" hidden></output>
+      <output id="message" role="status" hidden></output>
     </main>
     <!-- A separate entry keeps the game's CSS off the critical path of this first frame. -->
     <script type="module">

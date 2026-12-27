@@ -1,0 +1,200 @@
+/* Menu continuity: View Transitions. Input reaches the live page underneath. */
+@layer components {
+  ::view-transition {
+    pointer-events: none;
+  }
+  ::view-transition-group(*) {
+    animation-duration: 0.26s;
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0.2s;
+  }
+  /* The live sheet must not run its own entrance inside a captured one. */
+  .sheet.captured {
+    animation: none;
+  }
+  html[data-nav='forward'] .sheet,
+  html[data-nav='back'] .sheet {
+    view-transition-name: sheet;
+  }
+  /* Sheets of different widths: keep each snapshot at its own size, centred. */
+  ::view-transition-group(sheet) {
+    animation: none;
+  }
+  ::view-transition-old(sheet),
+  ::view-transition-new(sheet) {
+    inset: 0;
+    margin: auto;
+    width: auto;
+    height: auto;
+    animation-duration: 0.26s;
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation-fill-mode: both;
+  }
+  html[data-nav='forward']::view-transition-old(sheet) {
+    animation-name: cq-out-left;
+    animation-duration: 0.16s;
+  }
+  html[data-nav='forward']::view-transition-new(sheet) {
+    animation-name: cq-in-right;
+  }
+  html[data-nav='back']::view-transition-old(sheet) {
+    animation-name: cq-out-right;
+    animation-duration: 0.16s;
+  }
+  html[data-nav='back']::view-transition-new(sheet) {
+    animation-name: cq-in-left;
+  }
+  /* Opening from the title, or closing back to it. */
+  html[data-nav]::view-transition-new(sheet):only-child {
+    animation-name: cq-rise;
+  }
+  html[data-nav]::view-transition-old(sheet):only-child {
+    animation-name: cq-sink;
+    animation-duration: 0.18s;
+  }
+
+  /* Mission briefing and mode tabs: the rest of the sheet stays live. */
+  html:is([data-nav='brief'], [data-nav='brief-back']) .campaign-brief,
+  html:is([data-nav='tab'], [data-nav='tab-back']) .campaign-pane:not([hidden]) {
+    view-transition-name: pane;
+  }
+  html:is(
+      [data-nav='brief'],
+      [data-nav='brief-back'],
+      [data-nav='tab'],
+      [data-nav='tab-back']
+    )::view-transition-old(root) {
+    display: none;
+  }
+  html:is(
+      [data-nav='brief'],
+      [data-nav='brief-back'],
+      [data-nav='tab'],
+      [data-nav='tab-back']
+    )::view-transition-new(root) {
+    animation: none;
+  }
+  ::view-transition-group(pane) {
+    animation: none;
+  }
+  ::view-transition-old(pane),
+  ::view-transition-new(pane) {
+    width: auto;
+    height: auto;
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation-fill-mode: both;
+  }
+  ::view-transition-old(pane) {
+    animation-duration: 0.12s;
+    animation-name: cq-fade-out;
+  }
+  ::view-transition-new(pane) {
+    animation-duration: 0.24s;
+    animation-name: cq-pane-right;
+  }
+  html:is([data-nav='brief-back'], [data-nav='tab-back'])::view-transition-new(pane) {
+    animation-name: cq-pane-left;
+  }
+
+  /* Deploy: the selected mission title and art fly into the deploy card. */
+  html[data-nav='deploy'] .campaign-sheet .campaign-hero {
+    view-transition-name: deploy-art;
+  }
+  html[data-nav='deploy'] .campaign-sheet .campaign-hero h3,
+  html[data-nav='deploy'] .campaign-sheet .sector[aria-pressed='true'] strong {
+    view-transition-name: deploy-title;
+  }
+  html[data-nav='deploy'] .campaign-sheet .sector[aria-pressed='true'] .sector-art {
+    view-transition-name: deploy-art;
+  }
+  html[data-nav='deploy'] .deploy:not(.revealing) .deploy-hero {
+    view-transition-name: deploy-art;
+  }
+  html[data-nav='deploy'] .deploy:not(.revealing) h2 {
+    view-transition-name: deploy-title;
+  }
+  ::view-transition-group(deploy-art),
+  ::view-transition-group(deploy-title) {
+    animation-duration: 0.3s;
+    animation-timing-function: cubic-bezier(0.7, 0, 0.2, 1);
+  }
+  ::view-transition-old(deploy-art),
+  ::view-transition-new(deploy-art) {
+    height: 100%;
+    object-fit: cover;
+  }
+  ::view-transition-old(deploy-title),
+  ::view-transition-new(deploy-title) {
+    height: 100%;
+    object-fit: contain;
+    object-position: left center;
+  }
+  html[data-nav='deploy']::view-transition-old(root),
+  html[data-nav='deploy']::view-transition-new(root) {
+    animation-duration: 0.24s;
+  }
+
+  @keyframes cq-out-left {
+    to {
+      opacity: 0;
+      transform: translateX(-36px);
+    }
+  }
+  @keyframes cq-out-right {
+    to {
+      opacity: 0;
+      transform: translateX(36px);
+    }
+  }
+  @keyframes cq-in-right {
+    from {
+      opacity: 0;
+      transform: translateX(48px);
+    }
+  }
+  @keyframes cq-in-left {
+    from {
+      opacity: 0;
+      transform: translateX(-48px);
+    }
+  }
+  @keyframes cq-rise {
+    from {
+      opacity: 0;
+      transform: translateY(18px) scale(0.985);
+    }
+  }
+  @keyframes cq-sink {
+    to {
+      opacity: 0;
+      transform: translateY(10px) scale(0.985);
+    }
+  }
+  @keyframes cq-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes cq-pane-right {
+    from {
+      opacity: 0;
+      transform: translateX(18px);
+    }
+  }
+  @keyframes cq-pane-left {
+    from {
+      opacity: 0;
+      transform: translateX(-18px);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

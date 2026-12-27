@@ -7,6 +7,7 @@ import { createWarnings } from './fx/warnings.ts'
 import { createManeuvers } from './fx/maneuvers.ts'
 import { createFinale } from './fx/finale.ts'
 import { Particles, Rings, type Rgb } from './fx/pools.ts'
+import { isPresentation } from './interpolate.ts'
 
 export interface Effects {
   emit(view: View, localId: number): void
@@ -2230,7 +2231,8 @@ export function createEffects(
         lastTick = view.tick
         sinceTick = 0
       }
-      const ext = view.phase === 'fight' ? Math.min(sinceTick, tickGap * 1.25) : 0
+      // An interpolated presentation view already places bullets between ticks.
+      const ext = view.phase === 'fight' && !isPresentation(view) ? Math.min(sinceTick, tickGap * 1.25) : 0
 
       for (const b of batches) b.begin()
       if (!inFinale()) {

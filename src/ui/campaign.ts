@@ -7,20 +7,9 @@ import type { Mission } from '../mission.ts'
 import type { Profile } from '../profile.ts'
 import { button, el, icon } from './elements.ts'
 import { sectors } from './labels.ts'
+import { navigate } from './motion.ts'
+import type { MissionSelection } from './selection.ts'
 
-export const completedSet = (profile: Profile) => new Set(profile.completed)
-/** The first mission not yet completed (the last one once the campaign is over). */
-export function nextMission(profile: Profile) {
-  const done = completedSet(profile)
-  return missions.find((m) => !done.has(m.id))?.id ?? missions.at(-1)?.id ?? 1
-}
-/** Selected campaign mission id, 0 for the classic arena (default 1 for profiles without one). */
-export const selectedMission = (profile: Profile) => profile.mission
-/** Selects mission `id` (0 = classic arena): sets both `profile.mission` and, for a campaign mission, `profile.map`. */
-export function chooseMission(profile: Profile, id: number) {
-  profile.mission = id
-  if (id > 0) profile.map = getMission(id).map
-}
 export const two = (n: number) => String(n).padStart(2, '0')
 const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII']
 const perAct = 5
@@ -122,16 +111,10 @@ export function intel(mission: Mission) {
   }
 }
 
-/**
- * The campaign route (30 missions grouped in acts along a path) and the briefing
- * of the selected one. Selecting a mission writes `profile.mission` and `profile.map`.
- */
-export function campaignPicker(profile: Profile, picked: () => void = () => {}) {
+/** The route and briefing preview a mission even when the player opens in Arena. */
+export function campaignPicker(profile: Profile, selection: MissionSelection, picked: () => void) {
   const root = el('div', 'campaign')
-  const done = completedSet(profile)
-  const next = nextMission(profile)
-  let current = selectedMission(profile)
-  if (!missions.some((m) => m.id === current)) current = next
+  const { done, next } = selection
 
   const route = el('div', 'campaign-route')
   const tally = el('div', 'campaign-tally')
@@ -173,7 +156,7 @@ export function campaignPicker(profile: Profile, picked: () => void = () => {}) 
     const element = elements[mission.element]
     const state = done.has(mission.id) ? 'done' : mission.id === next ? 'next' : 'open'
     const item = el('li')
-    const node = button('', () => select(mission.id, true), 'campaign-node ' + state)
+    const node = button('', () => select(mission.id), 'campaign-node ' + state)
     node.style.setProperty('--element', element.color)
     const mark = el('span', 'campaign-dot')
     if (state === 'done') mark.append(icon('check'))
@@ -207,7 +190,7 @@ export function campaignPicker(profile: Profile, picked: () => void = () => {}) 
                 : undefined
       if (target === undefined) return
       e.preventDefault()
-      select(target, true)
+      select(target)
       nodes.get(target)?.focus()
     }
     item.append(node)
@@ -217,7 +200,7 @@ export function campaignPicker(profile: Profile, picked: () => void = () => {}) 
   const jump = button(
     'Vai alla prossima',
     () => {
-      select(next, true)
+      select(next)
       nodes.get(next)?.focus()
     },
     'flat campaign-jump',
@@ -227,29 +210,41 @@ export function campaignPicker(profile: Profile, picked: () => void = () => {}) 
 
   const brief = el('article', 'campaign-brief')
   brief.setAttribute('aria-live', 'polite')
-  function select(id: number, user = false) {
-    current = id
-    chooseMission(profile, id)
+  let shown = 0
+  function select(id: number) {
+    if (selection.arena) return
+    const from = selection.mission
+    selection.mission = id
+    picked()
+    render(from)
+  }
+  function reveal() {
+    nodes.get(selection.mission)?.scrollIntoView({ block: 'nearest' })
+  }
+  function render(from: number) {
+    const id = selection.mission
     for (const [key, node] of nodes) {
       node.setAttribute('aria-pressed', String(key === id))
       node.tabIndex = key === id ? 0 : -1
     }
-    nodes.get(id)?.scrollIntoView({ block: 'nearest' })
-    briefing(brief, getMission(id), done.has(id) ? 'done' : id === next ? 'next' : 'open')
-    const clips = el('div', 'story-clips')
-    clips.append(button('Introduzione', () => playStory(id, 'intro', profile, 'archive'), '', 'play'))
-    if (done.has(id))
-      clips.append(button('Epilogo', () => playStory(id, 'victory', profile, 'archive'), '', 'play'))
-    brief.querySelector('.campaign-hero')!.prepend(clips)
-    if (user) picked()
+    reveal()
+    const show = () => {
+      // Only the latest selection paints, however quickly the player scrolls.
+      if (selection.mission !== id) return
+      shown = id
+      briefing(brief, getMission(id), done.has(id) ? 'done' : id === next ? 'next' : 'open')
+      const clips = el('div', 'story-clips')
+      clips.append(button('Introduzione', () => playStory(id, 'intro', profile, 'archive'), '', 'play'))
+      if (done.has(id))
+        clips.append(button('Epilogo', () => playStory(id, 'victory', profile, 'archive'), '', 'play'))
+      brief.querySelector('.campaign-hero')!.prepend(clips)
+    }
+    if (shown && id !== shown) navigate(show, id < from ? 'brief-back' : 'brief')
+    else show()
   }
   root.append(route, brief)
-  select(current)
-  return {
-    root,
-    /** Re-applies the shown mission to the profile (after the arena tab cleared it). */
-    activate: () => select(current),
-  }
+  render(selection.mission)
+  return { root, reveal }
 }
 
 export function briefing(root: HTMLElement, mission: Mission, state: 'done' | 'next' | 'open' | 'team') {

@@ -13,7 +13,10 @@ function panel(art: Artwork) {
   const index = artworks.indexOf(art)
   const still = el('div', 'story-art')
   still.dataset.art = art
-  still.style.backgroundImage = 'url(/story/' + Math.floor(index / 4) + '.webp)'
+  const sheet = '/story/' + Math.floor(index / 4)
+  // Browsers without image-set() keep the WebP.
+  still.style.backgroundImage = `url(${sheet}.webp)`
+  still.style.backgroundImage = `image-set(url(${sheet}.avif) type('image/avif'), url(${sheet}.webp) type('image/webp'))`
   still.style.backgroundPosition = (index % 2 ? '99%' : '1%') + ' ' + (index % 4 < 2 ? '1%' : '99%')
   return still
 }

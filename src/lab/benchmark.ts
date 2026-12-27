@@ -1,5 +1,5 @@
 import { pitch as gameplayPitch } from '../render/framing.ts'
-import { createWorld } from '../render/world.ts'
+import { createWorld, releaseRenderer } from '../render/world.ts'
 import { readProfile } from '../profile.ts'
 import type { Run, View } from '../game.ts'
 import { decodeModels } from '../render/load-models.ts'
@@ -180,8 +180,13 @@ export async function replay(run: Run, views: View[], high: boolean) {
     const pixel = new Uint8Array(4)
     const ms: number[] = []
     return {
-      width: canvas.width,
-      height: canvas.height,
+      ready: world.ready,
+      get width() {
+        return canvas.width
+      },
+      get height() {
+        return canvas.height
+      },
       draw(view: View, record: boolean) {
         // Match random FX and muzzle roll on this tick between isolated contexts.
         let seed = view.tick
@@ -202,12 +207,14 @@ export async function replay(run: Run, views: View[], high: boolean) {
       },
       dispose() {
         world.dispose()
+        releaseRenderer(canvas)
       },
     }
   }
   const a = make(undefined),
     b = make(models)
   try {
+    await Promise.all([a.ready, b.ready])
     for (const [i, view] of views.entries()) {
       for (const world of i % 2 ? [a, b] : [b, a]) world.draw(view, i >= warmup)
     }

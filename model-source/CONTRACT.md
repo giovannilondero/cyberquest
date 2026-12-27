@@ -15,6 +15,10 @@ node --test test/baku.test.ts
 
 Senza argomenti il primo comando rigenera tutti e quattro i file. Per i nemici comuni [enemies.js](enemies.js) unisce le ricette di [predators.js](predators.js) e [ranged.js](ranged.js). Ogni sessione parte da una scena vuota. Prima della sostituzione lo script controlla triangoli degeneri e bordi non manifold. Con `--check` confronta il risultato byte per byte con i file presenti, senza sovrascriverli. Una versione diversa di Blender potrebbe produrre byte diversi anche per una geometria equivalente.
 
+## Consegna
+
+I GLB restano non compressi e a precisione piena: i test di `test/baku.test.ts` controllano ancoraggi e contatti al decimo di millimetro. La build scrive accanto a ogni file una variante Brotli (`cyborg.glb.br`), servita dal server Node e dal Worker Cloudflare: 2,26 MB diventano 0,34 MB in rete. La compressione meshopt con quantizzazione è stata misurata e non riduce ulteriormente i byte dopo Brotli (344 kB in entrambi i casi), quindi non serve un decoder in gioco. Il gioco scarica i modelli a bassa priorità dopo la schermata del titolo e il service worker li tiene in cache per il gioco offline.
+
 ## Scrivere una parte
 
 Ogni ricetta è un modulo Psychoscript con `export default function build(kit)`. Le misure sono in metri nello spazio locale dello snodo, con Y verso l’alto e Z in avanti. Le rotazioni sono angoli di Eulero XYZ in radianti. Il [kit](kit.js) converte in coordinate Blender, raggruppa i solidi per parte, finitura e smusso, applica il modificatore Bevel ed esporta con Y verso l’alto.

@@ -2,17 +2,39 @@ import type { Models } from './baku.ts'
 import * as T from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { createMech } from './mech.ts'
+import { SHADOW_PROXY_LAYER } from './shadow-proxy.ts'
 import { defaultGuns, type Loadout } from '../game.ts'
 
-export function environment(renderer: T.WebGLRenderer, scene: T.Scene, high: boolean) {
+function prefilter(renderer: T.WebGLRenderer, high: boolean) {
   const pmrem = new T.PMREMGenerator(renderer)
   const room = new RoomEnvironment()
   const env = pmrem.fromScene(room, high ? 0.04 : 0, 0.1, 100, { size: high ? 256 : 64 })
-  scene.environment = env.texture
-  scene.environmentIntensity = 0.35
   room.dispose()
   pmrem.dispose()
+  return env
+}
+
+export function environment(renderer: T.WebGLRenderer, scene: T.Scene, high: boolean) {
+  const env = prefilter(renderer, high)
+  scene.environment = env.texture
+  scene.environmentIntensity = 0.35
   return () => env.dispose()
+}
+
+// One prefiltered room per long-lived renderer and quality: the in-game renderer
+// outlives sessions, so the PMREM pass runs once per page instead of per mission.
+const shared = new WeakMap<T.WebGLRenderer, { high: boolean; env: T.WebGLRenderTarget }>()
+
+/** Like `environment`, but cached on the renderer; the texture is never disposed by the caller. */
+export function sharedEnvironment(renderer: T.WebGLRenderer, scene: T.Scene, high: boolean) {
+  let entry = shared.get(renderer)
+  if (entry?.high !== high) {
+    entry?.env.dispose()
+    entry = { high, env: prefilter(renderer, high) }
+    shared.set(renderer, entry)
+  }
+  scene.environment = entry.env.texture
+  scene.environmentIntensity = 0.35
 }
 
 export function studio(canvas: HTMLCanvasElement, high: boolean, models?: Models) {
@@ -34,6 +56,7 @@ export function studio(canvas: HTMLCanvasElement, high: boolean, models?: Models
   }
   const key = light(0xfff6e8, 2, -4, 6, 3)
   key.castShadow = true
+  key.shadow.camera.layers.enable(SHADOW_PROXY_LAYER)
   key.shadow.mapSize.set(1024, 1024)
   Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2.6, bottom: -2, near: 3, far: 14 })
   key.shadow.camera.updateProjectionMatrix()

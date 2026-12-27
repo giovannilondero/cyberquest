@@ -77,8 +77,8 @@ test('both blueprint caches coexist, survive swaps and share only identical vari
   const a = make(),
     b = make(models),
     c = make(models)
-  const head = (mech: ReturnType<typeof make>) =>
-    (mech.root.getObjectByName('head')!.children.find((o) => o instanceof Mesh) as Mesh).geometry
+  // The rig is skinned: one merged mesh per material, shared by identical blueprints.
+  const head = (mech: ReturnType<typeof make>) => (mech.root.getObjectByName('mech/paint') as Mesh).geometry
   try {
     assert.notEqual(head(a), head(b))
     assert.equal(head(b), head(c))
