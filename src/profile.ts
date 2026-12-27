@@ -2,6 +2,7 @@ import { Effect, Schema } from 'effect'
 import { classes, armors, legs, standard, maps, defaultGuns, type Chip } from './game.ts'
 import { recordings } from './recordings.ts'
 import { clampChip } from './chips.ts'
+import { merge } from './profile-merge.ts'
 import { GunSchema, GunsSchema, MissionSchema, missionCount } from './net/protocol.ts'
 
 const key = 'cyberquest.pilot.v1'
@@ -106,10 +107,7 @@ function migrate(stored: typeof Stored.Type): Profile {
     completed: [...(completed ?? [])],
   }
 }
-/**
- * What a read of the storage found. `invalid` data still plays as a fresh profile and may be
- * replaced, like `absent`; it is distinct so that newer or damaged saves can get their own handling.
- */
+/** What a read of the storage found. `invalid` data plays as a fresh profile, and is never replaced. */
 type Found = 'present' | 'absent' | 'invalid' | 'inaccessible'
 function load(): { found: Found; profile: Profile } {
   return Effect.runSync(
@@ -135,17 +133,55 @@ function parse(text: string | null): { found: Found; profile: Profile } {
 /** The stored profile or a fresh one, for read-only callers: it never changes what `save` may do. */
 export const readProfile = (): Profile => load().profile
 
-/**
- * Whether this page's profile reaches the storage:
- * - `ready`: the storage was read and the last write, if any, succeeded;
- * - `unreadable`: the storage was never read, so nothing is written until a retry finds it empty;
- * - `conflict`: a retry found a save this page did not start from. Read-only until a reload;
- * - `unwritable`: the storage was read but the last write failed. The next save tries again.
+/*
+ * Several pages of this origin can play at once, so no page owns the stored profile. Each one
+ * saves only what it changed: the difference between the live profile, which the game mutates
+ * in place, and `base`, a copy of it from the last time the two were level with the storage.
+ *
+ * Values saved by other pages enter the live profile at two moments:
+ * - results and collections after every save, even during a match, which only adds to them;
+ * - name, preferences, loadout and mission in `refresh`, which the caller runs only on the idle
+ *   title. `base` keeps the live value until then, so not having adopted one is not a change.
+ *
+ * Neither ever mutates the loadout object, which a running match may hold.
  */
-export type Persistence = 'ready' | 'unreadable' | 'conflict' | 'unwritable'
+
+/**
+ * Whether this page's changes reach the storage:
+ * - `ready`: the storage was read and nothing is waiting to be written;
+ * - `saving`: a requested save has not been written yet. Only follows `ready`: after a failure the
+ *   state stays what it was until a write succeeds;
+ * - `unreadable`: the last read failed, so nothing is written;
+ * - `conflict`: the stored value is not a valid profile, so it is left alone;
+ * - `unwritable`: the storage was read but the last write failed.
+ *
+ * After a failure the changes stay pending, and the next `save` or `resume` tries again.
+ */
+export type Persistence = 'ready' | 'saving' | 'unreadable' | 'conflict' | 'unwritable'
+const outcome = {
+  present: 'ready',
+  absent: 'ready',
+  invalid: 'conflict',
+  inaccessible: 'unreadable',
+} as const satisfies Record<Found, Persistence>
 let state: Persistence = 'unreadable'
-/** The live profile with changes that `save` had to refuse. */
-let pending: Profile | undefined
+let live = fresh()
+let base = structuredClone(live)
+/** A save was requested and has not succeeded yet. */
+let requested = false
+/** The save waiting for the lock. It writes the changes made until its turn, so one is enough. */
+let queued: Promise<boolean> | undefined
+/** This page has the lock. */
+let holding = false
+let wrote = -Infinity
+/**
+ * How long the lock outlives a write, in ms. Browsers with one process per tab copy the storage
+ * between them asynchronously: without a pause the next page can get the lock and still read the
+ * old value. In Chromium, 3 pages saving at once lost a write in 73 rounds of 100, and with a
+ * pause of 10 ms in none.
+ */
+const propagation = 50
+
 const listeners = new Set<(state: Persistence) => void>()
 function become(next: Persistence) {
   if (next === state) return
@@ -158,39 +194,103 @@ export function onPersistence(listener: (state: Persistence) => void) {
   listeners.add(listener)
   return () => void listeners.delete(listener)
 }
-/** Reads the profile this page plays with and saves. */
+/** Reads the profile this page plays with. `save` writes the changes made to this object. */
 export function openProfile() {
   const { found, profile } = load()
-  pending = undefined
-  become(found === 'inaccessible' ? 'unreadable' : 'ready')
+  live = profile
+  base = structuredClone(live)
+  requested = false
+  become(outcome[found])
   return { found, profile }
 }
-/** Retries a failed read. True once writing cannot replace a save this page has not read. */
-function writable() {
-  if (state !== 'unreadable') return state !== 'conflict'
-  const { found } = load()
-  if (found === 'absent') return true
-  // Not even an invalid save may be replaced here. This is where the `pending`
-  // changes can be merged into the profile that was found.
-  if (found !== 'inaccessible') become('conflict')
-  return false
-}
-/** The only way to the storage. False when the profile was not written; `persistence()` says why. */
-export function save(profile: Profile) {
-  if (!writable()) {
-    pending = profile
+/** Reads, merges and writes in one task. The only way to the storage. */
+function commit() {
+  const { found, profile: latest } = load()
+  if (outcome[found] !== 'ready') {
+    become(outcome[found])
     return false
   }
-  const saved = Effect.runSync(
-    Effect.try(() => localStorage.setItem(key, JSON.stringify(profile))).pipe(Effect.isSuccess),
-  )
-  pending = saved ? undefined : profile
-  become(saved ? 'ready' : 'unwritable')
-  return saved
+  // A profile deleted by the player reads as a fresh one: the old totals are not brought back.
+  const merged = merge(latest, base, live)
+  const text = JSON.stringify(merged)
+  if (found === 'absent' || text !== JSON.stringify(merge(latest, base, base))) {
+    const saved = Effect.runSync(Effect.try(() => localStorage.setItem(key, text)).pipe(Effect.isSuccess))
+    if (!saved) {
+      become('unwritable')
+      return false
+    }
+    wrote = performance.now()
+  }
+  const { runs, wins, kills, best, completed, introduced, recordings } = merged
+  Object.assign(live, { runs, wins, kills, best, completed, introduced, recordings })
+  base = structuredClone(live)
+  requested = false
+  become('ready')
+  return true
 }
-/** Retries a failed read when the page returns to the foreground, and saves what was refused. */
+/** Holds the lock until the other pages can read the last write. */
+async function propagated() {
+  for (;;) {
+    const left = wrote + propagation - performance.now()
+    if (left <= 0) return
+    await new Promise((resolve) => setTimeout(resolve, left))
+  }
+}
+/**
+ * Saves the changes made to the open profile, when no other page is saving. Resolves to false
+ * when they were not written; `persistence()` says why.
+ */
+export function save(): Promise<boolean> {
+  requested = true
+  const locks = globalThis.navigator?.locks as LockManager | undefined
+  // Without locks (plain HTTP, old browsers) merging in one task still covers all but simultaneous saves.
+  if (holding || !locks) return Promise.resolve(commit())
+  if (state === 'ready') become('saving')
+  queued ??= new Promise((resolve) => {
+    let done = false
+    const run = () => {
+      done = true
+      queued = undefined
+      // `flush` may have been faster.
+      resolve(requested ? commit() : true)
+    }
+    const turn = async () => {
+      holding = true
+      try {
+        run()
+        await propagated()
+      } finally {
+        holding = false
+      }
+    }
+    locks.request(key, turn).catch((error: unknown) => {
+      if (done) console.error(error)
+      else run()
+    })
+  })
+  return queued
+}
+/**
+ * Writes a requested save at once, for a page about to be hidden or closed: it may never get the
+ * lock. Merging without it can only lose to a page that writes at the same instant.
+ */
+export function flush() {
+  if (requested) commit()
+}
+/** Tries again what failed, when the page returns to the foreground. */
 export function resume() {
-  if (state !== 'unreadable') return
-  if (pending) save(pending)
-  else if (writable()) become('ready')
+  if (requested) void save()
+  else if (state !== 'ready') become(outcome[load().found])
+}
+/**
+ * Adopts everything other pages saved, preferences included, and keeps this page's unsaved
+ * changes. Only for a moment when no match or menu is using the profile.
+ */
+export function refresh() {
+  const { found, profile: latest } = load()
+  if (outcome[found] !== 'ready') return
+  const merged = merge(latest, base, live)
+  if (merged.numbers === undefined) delete live.numbers
+  Object.assign(live, merged)
+  base = latest
 }

@@ -11,7 +11,16 @@ import { afterBoot } from './after-boot.ts'
 import './ui/panel.css'
 import './ui/hud.css'
 import { get, mountIcons, button, icon, notify, el } from './ui/elements.ts'
-import { onPersistence, openProfile, persistence, resume, save, type Persistence } from './profile.ts'
+import {
+  flush,
+  onPersistence,
+  openProfile,
+  persistence,
+  refresh,
+  resume,
+  save,
+  type Persistence,
+} from './profile.ts'
 import { help, settings, promptName, closePanel, openPanel } from './ui/panel.ts'
 import { garage, mapSelect, networkMenu } from './ui/setup.ts'
 import { connect, type Connection } from './net/client.ts'
@@ -24,7 +33,9 @@ import type { Phase } from './render/world.ts'
 mountIcons()
 const scene = livingTitle(get('cover'))
 scene.active(true)
-const { profile } = openProfile()
+const { found, profile } = openProfile()
+// A first visit creates the profile now, so that later saves only write changes.
+if (found === 'absent') void save()
 const audio = createAudio()
 const sound = get('sound'),
   fullscreen = get('fullscreen')
@@ -75,19 +86,25 @@ function sync() {
 }
 function changed() {
   sync()
-  save(profile)
+  void save()
 }
-const outages: Record<Exclude<Persistence, 'ready'>, string> = {
+/** Shows what other tabs saved, but only on the bare title: never under a match or an open menu. */
+function adopt() {
+  const busy = deploying || session || connection || get<HTMLDialogElement>('panel').open
+  if (busy || get('home').hidden) return
+  refresh()
+  sync()
+}
+const outages: Record<Exclude<Persistence, 'ready' | 'saving'>, string> = {
   unreadable: 'Salvataggio locale non leggibile. I progressi non vengono salvati.',
-  conflict:
-    'Salvataggio ritrovato. Ricarica la pagina per recuperarlo: i progressi attuali non vengono salvati.',
+  conflict: 'Salvataggio locale non valido. Non viene modificato e i progressi non vengono salvati.',
   unwritable: 'Salvataggio locale non disponibile.',
 }
 let warned: Persistence = 'ready'
 /** One notice per outage, held back while nobody can see it. */
 function warn() {
   const state = persistence()
-  if (document.hidden || state === warned) return
+  if (document.hidden || state === 'saving' || state === warned) return
   warned = state
   if (state !== 'ready') notify(outages[state])
 }
@@ -106,7 +123,8 @@ function title(active: boolean) {
   get('home').hidden = get('cover').hidden = !active
   scene.active(active)
 }
-// Menu navigation runs inside a View Transition. Save first: a reload may follow at once.
+// Menu navigation runs inside a View Transition. Save first: a reload may follow at once,
+// and `flush` then writes a save still waiting for its turn.
 const forward = (go: () => void) => () => navigate(go, 'forward')
 const backTo = (go: () => void) => () => {
   changed()
@@ -117,6 +135,7 @@ function home() {
   dispose()
   title(true)
   closePanel()
+  adopt()
   changed()
   audio.track('menu')
 }
@@ -373,14 +392,23 @@ document.addEventListener(
 document.addEventListener('pointerover', (e) => {
   if (e.target instanceof Element && e.target.matches('button')) audio.ui('hover')
 })
+window.addEventListener('pagehide', flush)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) flush()
+})
+window.addEventListener('storage', adopt)
 sync()
 void ready().then(() => {
   // The title is on screen: from here on the player can read a notice.
   warn()
-  onPersistence(warn)
+  onPersistence((state) => {
+    warn()
+    if (state === 'ready') adopt()
+  })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return
     resume()
+    adopt()
     warn()
   })
   afterBoot()
