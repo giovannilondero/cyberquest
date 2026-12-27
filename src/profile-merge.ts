@@ -1,16 +1,19 @@
 import type { Profile } from './profile.ts'
 
 const choice = <T>(latest: T, base: T, live: T) => (live === base ? latest : live)
-const sum = (latest: number, base: number, live: number) => latest + Math.max(0, live - base)
+/** The largest total the stored format accepts: counters stop there. */
+const most = Number.MAX_SAFE_INTEGER
+const sum = (latest: number, base: number, live: number) => Math.min(most, latest + Math.max(0, live - base))
 const highest = (latest: number, base: number, live: number) =>
-  live > base ? Math.max(latest, live) : latest
+  live > base ? Math.min(most, Math.max(latest, live)) : latest
 const union = (latest: readonly number[], base: readonly number[], live: readonly number[]) => [
   ...new Set([...latest, ...live.filter((id) => !base.includes(id))]),
 ]
 
 /**
  * `latest` plus what this page changed, which is the difference between `base` and `live`:
- * - results add up, the best score is the highest, and collections are joined;
+ * - results add up, the best score is the highest, and collections are joined; no number passes the
+ *   largest safe integer;
  * - a preference, the name or a part of the loadout is written only if it changed here;
  * - the mission and its map are one choice.
  *

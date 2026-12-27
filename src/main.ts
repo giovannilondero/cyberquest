@@ -16,6 +16,7 @@ import {
   onPersistence,
   openProfile,
   persistence,
+  recovery,
   refresh,
   resume,
   save,
@@ -35,7 +36,8 @@ const scene = livingTitle(get('cover'))
 scene.active(true)
 const { found, profile } = openProfile()
 // A first visit creates the profile now, so that later saves only write changes.
-if (found === 'absent') void save()
+// A damaged one is copied and replaced now, so that the player knows before playing.
+if (found === 'absent' || found === 'invalid') void save()
 const audio = createAudio()
 const sound = get('sound'),
   fullscreen = get('fullscreen')
@@ -95,18 +97,29 @@ function adopt() {
   refresh()
   sync()
 }
-const outages: Record<Exclude<Persistence, 'ready' | 'saving'>, string> = {
+const outages: Record<Exclude<Persistence, 'ready' | 'recovered' | 'saving'>, string> = {
   unreadable: 'Salvataggio locale non leggibile. I progressi non vengono salvati.',
-  conflict: 'Salvataggio locale non valido. Non viene modificato e i progressi non vengono salvati.',
+  foreign:
+    'Salvataggio di una versione più recente o sconosciuta del gioco. Non viene modificato e i progressi non vengono salvati.',
+  conflict:
+    'Salvataggio locale danneggiato. Non è stato possibile farne una copia: non viene modificato e i progressi non vengono salvati.',
   unwritable: 'Salvataggio locale non disponibile.',
 }
 let warned: Persistence = 'ready'
-/** One notice per outage, held back while nobody can see it. */
+let copied: string | undefined
+/** One notice per outage and per damaged save, held back while nobody can see it. */
 function warn() {
   const state = persistence()
-  if (document.hidden || state === 'saving' || state === warned) return
+  if (document.hidden || state === 'saving') return
+  if (state === 'recovered') {
+    const copy = recovery()
+    if (copy !== copied)
+      notify(
+        `Salvataggio locale danneggiato: copia conservata nel browser come ${copy}. I progressi vengono salvati.`,
+      )
+    copied = copy
+  } else if (state !== 'ready' && state !== warned) notify(outages[state])
   warned = state
-  if (state !== 'ready') notify(outages[state])
 }
 function dispose() {
   loading++
@@ -403,7 +416,7 @@ void ready().then(() => {
   warn()
   onPersistence((state) => {
     warn()
-    if (state === 'ready') adopt()
+    if (state === 'ready' || state === 'recovered') adopt()
   })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return
