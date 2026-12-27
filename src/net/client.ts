@@ -21,7 +21,7 @@ import {
   tickMs,
   version,
 } from './protocol.ts'
-import type { ClientMessage, LobbyPilot } from './protocol.ts'
+import type { ClientMessage, LobbyPilot, ServerMessage } from './protocol.ts'
 
 export interface Lobby {
   code: string
@@ -53,7 +53,11 @@ export interface Request {
  */
 export interface Callbacks {
   lobby: (lobby: Lobby) => void
-  start: (run: Run, id: number) => void
+  /**
+   * Build the simulation of `run`. If that takes time, return a promise: the messages that
+   * follow are held until it resolves, then handled in order exactly like live ones.
+   */
+  start: (run: Run, id: number) => void | Promise<void>
   /**
    * Apply `simulation.remove(id)` for every removed id, then `simulation.step(commands)`.
    * Return the view `step` produced to have it checked against the server (`messages.desync` on mismatch).
@@ -110,11 +114,16 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
   let sentAt = -Infinity
   let timer: ReturnType<typeof setTimeout> | undefined
   let socket: WebSocket | undefined
+  /** What arrived while the game is loading its run (see `Callbacks.start`), in order. */
+  let held: (() => void)[] | undefined
+  /** The held messages include the end of the game: whatever follows must not overtake it. */
+  let heldEnd = false
 
   function finish(): void {
     state = 'done'
     clearTimeout(timer)
     pending = undefined
+    held = undefined
     if (socket && socket.readyState <= WebSocket.OPEN) socket.close(1000)
   }
 
@@ -131,10 +140,37 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
     if (socket?.readyState === WebSocket.OPEN) socket.send(encode(message))
   }
 
+  /** The room is gone: known at once, unless the game being loaded was already over by then. */
+  function lose(message: string): void {
+    if (held && heldEnd) held.push(() => fail(message))
+    else fail(message)
+  }
+
   function receive(data: unknown): void {
     if (state === 'done') return
     const message = typeof data === 'string' ? parseServerMessage(data) : undefined
-    if (message === undefined) return fail(messages.response)
+    if (message === undefined) return lose(messages.response)
+    if (message._tag === 'error') return lose(message.message)
+    if (!held) return handle(message)
+    held.push(() => handle(message))
+    if (message._tag === 'end') heldEnd = true
+  }
+
+  function hold(loading: Promise<void>): void {
+    const queue: (() => void)[] = []
+    held = queue
+    heldEnd = false
+    void loading.then(() => {
+      try {
+        // Closing the connection, also from one of these calls, drops the rest. What arrives meanwhile queues up.
+        for (let next; held === queue && (next = queue.shift());) next()
+      } finally {
+        if (held === queue) held = undefined
+      }
+    })
+  }
+
+  function handle(message: Exclude<ServerMessage, { _tag: 'error' }>): void {
     switch (message._tag) {
       case 'lobby': {
         if (state !== 'connecting' && state !== 'lobby' && state !== 'rematch') return fail(messages.response)
@@ -151,13 +187,17 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
           ...(mission === undefined ? {} : { mission }),
         })
       }
-      case 'start':
+      case 'start': {
         if (state !== 'lobby') return fail(messages.response)
         state = 'playing'
         tick = 0
         sent = undefined
         pilot = message.id
-        return callbacks.start(message.run, message.id)
+        const loading = callbacks.start(message.run, message.id)
+        // The callback may have closed the connection.
+        if (loading instanceof Promise && state === 'playing') hold(loading)
+        return
+      }
       case 'frame': {
         if (state !== 'playing') return fail(messages.response)
         if (message.tick !== tick + 1) return fail(messages.desync)
@@ -172,8 +212,6 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
         if (checksum(view) !== message.hash) fail(messages.desync)
         return
       }
-      case 'error':
-        return fail(message.message)
       case 'end':
         if (state !== 'playing') return finish()
         state = 'ended'
@@ -226,7 +264,7 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
       post(join)
     }
     socket.onmessage = (event) => receive(event.data)
-    socket.onclose = () => fail(opened ? messages.lost : messages.unreachable)
+    socket.onclose = () => lose(opened ? messages.lost : messages.unreachable)
   }
 
   return {

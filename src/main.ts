@@ -17,7 +17,7 @@ import { garage, mapSelect, networkMenu } from './ui/setup.ts'
 import { connect, type Connection } from './net/client.ts'
 import { createAudio } from './audio/index.ts'
 import { getMission } from './campaign.ts'
-import type { Command, Run } from './game.ts'
+import type { Run } from './game.ts'
 import type { startSession } from './session.ts'
 import type { Phase } from './render/world.ts'
 
@@ -32,9 +32,8 @@ let session: ReturnType<typeof startSession> | undefined
 let connection: Connection | undefined
 let lobbyScreen: ReturnType<typeof import('./ui/lobby.ts').room> | undefined
 let loading = 0
-// The card between the menu and the first frame, and co-op frames that arrive before the session exists.
+// The card between the menu and the first frame.
 let deploying: Deploy | undefined
-let queued: [Command[], number[]][] | undefined
 const variant = new URLSearchParams(location.search).get('models')
 const family =
   variant === 'cyborg' || variant === 'weapons' || variant === 'bosses' || variant === 'enemies'
@@ -82,7 +81,6 @@ function dispose() {
   loading++
   deploying?.cancel()
   deploying = undefined
-  queued = undefined
   lobbyScreen?.dispose()
   lobbyScreen = undefined
   connection?.close()
@@ -250,17 +248,14 @@ async function solo() {
     if (request === loading) fail(e)
   }
 }
+/** Builds the session of a co-op run. The connection holds the frames that arrive until this resolves. */
 async function launch(create: typeof startSession, models: Awaited<typeof assets>, run: Run, id: number) {
   const request = loading
-  queued = []
   const card = mission(run, run.pilots.length)
   deploying = card
   await build(card)
   if (request !== loading) return card.cancel()
   start(create, models, run, id, card)
-  const early = queued ?? []
-  queued = undefined
-  for (const [commands, removed] of early) void session?.advance(commands, removed)
 }
 async function lobby(code: string) {
   const request = ++loading
@@ -283,11 +278,8 @@ async function lobby(code: string) {
       },
       {
         lobby: (data) => lobbyScreen?.update(data),
-        start: (run, id) => void launch(startSession, models, run, id),
-        frame: (commands, removed) => {
-          if (session) return session.advance(commands, removed)
-          queued?.push([commands, removed])
-        },
+        start: (run, id) => launch(startSession, models, run, id),
+        frame: (commands, removed) => session?.advance(commands, removed),
         error: (message) => {
           home()
           coop()
