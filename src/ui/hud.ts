@@ -13,6 +13,7 @@ import { readProfile } from '../profile.ts'
 import { radar } from './radar.ts'
 import { sight } from './reticle.ts'
 import { type Navigation, type Trail, events, goals, objectiveColor } from './navigation.ts'
+import { combatButton } from './hud/press.ts'
 import { painter } from './hud/paint.ts'
 import { markers, gearNames } from './hud/markers.ts'
 import { feedback } from './hud/feedback.ts'
@@ -113,7 +114,7 @@ export function hud(
 
   const guns = el('div', 'guns')
   const slots = [0, 1, 2, 3].map((i) => {
-    const slot = button('', () => controls.weapon(i), 'slot')
+    const slot = combatButton(() => controls.weapon(i), 'slot')
     const name = el('span')
     let selected: boolean | undefined,
       gun: number | undefined,
@@ -159,7 +160,7 @@ export function hud(
   })
   const skills = el('div', 'skills')
   // Single-use gadget: kept outside `.ability` so Breccia stays the last ability.
-  const gadget = button('', controls.gear, 'gadget', 'tool')
+  const gadget = combatButton(controls.gear, 'gadget', 'tool')
   const gadgetName = el('span')
   gadget.append(el('kbd', '', 'F'), gadgetName)
   gadget.hidden = true
@@ -168,7 +169,7 @@ export function hud(
   const gadgetFlash = pulse(gadget, 'got-a', 'got-b')
   let gadgetHeld: string | undefined = ''
   function ability(name: string, key: string, action: () => void) {
-    const btn = button('', action, 'ability')
+    const btn = combatButton(action, 'ability')
     btn.append(el('kbd', '', key), el('span', '', name))
     const fill = bar(btn)
     skills.append(btn)
