@@ -6,6 +6,7 @@ import {
   openProfile,
   persistence,
   readProfile,
+  recovery,
   refresh,
   resume,
   save,
@@ -179,16 +180,23 @@ test('a read profile never shares state with the defaults', () => {
   assert.deepEqual(second.completed, [])
 })
 
-/** A storage whose accesses throw on demand, with the bytes and the writes in view. */
+const recoveryKey = 'cyberquest.pilot.v1.recovery'
+/**
+ * A storage whose accesses throw on demand, with the bytes and the writes in view. `value` is the
+ * profile, `copies` are the other keys, and `full` refuses only those.
+ */
 function flaky(value: string | null) {
-  const disk = { value, writes: 0, getter: false, read: false, write: false }
+  const copies = new Map<string, string>()
+  const disk = { value, copies, writes: 0, getter: false, read: false, write: false, full: false }
   const local = {
-    getItem: () => {
+    getItem: (name: string) => {
       if (disk.read) throw new Error('Read denied')
-      return disk.value
+      return name === 'cyberquest.pilot.v1' ? disk.value : (copies.get(name) ?? null)
     },
-    setItem: (_key: string, record: string) => {
-      if (disk.write) throw new Error('Quota exceeded')
+    setItem: (name: string, record: string) => {
+      const copy = name !== 'cyberquest.pilot.v1'
+      if (copy ? disk.full : disk.write) throw new Error('Quota exceeded')
+      if (copy) return void copies.set(name, record)
       disk.writes++
       disk.value = record
     },
@@ -202,10 +210,9 @@ function flaky(value: string | null) {
   })
   return disk
 }
-function veteran() {
-  storage(null)
-  return JSON.stringify({ ...readProfile(), name: 'Veteran', runs: 23 })
-}
+storage(null)
+const seed = JSON.stringify({ ...readProfile(), name: 'Veteran', runs: 23 })
+const veteran = () => seed
 for (const failure of ['getter', 'read'] as const)
   test(`changes made while a failed ${failure} hid the profile are added to it`, async () => {
     const disk = flaky(veteran())
@@ -250,30 +257,214 @@ test('a retry without local changes writes nothing', async () => {
   assert.equal(disk.writes, 0)
   assert.equal(await save(), true)
 })
-test('an invalid save keeps its bytes, whenever it is found', async () => {
-  for (const hidden of [true, false]) {
-    const disk = flaky('{')
-    disk.read = hidden
-    assert.equal(openProfile().found, hidden ? 'inaccessible' : 'invalid')
-    disk.read = false
-    assert.equal(await save(), false)
-    assert.equal(persistence(), 'conflict')
-    resume()
-    refresh()
-    flush()
-    assert.equal(disk.value, '{')
-  }
+test('an invalid value is copied byte for byte before it is replaced, whenever it is found', async () => {
+  const wrong = JSON.stringify({ ...JSON.parse(veteran()), wins: -1 }, null, 1)
+  for (const hidden of [true, false])
+    for (const bytes of ['{', 'null', '', '[]', wrong]) {
+      const disk = flaky(bytes)
+      disk.read = hidden
+      const { found, profile } = openProfile()
+      assert.equal(found, hidden ? 'inaccessible' : 'invalid')
+      disk.read = false
+      assert.equal(profile.name, 'Hacker_01')
+      assert.equal(disk.value, bytes, 'reading replaces nothing')
+      assert.equal(disk.copies.size, 0)
+      profile.runs++
+      assert.equal(await save(), true)
+      assert.equal(persistence(), 'recovered')
+      assert.equal(recovery(), recoveryKey)
+      assert.deepEqual([...disk.copies], [[recoveryKey, bytes]])
+      assert.equal(readProfile().runs, 1)
+      profile.runs++
+      assert.equal(await save(), true)
+      assert.equal(persistence(), 'recovered')
+      assert.equal(readProfile().runs, 2)
+      assert.equal(disk.copies.size, 1)
+    }
+})
+test('an invalid value is not replaced while it cannot be copied', async () => {
+  const disk = flaky('{')
+  disk.full = true
+  const { profile } = openProfile()
+  profile.runs++
+  assert.equal(await save(), false)
+  assert.equal(persistence(), 'conflict')
+  assert.equal(recovery(), undefined)
+  resume()
+  refresh()
+  flush()
+  assert.equal(persistence(), 'conflict')
+  assert.deepEqual([disk.value, disk.writes, disk.copies.size], ['{', 0, 0])
+  disk.full = false
+  resume()
+  assert.equal(persistence(), 'recovered')
+  assert.equal(disk.copies.get(recoveryKey), '{')
+  assert.equal(readProfile().runs, 1)
+})
+test('a copy whose replacement failed is used again', async () => {
+  const disk = flaky('{')
+  const { profile } = openProfile()
+  disk.write = true
+  profile.runs++
+  assert.equal(await save(), false)
+  assert.equal(persistence(), 'unwritable')
+  assert.equal(disk.value, '{')
+  disk.write = false
+  assert.equal(await save(), true)
+  assert.deepEqual([...disk.copies], [[recoveryKey, '{']])
+})
+test('later damage gets its own copy, and never replaces an earlier one', async () => {
+  const disk = flaky('{')
+  disk.copies.set(recoveryKey, 'older')
+  const { profile } = openProfile()
+  const seen: string[] = []
+  const stop = onPersistence((state) => seen.push(state + ' ' + recovery()))
+  assert.equal(await save(), true)
+  disk.value = '['
+  profile.muted = true
+  assert.equal(await save(), true)
+  stop()
+  assert.deepEqual(
+    [...disk.copies],
+    [
+      [recoveryKey, 'older'],
+      [recoveryKey + '.2', '{'],
+      [recoveryKey + '.3', '['],
+    ],
+  )
+  assert.equal(seen.at(-1), `recovered ${recoveryKey}.3`)
+})
+test('damage found during the visit does not cost what the page already knows', async () => {
   const disk = flaky(veteran())
   const { profile } = openProfile()
   profile.runs++
-  const seed = disk.value
   disk.value = '{'
+  assert.equal(await save(), true)
+  assert.equal(disk.copies.get(recoveryKey), '{')
+  assert.deepEqual([readProfile().name, readProfile().runs, profile.runs], ['Veteran', 24, 24])
+})
+
+/** The stored veteran with keys this build does not know. */
+const extended = (extra: object = {}) => {
+  const profile = JSON.parse(veteran())
+  return { ...profile, future: 42, loadout: { ...profile.loadout, extra: 3 }, ...extra }
+}
+test('a newer or senseless version is played but never written', async () => {
+  for (const version of [2, 9, 1e300, 0, -1, 1.5, '1', null, [1]]) {
+    const text = JSON.stringify(extended({ version }))
+    const disk = flaky(text)
+    const { found, profile } = openProfile()
+    assert.equal(found, 'foreign')
+    assert.equal(persistence(), 'foreign')
+    assert.deepEqual([profile.name, profile.runs], ['Veteran', 23])
+    profile.muted = true
+    assert.equal(await save(), false)
+    resume()
+    refresh()
+    flush()
+    assert.equal(persistence(), 'foreign')
+    assert.deepEqual([disk.value, disk.writes, disk.copies.size], [text, 0, 0])
+  }
+  const disk = flaky(JSON.stringify(extended({ version: 2, map: 'moon' })))
+  const text = disk.value
+  const { found, profile } = openProfile()
+  assert.deepEqual([found, profile.name], ['foreign', 'Hacker_01'], 'unknown content is not damage')
   assert.equal(await save(), false)
-  assert.equal(disk.value, '{')
-  disk.value = seed
-  resume()
-  assert.equal(persistence(), 'ready', 'a repaired save is merged again')
-  assert.equal(readProfile().runs, 24)
+  assert.equal(disk.value, text)
+})
+test('a newer version that arrives during the visit stops the saves', async () => {
+  const disk = flaky(veteran())
+  const { profile } = openProfile()
+  profile.runs++
+  const text = JSON.stringify(extended({ version: 2 }))
+  disk.value = text
+  refresh()
+  assert.equal(persistence(), 'foreign')
+  assert.equal(await save(), false)
+  assert.equal(disk.value, text)
+})
+test('what a rewrite would alter is not written', async () => {
+  const start = veteran().slice(0, -1)
+  for (const extra of ['"id":9007199254740993', '"id":1e999', '"id":0.12345678901234567890', '"a":1,"a":2']) {
+    const text = `${start},${extra}}`
+    const disk = flaky(text)
+    openProfile().profile.muted = true
+    assert.equal(await save(), false, extra)
+    assert.equal(persistence(), 'foreign')
+    assert.equal(disk.value, text)
+  }
+})
+test('unknown keys and the version survive a save', async () => {
+  const start = veteran().slice(0, -1)
+  // Other spellings of a value, and names that are special in JavaScript.
+  const disk = flaky(
+    `${start},"a":1.50,"b":15E-1,"c":100,"d":"\\u00e8 \\"1.0\\"","__proto__":{"x":[1,null]},"0":{}}`,
+  )
+  openProfile().profile.muted = true
+  assert.equal(await save(), true)
+  const { a, b, c, d, muted, version, ...rest } = JSON.parse(disk.value!)
+  assert.deepEqual([a, b, c, d, muted, version], [1.5, 1.5, 100, 'è "1.0"', true, 1])
+  assert.deepEqual(Object.getOwnPropertyDescriptor(rest, '__proto__')?.value, { x: [1, null] })
+  assert.deepEqual(rest[0], {})
+
+  const nested = extended({ version: 1, plan: { b: [{ c: null }] } })
+  disk.value = JSON.stringify(nested)
+  const { profile } = openProfile()
+  assert.equal('future' in profile, false)
+  profile.loadout.role = 'ghost'
+  assert.equal(await save(), true)
+  assert.deepEqual(JSON.parse(disk.value), { ...nested, loadout: { ...nested.loadout, role: 'ghost' } })
+})
+test('a chip of another build stays stored until the player chooses one', async () => {
+  const seed = extended({ completed: [1, 2] })
+  const disk = flaky(JSON.stringify({ ...seed, loadout: { ...seed.loadout, chip: 'laser' } }))
+  const { profile } = openProfile()
+  assert.equal(profile.loadout.chip, 'none')
+  profile.muted = true
+  await save()
+  assert.equal(JSON.parse(disk.value!).loadout.chip, 'laser')
+  profile.loadout.chip = 'reserve'
+  await save()
+  assert.equal(JSON.parse(disk.value!).loadout.chip, 'reserve')
+})
+test('an old four-gun save is rewritten with one gun, its version and its unknown keys', async () => {
+  const seed = extended({ weapon: 2 })
+  const disk = flaky(JSON.stringify({ ...seed, loadout: { ...seed.loadout, guns: [7, 0, 5, 2] } }))
+  openProfile().profile.runs++
+  assert.equal(await save(), true)
+  const { version, weapon, runs, future, loadout } = JSON.parse(disk.value!)
+  assert.deepEqual([version, weapon, runs, future], [1, 0, 24, 42])
+  assert.deepEqual([loadout.guns, loadout.extra], [[5], 3])
+  assert.deepEqual(readProfile().loadout.guns, [5])
+})
+test('a full counter stays full after another match', async () => {
+  const most = Number.MAX_SAFE_INTEGER
+  const full = { runs: most, wins: most, kills: most - 1, best: most }
+  const disk = flaky(JSON.stringify(extended(full)))
+  const { profile } = openProfile()
+  profile.runs++
+  profile.wins++
+  profile.kills += 5
+  profile.best = most + 1
+  assert.equal(await save(), true)
+  const saved = readProfile()
+  assert.deepEqual(
+    [saved.name, saved.runs, saved.wins, saved.kills, saved.best],
+    ['Veteran', most, most, most, most],
+  )
+  assert.deepEqual([profile.runs, disk.copies.size], [most, 0])
+})
+test('a value this build would not read back is never written', async () => {
+  const disk = flaky(veteran())
+  const text = disk.value
+  const { profile } = openProfile()
+  profile.music = NaN
+  assert.equal(await save(), false)
+  assert.equal(persistence(), 'unwritable')
+  assert.equal(disk.value, text)
+  profile.music = 0.5
+  assert.equal(await save(), true)
+  assert.equal(readProfile().music, 0.5)
 })
 test('an absent profile is written by the first save', async () => {
   const disk = flaky(null)
@@ -398,6 +589,40 @@ test('independent choices of two tabs both survive, and the mission keeps its ma
   await b.save()
   saved = readProfile()
   assert.deepEqual([saved.mission, saved.map], [2, 'rain'])
+})
+test('unknown keys come from the value under the lock, not from the start of the visit', async () => {
+  const disk = flaky(JSON.stringify(extended()))
+  const pages = [await tab(), await tab()] as const
+  // A third writer changes the unknown keys while both pages are open.
+  const seed = extended({ future: 43, added: true })
+  disk.value = JSON.stringify({ ...seed, loadout: { ...seed.loadout, extra: { deep: [4] } } })
+  const open = barrier()
+  win(pages[0].profile, 3, 10)
+  pages[1].profile.loadout.armor = 'heavy'
+  const saves = pages.map((page) => page.save())
+  open()
+  assert.deepEqual(await Promise.all(saves), [true, true])
+  const saved = JSON.parse(disk.value)
+  assert.deepEqual([saved.future, saved.added, saved.runs], [43, true, 24])
+  assert.deepEqual([saved.loadout.extra, saved.loadout.armor], [{ deep: [4] }, 'heavy'])
+})
+test('two tabs that fill a counter leave it at the maximum', async () => {
+  flaky(JSON.stringify(extended({ kills: Number.MAX_SAFE_INTEGER - 3 })))
+  const pages = [await tab(), await tab()] as const
+  for (const page of pages) {
+    win(page.profile, 1, 2)
+    assert.equal(await page.save(), true)
+  }
+  assert.deepEqual([readProfile().kills, readProfile().runs], [Number.MAX_SAFE_INTEGER, 25])
+})
+test('two tabs opened on the same damage make one copy and both save', async () => {
+  const disk = flaky('{')
+  const pages = [await tab(), await tab()] as const
+  for (const page of pages) page.profile.runs++
+  assert.deepEqual(await Promise.all(pages.map((page) => page.save())), [true, true])
+  assert.deepEqual([...disk.copies], [[recoveryKey, '{']])
+  assert.deepEqual([pages[0].persistence(), pages[1].persistence()], ['recovered', 'ready'])
+  assert.equal(readProfile().runs, 2)
 })
 test('repeated saves add a result once, and changes made in the queue are not lost', async () => {
   const disk = flaky(veteran())

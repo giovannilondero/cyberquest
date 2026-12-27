@@ -6,6 +6,7 @@ import { createSimulation } from '../src/sim/index.ts'
 import { botLoadout, expeditionBot } from '../test/expedition-bot.ts'
 
 const key = 'cyberquest.pilot.v1'
+const recoveryKey = key + '.recovery'
 const veteran = {
   name: 'Veteran',
   loadout: { guns: [2], role: 'ghost', armor: 'heavy', legs: 'tracks', chip: 'none' },
@@ -76,12 +77,67 @@ test('changes made before the profile could be read are added to it', async ({ p
   await expect(page.locator('#sound')).toHaveAttribute('aria-label', 'Attiva audio')
 })
 
-test('an invalid profile is left alone, with a warning', async ({ page }) => {
+test('a damaged profile is copied, reported once and replaced, and saving works again', async ({ page }) => {
+  for (const bytes of ['{"name": "Vet', 'null', JSON.stringify({ ...veteran, wins: -1 }, null, 1)]) {
+    await page.goto('/favicon.svg')
+    await page.evaluate(
+      ([key, bytes]) => {
+        localStorage.clear()
+        localStorage.setItem(key, bytes)
+      },
+      [key, bytes] as const,
+    )
+    await page.goto('/')
+    const message = page.locator('#message')
+    await expect(message).toContainText('danneggiato')
+    await expect(message).toContainText(recoveryKey)
+    await page.locator('#sound').click()
+    await expect.poll(() => stored(page)).toMatchObject({ version: 1, name: 'Hacker_01', muted: true })
+    await page.reload()
+    await expect(page.locator('#sound')).toHaveAttribute('aria-label', 'Attiva audio')
+    await expect(message).toBeHidden()
+    expect(await page.evaluate((key) => localStorage.getItem(key), recoveryKey)).toBe(bytes)
+  }
+})
+
+test('a damaged profile that cannot be copied is left alone, with a warning', async ({ page }) => {
+  await page.addInitScript((key) => {
+    const { setItem } = Storage.prototype
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key) throw new DOMException('Full', 'QuotaExceededError')
+      setItem.call(this, name, value)
+    }
+  }, recoveryKey)
   await prepare(page, { ...veteran, wins: -1 })
-  await expect(page.locator('#message')).toContainText('non valido')
+  await expect(page.locator('#message')).toContainText('Non è stato possibile farne una copia')
   await page.locator('#sound').click()
   await page.reload()
+  await expect(page.locator('#solo')).toBeVisible()
   expect(await stored(page)).toEqual({ ...veteran, wins: -1 })
+})
+
+test('a profile of a newer version is played, reported and never written', async ({ page }) => {
+  const newer = { ...veteran, version: 9, future: 42, loadout: { ...veteran.loadout, extra: 3 } }
+  await prepare(page, newer)
+  await expect(page.locator('#message')).toContainText('versione più recente')
+  await expect(page.locator('#alias')).toHaveText('Veteran')
+  await page.locator('#sound').click()
+  await expect(page.locator('#sound')).toHaveAttribute('aria-label', 'Attiva audio')
+  expect(await writes(page)).toBe(0)
+  await page.reload()
+  await expect(page.locator('#alias')).toHaveText('Veteran')
+  expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(JSON.stringify(newer))
+})
+
+test('keys of another build survive the saves of two tabs', async ({ context }) => {
+  const seed = { ...veteran, future: { deep: [1] }, loadout: { ...veteran.loadout, extra: 3 } }
+  const a = await open(context, seed)
+  const b = await open(context)
+  await b.locator('#settings').click()
+  await b.getByLabel('Vibrazione camera').click()
+  await a.locator('#sound').click()
+  const both = { version: 1, runs: 23, shake: true, muted: true, future: { deep: [1] } }
+  await expect.poll(() => stored(a)).toMatchObject({ ...both, loadout: seed.loadout })
 })
 
 test('without a stored profile a new one is saved, with no warning', async ({ page }) => {
@@ -269,7 +325,9 @@ function victory() {
   }
   return { run, frames, view }
 }
-test('two tabs that win the same match together count both wins', async ({ context }) => {
+test('two tabs that win the same match together count both, up to the largest number', async ({
+  context,
+}) => {
   test.setTimeout(process.env.CI ? 240000 : 120000)
   const { run, frames, view } = victory()
   expect(view.phase).toBe('won')
@@ -302,7 +360,8 @@ test('two tabs that win the same match together count both wins', async ({ conte
       }
     })
   })
-  const seed = { ...veteran, map: run.map, mission: 1, scenes: false }
+  const most = Number.MAX_SAFE_INTEGER
+  const seed = { ...veteran, map: run.map, mission: 1, scenes: false, best: most, wins: most }
   const pages = [await open(context, seed), await open(context)]
   for (const page of pages) {
     const button = (name: RegExp) => page.getByRole('button', { name })
@@ -318,9 +377,9 @@ test('two tabs that win the same match together count both wins', async ({ conte
   const kills = view.players[0]!.kills
   const total = {
     runs: 25,
-    wins: 6,
+    wins: most,
     kills: 321 + 2 * kills,
-    best: Math.max(3, kills),
+    best: most,
     completed: [1],
     mission: 2,
   }
