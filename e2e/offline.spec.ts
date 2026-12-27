@@ -210,4 +210,13 @@ test.describe('a failing server', () => {
     expect((await page.goto(failing))!.status()).toBe(200)
     await expect(page.locator('#solo')).toBeVisible()
   })
+
+  test('activation removes old game caches and keeps the others', async ({ page }) => {
+    failure = '404'
+    await page.goto(failing)
+    await page.evaluate(() => Promise.all(['cyberquest-v1', 'sentinel'].map((name) => caches.open(name))))
+    failure = undefined
+    await install(page, failing)
+    expect((await page.evaluate(() => caches.keys())).sort()).toEqual(['cyberquest', 'sentinel'])
+  })
 })

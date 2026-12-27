@@ -23,7 +23,10 @@ interface Build {
 
 declare const __CQ_BUILD__: Build
 const build = __CQ_BUILD__
+/** The only cache name released so far; a new one must stay in the `cyberquest-` namespace. */
 const cacheName = 'cyberquest'
+/** Caches of this game, any release. Others on the origin belong to someone else. */
+const owned = (name: string) => name === 'cyberquest' || name.startsWith('cyberquest-')
 const page = '/index.html'
 /** How long a navigation waits for the whole page before the cached one is used. */
 const navigationTimeout = 4000
@@ -71,7 +74,7 @@ sw.addEventListener('install', (event) => {
 sw.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      for (const name of await caches.keys()) if (name !== cacheName) await caches.delete(name)
+      for (const name of await caches.keys()) if (owned(name) && name !== cacheName) await caches.delete(name)
       const cache = await caches.open(cacheName)
       const current = new Set(
         Object.keys(build.files).map((path) => new URL(key(path)!, sw.location.origin).href),

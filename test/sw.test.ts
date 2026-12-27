@@ -217,3 +217,16 @@ test('a cached page that was stored through a redirect can answer a navigation',
   assert.equal(response.redirected, false)
   assert.equal(await response.text(), 'page')
 })
+
+test('activation deletes old game caches and entries, and no one else’s cache', async () => {
+  const sw = worker(() => basic(''))
+  for (const name of ['cyberquest-v1', 'cyberquest/other-scope/', 'cyberquesting', 'sentinel'])
+    sw.stores.set(name, new FakeCache())
+  sw.cache.entries.set(`${origin}/index.html?rev=yesterday`, new Response('old'))
+  await sw.dispatch('activate')
+  assert.deepEqual(
+    [...sw.stores.keys()],
+    ['cyberquest', 'cyberquest/other-scope/', 'cyberquesting', 'sentinel'],
+  )
+  assert.deepEqual([...sw.cache.entries.keys()].sort(), Object.keys(shell).map(keyOf).sort())
+})
