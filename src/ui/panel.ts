@@ -208,8 +208,9 @@ export function help(back: () => void) {
         ['Inventario', 'Select'],
         ['Mappa tattica', 'Croce ↑'],
         ['Pausa / menu', 'Start'],
+        ['Riprendi dalla pausa', 'Start', 'B / ○'],
       ],
-      note: 'In inventario usa la croce direzionale per scegliere slot e armi. Conferma con A / ✕ o chiudi con B / ○ o Select.',
+      note: 'Scegli un modulo con la croce direzionale e conferma con A / ✕. In inventario usa gli stessi comandi per slot e armi. Chiudi con B / ○ o Select.',
     },
     {
       id: 'touch',

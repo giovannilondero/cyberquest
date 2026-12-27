@@ -203,6 +203,13 @@
     }
   }
 }
+@layer utilities {
+  .draft-sheet .upgrade[aria-current='true'] {
+    outline: 3px solid var(--tier);
+    outline-offset: -5px;
+    scroll-margin-block: 8px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .draft-sheet .upgrade::before {
     animation: none !important;

@@ -169,10 +169,31 @@ export function draft(
     traccianti: 'target',
   }
   let chosen = false
+  const cards: HTMLButtonElement[] = []
+  let current = -1
+  function navigate(intent: 'previous' | 'next' | 'confirm' | 'disconnect') {
+    if (chosen || !cards.length) return
+    // Click only the card marked by the D-pad. Native disabled state and the
+    // sheet's reveal guard apply to this click just as they do to a pointer.
+    if (intent === 'confirm') {
+      cards[current]?.click()
+      return
+    }
+    cards[current]?.removeAttribute('aria-current')
+    if (intent === 'disconnect') {
+      current = -1
+      return
+    }
+    if (intent === 'next') current = (current + 1) % cards.length
+    else current = (current <= 0 ? cards.length : current) - 1
+    const card = cards[current]!
+    card.setAttribute('aria-current', 'true')
+    card.scrollIntoView({ block: 'nearest' })
+  }
   function pick(i: number) {
     if (chosen || !p.options[i] || !affordable(i)) return
     chosen = true
-    const cards = [...choices.querySelectorAll('button')]
+    cards[current]?.removeAttribute('aria-current')
     cards.forEach((node, n) => {
       node.disabled = true
       node.classList.add(n === i ? 'picked' : 'passed')
@@ -231,11 +252,12 @@ export function draft(
         ),
       )
     }
+    cards.push(card)
     choices.append(card)
   })
   section.append(timer, choices, status, button('Abbandona partita', exit, 'flat', 'back'))
   protectActions(section, pick)
-  return (seconds: number) => {
+  function update(seconds: number) {
     timer.hidden = seconds <= 0 || chosen
     if (seconds > 0) timer.style.transform = `scaleX(${Math.min(1, seconds / DRAFT_SECONDS).toFixed(4)})`
     const label =
@@ -251,6 +273,7 @@ export function draft(
       (seconds > 0 ? '   /   ' + Math.ceil(seconds) + ' s' : '')
     if (status.textContent !== label) status.textContent = label
   }
+  return { update, navigate }
 }
 export function outcome(
   view: View,

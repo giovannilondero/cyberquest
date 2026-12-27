@@ -264,6 +264,16 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World,
     choose: (i: number) => {
       choice = i
     },
+    /** One edge for pause or draft. A chord can close or move, never buy a card. */
+    dialog(): 'close' | 'previous' | 'next' | 'confirm' | 'disconnect' | undefined {
+      const { buttons: b, connected } = pad.snapshot()
+      if (!focus.here()) return
+      if (!connected) return 'disconnect'
+      if (b.start.pressed || b.east.pressed) return 'close'
+      if (b.dpadLeft.pressed || b.dpadUp.pressed) return 'previous'
+      if (b.dpadRight.pressed || b.dpadDown.pressed) return 'next'
+      if (b.south.pressed) return 'confirm'
+    },
     menu(navigate: (key: InventoryKey) => void) {
       const { buttons: b } = pad.snapshot()
       if (!focus.here()) return
