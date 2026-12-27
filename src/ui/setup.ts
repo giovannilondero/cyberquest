@@ -39,7 +39,7 @@ export function mapSelect(
   function commit() {
     selection.apply()
     // The page reports a save that did not land (src/main.ts), once per outage.
-    save(profile)
+    void save()
   }
   const picker = campaignPicker(profile, selection, commit)
   const campaign = el('div', 'campaign-pane')
