@@ -79,6 +79,7 @@ function bundle(): Plugin {
           /^\/(_headers|_redirects|\.assetsignore)$/.test(path)
         )
           continue
+        // src/sw.ts computes the same revision to check the files it repairs.
         files[path] = createHash('sha256')
           .update(await readFile(join(outDir, path)))
           .digest('base64url')
