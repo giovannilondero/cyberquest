@@ -109,6 +109,7 @@ function worker(network: Fetch, options: { broken?: 'open' | 'match'; preload?: 
     dispatch,
     navigate: (path = '/') => request(path, 'navigate'),
     load: (path: string) => request(path, 'cors'),
+    repair: () => dispatch('message', { data: 'repair' }),
   }
 }
 
@@ -229,4 +230,41 @@ test('activation deletes old game caches and entries, and no one else’s cache'
     ['cyberquest', 'cyberquest/other-scope/', 'cyberquesting', 'sentinel'],
   )
   assert.deepEqual([...sw.cache.entries.keys()].sort(), Object.keys(shell).map(keyOf).sort())
+})
+
+test('repair fetches only what is missing, the page first', async () => {
+  const sw = worker((path) => basic(shell[path]!))
+  await sw.repair()
+  assert.deepEqual(sw.requests, [])
+  sw.cache.entries.delete(keyOf('/assets/lobby-1.js'))
+  sw.cache.entries.delete(keyOf('/index.html'))
+  await Promise.all([sw.repair(), sw.repair()])
+  assert.deepEqual(sw.requests, ['/index.html', '/assets/lobby-1.js'])
+  assert.equal(await sw.cache.entries.get(keyOf('/index.html'))!.text(), shell['/index.html'])
+})
+
+test('repair never stores bytes of another revision, errors or foreign responses', async () => {
+  const answers: Record<string, () => Response> = {
+    '/index.html': () => basic('<title>tomorrow</title>'),
+    '/assets/lobby-1.js': () => basic(shell['/assets/lobby-1.js']!, { status: 404 }),
+    '/models/bosses.glb': () => new Response(shell['/models/bosses.glb']),
+  }
+  const sw = worker((path) => answers[path]!())
+  sw.cache.entries.clear()
+  await sw.repair()
+  assert.equal(sw.requests.length, 3)
+  assert.deepEqual([...sw.cache.entries.keys()], [])
+})
+
+test('repair stops at its byte budget, at a failing server and offline', async () => {
+  const large = worker(() => basic('x'.repeat(3 << 20)))
+  large.cache.entries.clear()
+  await large.repair()
+  assert.deepEqual(large.requests, ['/index.html'])
+  for (const failure of [() => basic('', { status: 503 }), () => Promise.reject(new TypeError('offline'))]) {
+    const sw = worker(failure)
+    sw.cache.entries.clear()
+    await sw.repair()
+    assert.deepEqual(sw.requests, ['/index.html'])
+  }
 })

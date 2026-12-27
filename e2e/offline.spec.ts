@@ -219,4 +219,31 @@ test.describe('a failing server', () => {
     await install(page, failing)
     expect((await page.evaluate(() => caches.keys())).sort()).toEqual(['cyberquest', 'sentinel'])
   })
+
+  test('an online visit restores lost files for the next offline launch', async ({ page, context }) => {
+    await install(page, failing)
+    // Files the title never asks for by itself, unlike the models.
+    const lost = await forget(page, /^\/(index\.html|assets\/lobby-.*\.js)$/)
+    expect(lost).toHaveLength(2)
+
+    await page.addInitScript(() => {
+      if (location.search === '?save-data')
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
+    })
+    await page.goto(failing + '?save-data')
+    await expect(page.locator('#solo')).toBeVisible()
+    // Longer than the repair below takes: nothing may be fetched for a player who saves data.
+    await page.waitForTimeout(2000)
+    for (const file of lost) expect(await cachedFiles(page)).not.toContain(file)
+
+    await page.goto(failing)
+    await expect(page.locator('#solo')).toBeVisible()
+    await expect.poll(() => cachedFiles(page)).toEqual(expect.arrayContaining(lost))
+
+    await context.setOffline(true)
+    await page.reload()
+    await expect(page.locator('#solo')).toBeVisible()
+    await action(page, /co-op/i).click()
+    await expect(action(page, /crea stanza/i)).toBeVisible()
+  })
 })

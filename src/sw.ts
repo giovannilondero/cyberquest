@@ -10,12 +10,14 @@
 //   (and a client that speaks the co-op server's protocol version); the cached page is
 //   the fallback offline, on a server error (5xx) or when the page is not whole after a timeout.
 // - A CacheStorage that fails is a cache without the file: the network answers.
+// - Once per visit an idle page (src/after-boot.ts) asks for a repair: precached files the
+//   browser lost are fetched again, within a budget and only if they still are this build's.
 // - Anything not in the build (the /coop WebSocket, queries, other origins) is untouched.
 
 const sw = self as unknown as ServiceWorkerGlobalScope
 
 interface Build {
-  /** Every servable file of the build, path -> content revision. */
+  /** Every servable file of the build, path -> content revision (see `revision`). */
   files: Record<string, string>
   /** Paths to cache on install. */
   precache: string[]
@@ -30,6 +32,10 @@ const owned = (name: string) => name === 'cyberquest' || name.startsWith('cyberq
 const page = '/index.html'
 /** How long a navigation waits for the whole page before the cached one is used. */
 const navigationTimeout = 4000
+/** A repair starts no further file after this many bytes; the next visit goes on. */
+const repairBytes = 2 << 20
+/** And it gives up after this long, in milliseconds. */
+const repairTime = 20_000
 
 /** Cache key of a path in this build, undefined for unknown paths. */
 function key(path: string): string | undefined {
@@ -53,6 +59,11 @@ async function store(cache: Cache, path: string, response: Response): Promise<vo
   if (k && response.status === 200 && response.type === 'basic') await cache.put(k, response)
 }
 
+/** Fetches a file for the cache; unhashed ones are revalidated so the bytes are current. */
+function download(path: string, init?: RequestInit): Promise<Response> {
+  return fetch(path, { ...init, cache: path.startsWith('/assets/') ? 'default' : 'no-cache' })
+}
+
 sw.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
@@ -60,8 +71,7 @@ sw.addEventListener('install', (event) => {
       await Promise.all(
         build.precache.map(async (path) => {
           if (await cache.match(key(path) ?? path)) return
-          // Revalidate unhashed files so the cached bytes match this build.
-          const response = await fetch(path, { cache: path.startsWith('/assets/') ? 'default' : 'no-cache' })
+          const response = await download(path)
           if (!response.ok) throw new Error(`precache ${path}: HTTP ${response.status}`)
           await store(cache, path, response)
         }),
@@ -100,6 +110,49 @@ sw.addEventListener('fetch', (event) => {
   if (url.search || key(url.pathname) === undefined) return
   event.respondWith(cached(event, url.pathname, request))
 })
+
+let repairing: Promise<void> | undefined
+
+sw.addEventListener('message', (event) => {
+  if (event.data !== 'repair') return
+  // Tabs that ask together share one repair. A failure waits for the next visit.
+  repairing ??= repair()
+    .catch(() => undefined)
+    .finally(() => (repairing = undefined))
+  event.waitUntil(repairing)
+})
+
+/** Restores the precached files missing from the cache, the page first and one at a time. */
+async function repair(): Promise<void> {
+  const cache = await caches.open(cacheName)
+  const held = new Set((await cache.keys()).map((request) => request.url))
+  const missing = build.precache
+    .filter((path) => !held.has(new URL(key(path)!, sw.location.origin).href))
+    .sort((a, b) => Number(b === page) - Number(a === page))
+  if (!missing.length) return
+  const signal = AbortSignal.timeout(repairTime)
+  let bytes = 0
+  for (const path of missing) {
+    if (bytes >= repairBytes) return
+    const response = await download(path, { priority: 'low', signal })
+    if (response.status >= 500) return
+    if (response.status !== 200 || response.type !== 'basic') continue
+    const data = await response.arrayBuffer()
+    bytes += data.byteLength
+    // After a deploy the same path can hold the next build's file.
+    if ((await revision(data)) !== build.files[path]) continue
+    await cache.put(key(path)!, new Response(data, { headers: response.headers }))
+  }
+}
+
+/** Content revision of a file, computed like src/build/delivery.ts does. */
+async function revision(data: ArrayBuffer): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
+  return btoa(String.fromCharCode(...hash))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .slice(0, 12)
+}
 
 async function navigate(event: FetchEvent): Promise<Response> {
   const network = (async () =>
