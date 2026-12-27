@@ -22,7 +22,7 @@ const veteran = {
   runs: 23,
   best: 3,
 }
-type Watched = Window & { writes: string[]; blocked: boolean }
+type Watched = Window & { writes: string[]; blocked: boolean; read?: () => string | null }
 
 /**
  * Seeds the profile on the first document of the tab, and records every write to its key.
@@ -37,6 +37,8 @@ async function prepare(page: Page, seed: object | null, failures = 0) {
       if (first && seed) localStorage.setItem(key, seed)
       sessionStorage.setItem('seeded', '1')
       w.writes = []
+      // The test's own look at the storage must not use up a failure meant for the game.
+      w.read = () => getItem.call(localStorage, key)
       let left = first ? failures : 0
       Storage.prototype.getItem = function (name) {
         if (name === key && left-- > 0) throw new DOMException('Denied', 'SecurityError')
@@ -56,7 +58,11 @@ async function prepare(page: Page, seed: object | null, failures = 0) {
   await expect(page.locator('#solo')).toBeVisible()
 }
 const writes = (page: Page) => page.evaluate(() => (window as unknown as Watched).writes.length)
-const stored = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), key)
+const stored = (page: Page) =>
+  page.evaluate((key) => {
+    const { read } = window as unknown as Watched
+    return JSON.parse((read ? read() : localStorage.getItem(key))!)
+  }, key)
 
 test('changes made before the profile could be read are added to it', async ({ page }) => {
   await prepare(page, veteran, 2)
