@@ -1,0 +1,12 @@
+# tape NAME TICKS OUTCOME FINAL_CHECKSUM DIGEST BYTES MISSION MAP SEED PILOTS
+tape arena-abyss.tape 6074 won 1969678420 34564b9b2ccc1da6 152010 0 abyss 20 1
+tape arena-forest.tape 5726 won 2507931970 51d0d3baf8314e23 138499 0 forest 19 1
+tape arena-lava.tape 7006 won 457665779 92ff5d20afa80231 170737 0 lava 18 1
+tape arena-rain.tape 5045 won 3699166333 94b3f8d537a98b7e 121227 0 rain 17 1
+tape fuzz-09.tape 7200 fight 2659739219 77ebe41d49840a73 332151 9 lava 24 3
+tape leave-04.tape 5890 won 155368982 8299e089e79be7fc 271511 4 rain 22 3
+tape lost-28.tape 708 lost 467524989 0c75c6d13218a80b 14976 28 forest 23 1
+tape mission-01.tape 5170 won 2407119693 bf0faf94669aa9b4 148012 1 rain 7 1
+tape mission-15.tape 5773 won 4207839459 99da255bdc2a8186 165574 15 abyss 3000000007 1
+tape mission-30.tape 10502 won 2171945733 9ea03bdbf762cd3e 314171 30 abyss 7 1
+tape squad-12.tape 5818 won 3217841661 f7733ec0e1586735 588669 12 abyss 21 4
