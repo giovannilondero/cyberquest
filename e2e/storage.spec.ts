@@ -1,4 +1,9 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { getMission } from '../src/campaign.ts'
+import type { Command, Run } from '../src/game.ts'
+import { encode, parseClientMessage } from '../src/net/protocol.ts'
+import { createSimulation } from '../src/sim/index.ts'
+import { botLoadout, expeditionBot } from '../test/expedition-bot.ts'
 
 const key = 'cyberquest.pilot.v1'
 const veteran = {
@@ -52,33 +57,39 @@ async function prepare(page: Page, seed: object | null, failures = 0) {
 const writes = (page: Page) => page.evaluate(() => (window as unknown as Watched).writes.length)
 const stored = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), key)
 
-test('a profile that could not be read is never overwritten, and a reload recovers it', async ({ page }) => {
-  await prepare(page, veteran, 1)
-  const message = page.locator('#message')
-  await expect.soft(message).toContainText('non leggibile')
-
+test('changes made before the profile could be read are added to it', async ({ page }) => {
+  await prepare(page, veteran, 2)
+  await expect(page.locator('#message')).toContainText('non leggibile')
   await page.locator('#sound').click()
   await expect(page.locator('#sound')).toHaveAttribute('aria-label', 'Attiva audio')
   expect(await stored(page)).toEqual(veteran)
   expect(await writes(page)).toBe(0)
-  await expect(message).toContainText('Ricarica')
 
-  // Leaving a menu saves too, more than once.
+  // Leaving a menu saves again, and this time the profile is there.
   await page.locator('#settings').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toBeHidden()
-  expect(await writes(page)).toBe(0)
-
+  await expect(page.locator('#alias')).toHaveText('Veteran')
+  await expect.poll(() => stored(page)).toMatchObject({ ...veteran, muted: true })
   await page.reload()
   await expect(page.locator('#alias')).toHaveText('Veteran')
+  await expect(page.locator('#sound')).toHaveAttribute('aria-label', 'Attiva audio')
+})
+
+test('an invalid profile is left alone, with a warning', async ({ page }) => {
+  await prepare(page, { ...veteran, wins: -1 })
+  await expect(page.locator('#message')).toContainText('non valido')
   await page.locator('#sound').click()
-  expect(await stored(page)).toMatchObject({ name: 'Veteran', runs: 23, muted: true })
+  await page.reload()
+  expect(await stored(page)).toEqual({ ...veteran, wins: -1 })
 })
 
 test('without a stored profile a new one is saved, with no warning', async ({ page }) => {
   await prepare(page, null)
+  await expect.poll(() => writes(page)).toBe(1)
+  expect(await stored(page)).toMatchObject({ runs: 0, muted: false })
   await page.locator('#sound').click()
-  expect(await writes(page)).toBe(1)
+  await expect.poll(() => writes(page)).toBe(2)
   expect(await stored(page)).toMatchObject({ runs: 0, muted: true })
   await expect(page.locator('#message')).toBeHidden()
   await page.reload()
@@ -91,7 +102,7 @@ test('returning to the page retries the read and saves what was pending', async 
   await page.locator('#sound').click()
   expect(await writes(page)).toBe(0)
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-  expect(await stored(page)).toMatchObject({ muted: true })
+  await expect.poll(() => stored(page)).toMatchObject({ muted: true })
 })
 
 test('a full storage warns once per outage', async ({ page }) => {
@@ -109,8 +120,215 @@ test('a full storage warns once per outage', async ({ page }) => {
   expect(await message.isVisible()).toBe(false)
   await block(false)
   await page.locator('#sound').click()
-  expect(await stored(page)).toMatchObject({ runs: 23, muted: true })
+  await expect.poll(() => stored(page)).toMatchObject({ runs: 23, muted: true })
   await block(true)
   await page.locator('#sound').click()
   await expect(message).toBeVisible()
+})
+
+/** Opens another page of the same browser. `seed` replaces the stored profile first. */
+async function open(context: BrowserContext, seed?: object) {
+  const page = await context.newPage()
+  if (seed) {
+    // A document of the origin that does not run the game.
+    await page.goto('/favicon.svg')
+    await write(page, seed)
+  }
+  await page.goto('/')
+  await expect(page.locator('#solo')).toBeVisible()
+  return page
+}
+const write = (page: Page, profile: object) =>
+  page.evaluate(([key, text]) => localStorage.setItem(key, text), [key, JSON.stringify(profile)] as const)
+/** Takes the lock that saving needs; every save waits until the returned function runs. */
+async function hold(page: Page) {
+  await page.evaluate(
+    (key) =>
+      new Promise<void>((held) => {
+        void navigator.locks.request(
+          key,
+          () =>
+            new Promise<void>((release) => {
+              Object.assign(window, { release })
+              held()
+            }),
+        )
+      }),
+    key,
+  )
+  return () => page.evaluate(() => (window as unknown as { release: () => void }).release())
+}
+
+test('a stale tab keeps the runs saved by another tab', async ({ context }) => {
+  const stale = await open(context)
+  await write(stale, veteran)
+  const other = await open(context)
+  await other.locator('#settings').click()
+  await other.getByLabel('Vibrazione camera').click()
+  await expect.poll(() => stored(other)).toMatchObject({ runs: 23, shake: true })
+
+  await stale.locator('#sound').click()
+  await expect(stale.locator('#sound')).toHaveAttribute('aria-label', 'Attiva audio')
+  const merged = { name: 'Veteran', runs: 23, shake: true, muted: true }
+  await expect.poll(() => stored(other)).toMatchObject(merged)
+})
+
+test('simultaneous changes in two tabs both survive, round after round', async ({ context }) => {
+  const a = await open(context, veteran)
+  const b = await open(context)
+  const gate = await open(context)
+  await b.locator('#settings').click()
+  const shake = b.getByLabel('Vibrazione camera')
+  let muted = false
+  for (let round = 0; round < 12; round++) {
+    const release = await hold(gate)
+    muted = !muted
+    const clicks = [() => a.locator('#sound').click(), () => shake.click()]
+    for (const click of round % 2 ? clicks.reverse() : clicks) await click()
+    expect(await stored(gate)).toMatchObject({ muted: !muted, shake: !muted })
+    await release()
+    await expect.poll(() => stored(gate), 'round ' + round).toMatchObject({ muted, shake: muted })
+  }
+  expect(await stored(gate)).toMatchObject({ name: 'Veteran', runs: 23 })
+})
+
+test('a save still waiting for its turn is written when the page is left or closed', async ({ context }) => {
+  const gate = await open(context, veteran)
+  const page = await open(context)
+  const release = await hold(gate)
+  await page.locator('#sound').click()
+  expect(await stored(gate)).toMatchObject({ muted: false })
+  await page.reload()
+  await expect(page.locator('#sound')).toHaveAttribute('aria-label', 'Attiva audio')
+  await page.locator('#sound').click()
+  await expect(page.locator('#sound')).toHaveAttribute('aria-label', 'Disattiva audio')
+  await page.close({ runBeforeUnload: true })
+  await expect.poll(() => stored(gate)).toMatchObject({ runs: 23, muted: false })
+  await release()
+})
+
+test('without the lock API a stale tab still merges', async ({ context }) => {
+  await context.addInitScript(() => Reflect.deleteProperty(Navigator.prototype, 'locks'))
+  const stale = await open(context)
+  expect(await stale.evaluate(() => 'locks' in navigator)).toBe(false)
+  await write(stale, veteran)
+  await stale.locator('#sound').click()
+  expect(await stored(stale)).toMatchObject({ name: 'Veteran', runs: 23, muted: true })
+})
+
+test('a tab left open does not bring back a cleared profile', async ({ context }) => {
+  const stale = await open(context, veteran)
+  await stale.locator('#settings').click()
+  const other = await open(context)
+  await other.evaluate(() => localStorage.clear())
+  await stale.getByLabel('Vibrazione camera').click()
+  const name = 'Hacker_01'
+  await expect.poll(() => stored(other)).toMatchObject({ name, runs: 0, wins: 0, shake: true })
+})
+
+test('the title shows what another tab saved, an open menu does not change', async ({ context }) => {
+  const title = await open(context)
+  const menu = await open(context)
+  await menu.locator('#profile').click()
+  await expect(menu.getByRole('dialog')).toBeVisible()
+  await write(await open(context), { ...veteran, muted: true })
+  await expect(title.locator('#alias')).toHaveText('Veteran')
+  await expect(title.locator('#sound')).toHaveAttribute('aria-label', 'Attiva audio')
+  await expect(menu.locator('#alias')).toHaveText('Hacker_01')
+  await menu.keyboard.press('Escape')
+  await expect(menu.locator('#alias')).toHaveText('Veteran')
+})
+
+test('a value written from outside survives the save of a navigation', async ({ page }) => {
+  await prepare(page, veteran)
+  await page.locator('#settings').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await write(page, { ...veteran, recordings: [1, 6] })
+  await page.keyboard.press('Escape')
+  await page.reload()
+  expect(await stored(page)).toMatchObject({ ...veteran, recordings: [1, 6] })
+})
+
+/** Mission 1 won by one bot: the run and the commands of every tick. */
+function victory() {
+  const mission = getMission(1)
+  const run: Run = {
+    mission: 1,
+    map: mission.map,
+    seed: 7,
+    pilots: [1, 2].map((id) => ({ id, name: 'Bot ' + id, loadout: botLoadout })),
+  }
+  const sim = createSimulation(run)
+  const bots = run.pilots.map(() => expeditionBot(mission))
+  const frames: { tick: number; commands: Command[] }[] = []
+  let view = sim.view()
+  while (view.phase !== 'won' && view.phase !== 'lost' && frames.length < 30000) {
+    const commands = run.pilots.map(({ id }, i) => bots[i]!(view, id))
+    view = sim.step(commands)
+    frames.push({ tick: view.tick, commands })
+  }
+  return { run, frames, view }
+}
+test('two tabs that win the same match together count both wins', async ({ context }) => {
+  test.setTimeout(process.env.CI ? 240000 : 120000)
+  const { run, frames, view } = victory()
+  expect(view.phase).toBe('won')
+  const finish: (() => void)[] = []
+  await context.routeWebSocket('**/coop', (socket) => {
+    const send = (batch: typeof frames) => {
+      for (const frame of batch) socket.send(encode({ _tag: 'frame', ...frame, removed: [] }))
+    }
+    socket.onMessage((raw) => {
+      const msg = parseClientMessage(String(raw))
+      if (msg?._tag === 'join') {
+        const pilots = run.pilots.map((p) => ({ ...p, state: 'ready' as const }))
+        socket.send(
+          encode({
+            _tag: 'lobby',
+            id: 1,
+            host: 1,
+            ready: 2,
+            code: 'ABCDEF',
+            map: run.map,
+            mission: 1,
+            pilots,
+          }),
+        )
+      }
+      if (msg?._tag === 'start') socket.send(encode({ _tag: 'start', run, id: 1 }))
+      if (msg?._tag === 'loaded') {
+        send(frames.slice(0, -1))
+        finish.push(() => send(frames.slice(-1)))
+      }
+    })
+  })
+  const seed = { ...veteran, map: run.map, mission: 1, scenes: false }
+  const pages = [await open(context, seed), await open(context)]
+  for (const page of pages) {
+    const button = (name: RegExp) => page.getByRole('button', { name })
+    await button(/co-op/i).click()
+    await button(/crea stanza/i).click()
+    await button(/crea stanza/i).click()
+    await button(/avvia missione/i).click()
+  }
+  await expect.poll(() => finish.length, { timeout: 60000 }).toBe(2)
+  expect(await stored(pages[0]!)).toMatchObject({ runs: 23 })
+  for (const done of finish) done()
+
+  const kills = view.players[0]!.kills
+  const total = {
+    runs: 25,
+    wins: 6,
+    kills: 321 + 2 * kills,
+    best: Math.max(3, kills),
+    completed: [1],
+    mission: 2,
+  }
+  await expect.poll(() => stored(pages[0]!), { timeout: 60000 }).toMatchObject(total)
+  // Leaving the match saves twice more, and adds nothing.
+  for (const page of pages) await page.reload()
+  const third = await open(context)
+  expect(await stored(third)).toMatchObject(total)
+  await third.locator('#profile').click()
+  await expect(third.locator('.summary')).toContainText('25')
 })
