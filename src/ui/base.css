@@ -88,7 +88,7 @@
     isolation: isolate;
     overflow: hidden;
   }
-  #message {
+  #message[popover] {
     margin: 0 auto;
     inset: auto 0 4vh;
     width: fit-content;

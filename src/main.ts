@@ -105,21 +105,48 @@ const outages: Record<Exclude<Persistence, 'ready' | 'recovered' | 'saving'>, st
     'Salvataggio locale danneggiato. Non è stato possibile farne una copia: non viene modificato e i progressi non vengono salvati.',
   unwritable: 'Salvataggio locale non disponibile.',
 }
+const notice = get('save-notice')
+const saveText = get('save-text')
+const dismiss = get('dismiss-save')
 let warned: Persistence = 'ready'
+let withdraw: (() => void) | undefined
 let copied: string | undefined
-/** One notice per outage and per damaged save, held back while nobody can see it. */
+let dismissed: string | undefined
+function dismissCopy() {
+  if (dismiss.hidden) return
+  dismissed = copied
+  withdraw?.()
+  notice.hidden = true
+}
+dismiss.onclick = dismissCopy
+get('panel').addEventListener('beforetoggle', (event) => {
+  if (event.newState === 'open') dismissCopy()
+})
+/** One announcement per outage and per damaged save. Keep its text on the title. */
 function warn() {
   const state = persistence()
-  if (document.hidden || state === 'saving') return
-  if (state === 'recovered') {
-    const copy = recovery()
-    if (copy !== copied)
-      notify(
-        `Salvataggio locale danneggiato: copia conservata nel browser come ${copy}. I progressi vengono salvati.`,
-      )
-    copied = copy
-  } else if (state !== 'ready' && state !== warned) notify(outages[state])
+  if (state !== warned) withdraw?.()
+  if (state === 'ready' || state === 'saving') {
+    notice.hidden = true
+    if (state === 'ready') warned = state
+    return
+  }
+  if (document.hidden) return
+  const copy = recovery()
+  const recovered = state === 'recovered'
+  const announce = recovered ? copy !== copied : state !== warned
+  const text = recovered
+    ? `Salvataggio locale danneggiato: copia conservata nel browser come ${copy}. I progressi vengono salvati.`
+    : outages[state]
+  if (recovered) copied = copy
   warned = state
+  notice.hidden = recovered && copy === dismissed
+  dismiss.hidden = !recovered
+  if (saveText.textContent !== text) saveText.textContent = text
+  if (announce) {
+    const onTitle = !get('home').hidden && !get<HTMLDialogElement>('panel').open
+    withdraw = notify(text, onTitle ? saveText : undefined)
+  }
 }
 function dispose() {
   loading++
@@ -133,6 +160,7 @@ function dispose() {
   session = undefined
 }
 function title(active: boolean) {
+  if (!active) dismissCopy()
   get('home').hidden = get('cover').hidden = !active
   scene.active(active)
 }
