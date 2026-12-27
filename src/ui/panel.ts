@@ -57,6 +57,7 @@ export function promptName(profile: Profile, back: () => void) {
     ['Uccisioni', profile.kills],
     ['Record', profile.best],
   ] as const) {
+    if (value >= 1_000_000) stats.classList.add('long-totals')
     const cell = el('div', 'meta', text)
     cell.append(el('strong', '', String(value)))
     stats.append(cell)

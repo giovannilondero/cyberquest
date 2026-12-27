@@ -252,6 +252,13 @@
     margin-top: 8px;
     color: var(--text);
   }
+  .long-totals {
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 14px;
+  }
+  .long-totals strong {
+    overflow-wrap: anywhere;
+  }
   .hangar-grid {
     display: grid;
     grid-template-columns: 1fr 1.07fr;
@@ -370,6 +377,9 @@
     }
     .summary strong {
       font-size: 21px;
+    }
+    .long-totals strong {
+      font-size: min(21px, 5vw);
     }
     .upgrade {
       gap: 9px;

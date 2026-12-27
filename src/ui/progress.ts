@@ -19,6 +19,7 @@ import {
 } from '../sim/catalog.ts'
 import type { Player, View, Biome } from '../game.ts'
 import { reducedMotion } from './motion.ts'
+import { onPersistence, persistence, type Persistence } from '../profile.ts'
 import './report.css'
 
 /** After the dialog closes, the chosen card stamps itself and fades over the resumed fight. */
@@ -286,6 +287,30 @@ export function outcome(
     summary.append(cell)
   }
   sheet.append(summary)
+  // The result is saved before the finale, but the write can still be waiting for the lock.
+  const state = persistence()
+  if (state !== 'ready' && state !== 'recovered') {
+    const status = el('p', 'hint save-result')
+    status.setAttribute('role', 'status')
+    sheet.append(status)
+    const reason = {
+      unreadable: 'salvataggio non leggibile',
+      foreign: 'versione del salvataggio sconosciuta',
+      conflict: 'salvataggio danneggiato',
+      unwritable: 'salvataggio non disponibile',
+    }
+    function showSave(state: Persistence) {
+      if (state === 'ready' || state === 'recovered') {
+        unsubscribe()
+        status.remove()
+      } else if (state !== 'saving') {
+        status.replaceChildren(icon('warning'), 'Risultato non salvato · ' + reason[state])
+      }
+    }
+    const unsubscribe = onPersistence(showSave)
+    sheet.closest('dialog')!.addEventListener('close', unsubscribe, { once: true })
+    showSave(state)
+  }
   if (p.echoes) {
     const pulses = Math.floor(p.echoes / 3)
     const result =
@@ -341,7 +366,7 @@ export function outcome(
   // Banner, then the numbers, then what was earned, then the way forward.
   let stage = 0
   for (const child of sheet.children) {
-    if (child.classList.contains('sheet-head')) continue
+    if (child.matches('.sheet-head, .save-result')) continue
     const isAction = child.matches('button.row, button.flat')
     if (isAction && stage < 4) stage = 4
     ;(child as HTMLElement).style.setProperty('--stage', String(stage))
