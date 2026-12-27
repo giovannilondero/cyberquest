@@ -8,7 +8,8 @@
 //   the shell and models are precached on install, audio and art when first used.
 // - Navigations are network-first (with navigation preload), so an online player always gets the current page
 //   (and a client that speaks the co-op server's protocol version); the cached page is
-//   the fallback offline or after a timeout.
+//   the fallback offline, on a server error (5xx) or when the page is not whole after a timeout.
+// - A CacheStorage that fails is a cache without the file: the network answers.
 // - Anything not in the build (the /coop WebSocket, queries, other origins) is untouched.
 
 const sw = self as unknown as ServiceWorkerGlobalScope
@@ -24,7 +25,7 @@ declare const __CQ_BUILD__: Build
 const build = __CQ_BUILD__
 const cacheName = 'cyberquest'
 const page = '/index.html'
-/** How long a navigation waits for the network before the cached page is used. */
+/** How long a navigation waits for the whole page before the cached one is used. */
 const navigationTimeout = 4000
 
 /** Cache key of a path in this build, undefined for unknown paths. */
@@ -33,6 +34,15 @@ function key(path: string): string | undefined {
   if (revision === undefined) return undefined
   // Hashed file names already change with their content.
   return path.startsWith('/assets/') ? path : `${path}?rev=${revision}`
+}
+
+/** The cached file of a path, undefined when it is missing or the storage fails. */
+async function lookup(path: string): Promise<Response | undefined> {
+  try {
+    return await (await caches.open(cacheName)).match(key(path)!)
+  } catch {
+    return undefined
+  }
 }
 
 async function store(cache: Cache, path: string, response: Response): Promise<void> {
@@ -91,28 +101,46 @@ sw.addEventListener('fetch', (event) => {
 async function navigate(event: FetchEvent): Promise<Response> {
   const network = (async () =>
     ((await event.preloadResponse) as Response | undefined) ?? fetch(event.request))()
-  network.catch(() => undefined)
-  const fallback = async () => (await caches.open(cacheName)).match(key(page)!)
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<Response | undefined>((resolve) => {
-    timer = setTimeout(() => resolve(fallback()), navigationTimeout)
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+  /** The answer once it can be shown: read to its end, unless it is a redirect or a 4xx. */
+  const whole = network.then(async (response) => {
+    if (response.status >= 500) throw new Error(`HTTP ${response.status}`)
+    if (!response.ok) return response
+    // The page is small. Reading a copy keeps the original, with its URL and headers, to return.
+    reader = response.clone().body?.getReader()
+    while (reader && !(await reader.read()).done);
+    return response
   })
-  try {
-    const response = await Promise.race([network, late])
-    if (response) return response
-    return await network
-  } catch {
-    return (await fallback()) ?? Response.error()
-  } finally {
-    clearTimeout(timer)
-  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), navigationTimeout)
+  })
+  const response = await Promise.race([whole, late]).catch(() => undefined)
+  clearTimeout(timer)
+  if (response) return response
+
+  const hit = await lookup(page)
+  // Nothing better to show: the server's own error, or what is still arriving.
+  if (!hit) return network.catch(() => Response.error())
+  // Both copies have to go for the browser to stop the download.
+  const cancel = (response: Response) => Promise.all([response.body?.cancel(), reader?.cancel()])
+  network.then(cancel).catch(() => undefined)
+  // Hosts that redirect /index.html to / leave a redirected response in the cache, which
+  // browsers refuse as the answer to a navigation.
+  if (!hit.redirected) return hit
+  return new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers: hit.headers })
 }
 
 async function cached(event: FetchEvent, path: string, request: Request): Promise<Response> {
-  const cache = await caches.open(cacheName)
-  const hit = await cache.match(key(path)!)
+  const hit = await lookup(path)
   if (hit) return hit
   const response = await fetch(request)
-  event.waitUntil(store(cache, path, response.clone()).catch(() => undefined))
+  const copy = response.clone()
+  event.waitUntil(
+    caches
+      .open(cacheName)
+      .then((cache) => store(cache, path, copy))
+      .catch(() => undefined),
+  )
   return response
 }
