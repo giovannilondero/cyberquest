@@ -11,7 +11,7 @@ import { afterBoot } from './after-boot.ts'
 import './ui/panel.css'
 import './ui/hud.css'
 import { get, mountIcons, button, icon, notify, el } from './ui/elements.ts'
-import { readProfile, save } from './profile.ts'
+import { onPersistence, openProfile, persistence, resume, save, type Persistence } from './profile.ts'
 import { help, settings, promptName, closePanel, openPanel } from './ui/panel.ts'
 import { garage, mapSelect, networkMenu } from './ui/setup.ts'
 import { connect, type Connection } from './net/client.ts'
@@ -24,7 +24,7 @@ import type { Phase } from './render/world.ts'
 mountIcons()
 const scene = livingTitle(get('cover'))
 scene.active(true)
-const profile = readProfile()
+const { profile } = openProfile()
 const audio = createAudio()
 const sound = get('sound'),
   fullscreen = get('fullscreen')
@@ -76,7 +76,21 @@ function sync() {
 }
 function changed() {
   sync()
-  if (!save(profile)) notify('Salvataggio locale non disponibile.')
+  save(profile)
+}
+const outages: Record<Exclude<Persistence, 'ready'>, string> = {
+  unreadable: 'Salvataggio locale non leggibile. I progressi non vengono salvati.',
+  conflict:
+    'Salvataggio ritrovato. Ricarica la pagina per recuperarlo: i progressi attuali non vengono salvati.',
+  unwritable: 'Salvataggio locale non disponibile.',
+}
+let warned: Persistence = 'ready'
+/** One notice per outage, held back while nobody can see it. */
+function warn() {
+  const state = persistence()
+  if (document.hidden || state === warned) return
+  warned = state
+  if (state !== 'ready') notify(outages[state])
 }
 function dispose() {
   loading++
@@ -368,4 +382,14 @@ document.addEventListener('pointerover', (e) => {
   if (e.target instanceof Element && e.target.matches('button')) audio.ui('hover')
 })
 sync()
-void ready().then(afterBoot)
+void ready().then(() => {
+  // The title is on screen: from here on the player can read a notice.
+  warn()
+  onPersistence(warn)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return
+    resume()
+    warn()
+  })
+  afterBoot()
+})
