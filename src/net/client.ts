@@ -76,8 +76,15 @@ export interface Connection {
   equip(loadout?: Loadout): void
   /** The first WebGL frame of this mission has been rendered. */
   loaded(): void
-  /** Sends the local input; call it freely (e.g. every animation frame): it is coalesced and one-tick actions are kept. */
-  send(controls: Controls): void
+  /**
+   * Sends the local input; call it freely (e.g. every animation frame): it is coalesced and one-tick actions are kept.
+   *
+   * With `lost`, the player can no longer steer (the page is hidden or unfocused): `controls` are
+   * neutral and go out before this returns, without waiting for the send gap or a timer, even if
+   * they repeat the last input. Queued movement, fire, dash, tool and Breccia are dropped; a queued
+   * draft choice or weapon swap was confirmed in a menu, so it leaves with them.
+   */
+  send(controls: Controls, lost?: boolean): void
   /**
    * After a finished game: asks to play again in the same room. The lobby
    * callbacks resume; the host can start once every remaining pilot asked too.
@@ -235,8 +242,12 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
       pending = undefined
       return
     }
-    post({ _tag: 'input', controls: pending })
-    sent = pending
+    write(pending)
+  }
+
+  function write(controls: Controls): void {
+    post({ _tag: 'input', controls })
+    sent = controls
     sentAt = performance.now()
     pending = undefined
   }
@@ -292,9 +303,16 @@ export function connect(request: Request, callbacks: Callbacks, options: Options
         callbacks.error(message)
       }
     },
-    send(controls) {
+    send(controls, lost) {
       if (state !== 'playing') return
       const clean = sanitize(controls)
+      if (lost) {
+        clearTimeout(timer)
+        timer = undefined
+        return write(
+          pending ? mergeControls({ ...pending, dash: false, gear: false, hack: false }, clean) : clean,
+        )
+      }
       pending = pending === undefined ? clean : mergeControls(pending, clean)
       if (timer === undefined) flush()
     },

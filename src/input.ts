@@ -43,8 +43,46 @@ function stick(parent: HTMLElement, side: 'left' | 'right') {
   return { release, read: () => ({ x, y }) }
 }
 
-export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World) {
-  const keyboard = Keyboard.actions(window, {
+/**
+ * Whether the player is at the game: the page is visible and has the focus. The one place that
+ * knows it: `input` reads nothing for the game while `here()` is false, and `onChange` runs once
+ * per loss and once per return, whatever the order of the browser's events. Create it before
+ * `input`, so a key or tap that brings the player back is handled after the return.
+ */
+export function attention(onChange: (here: boolean) => void) {
+  const stop = new AbortController()
+  const visible = () => document.visibilityState === 'visible'
+  let here = visible() && document.hasFocus()
+  function set(next: boolean) {
+    if (next === here) return
+    here = next
+    onChange(here)
+  }
+  const read = () => set(visible() && document.hasFocus())
+  const lose = () => set(false)
+  const opts = { signal: stop.signal }
+  window.addEventListener('blur', lose, opts)
+  window.addEventListener('focus', () => set(visible()), opts)
+  window.addEventListener('pagehide', lose, opts)
+  window.addEventListener('pageshow', read, opts)
+  document.addEventListener('visibilitychange', read, opts)
+  // Using the page proves the focus even if its event never came. Some touch
+  // browsers do not report a focused document at all: there a tap is enough.
+  const early = { ...opts, capture: true }
+  window.addEventListener('keydown', () => here || read(), early)
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!here) set(visible() && (e.pointerType === 'touch' || document.hasFocus()))
+    },
+    early,
+  )
+  return { here: () => here, dispose: () => stop.abort() }
+}
+export type Attention = ReturnType<typeof attention>
+
+const keys = () =>
+  Keyboard.actions(window, {
     move: Keyboard.vector({ up: ['w'], down: ['s'], left: ['a'], right: ['d'] }),
     aim: Keyboard.vector({
       up: ['ArrowUp'],
@@ -63,6 +101,9 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     three: ['3'],
     four: ['4'],
   })
+
+export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World, focus: Attention) {
+  let keyboard = keys()
   const pad = Gamepad.actions(window, {
     move: Gamepad.vector({ stick: 'left' }),
     aim: Gamepad.vector({ stick: 'right' }),
@@ -101,6 +142,10 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
   }
   const stop = new AbortController()
   const opts = { signal: stop.signal }
+  // Keys seen going down since the last loss of focus. A key held through it comes back as a
+  // repeat, which Ritmo reads as a press: it may move the pilot again, but not dash.
+  const down = new Set<string>()
+  let echo = false
   const activity = {
     device: (matchMedia('(pointer:coarse)').matches ? 'touch' : 'keyboard') as Device,
     moved: false,
@@ -108,11 +153,14 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
   }
   window.addEventListener(
     'keydown',
-    () => {
+    (e) => {
       activity.device = 'keyboard'
+      if (e.repeat && !down.has(e.code)) echo = true
+      down.add(e.code)
     },
     opts,
   )
+  window.addEventListener('keyup', (e) => down.delete(e.code), opts)
   window.addEventListener(
     'pointerdown',
     (e) => {
@@ -170,20 +218,35 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     },
     opts,
   )
-  function clear() {
+  /** Forgets presses not sampled yet. A button still held needs a release before it acts again. */
+  function drain() {
+    tapped = hack = dash = gear = echo = false
+    keyboard.snapshot()
+    pad.snapshot()
+  }
+  /** Lets go of everything, but keeps the selected slot and a draft choice not sampled yet. */
+  function release() {
     firing.clear()
-    tapped = hack = dash = gear = false
-    choice = -1
     live = directional = false
     sight.firing(false)
     sync()
     left.release()
     right.release()
-    keyboard.snapshot()
-    pad.snapshot()
+    drain()
   }
   return {
-    clear,
+    clear() {
+      choice = -1
+      release()
+    },
+    drain,
+    /** The player left: a key may come up unseen, so the keyboard starts again with nothing held. */
+    lose() {
+      keyboard.dispose()
+      keyboard = keys()
+      down.clear()
+      release()
+    },
     activity,
     confirmHit: sight.confirm,
     weapon: (index: number) => {
@@ -203,6 +266,7 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     },
     menu(navigate: (key: InventoryKey) => void) {
       const { buttons: b } = pad.snapshot()
+      if (!focus.here()) return
       if (b.select.pressed || b.east.pressed || b.start.pressed) navigate('close')
       else if (b.south.pressed) navigate('confirm')
       else if (b.leftBumper.pressed || b.dpadLeft.pressed) navigate('prevSlot')
@@ -214,7 +278,17 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     aimYaw(p: Player) {
       return mouse && live && !directional ? world.aim(px, py, p) : Number.NaN
     },
+    /**
+     * The controls for the next tick, neutral unless `active` and the player is at the game. On
+     * return a held stick or key moves (and an aiming stick fires) again at once, while dash,
+     * Breccia, tool, slot and menu buttons need a fresh press.
+     */
     sample(p: Player, active: boolean) {
+      active &&= focus.here()
+      if (echo) {
+        echo = false
+        keyboard.snapshot()
+      }
       const { actions, vectors } = keyboard.snapshot()
       const gamepad = pad.snapshot()
       const buttons = gamepad.actions
