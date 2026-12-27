@@ -28,14 +28,15 @@ async function seed(page: Page, mission: number, map: Biome, completed: number[]
 async function expectArena(page: Page, map: Biome) {
   await expect(page.getByRole('tab', { name: 'Arena', selected: true })).toBeVisible()
   await expect(page.getByRole('button', { name: sectors[map].name, pressed: true })).toBeVisible()
-  expect(await stored(page)).toMatchObject({ mission: 0, map })
+  // Saves wait for their turn among the tabs of the origin: the choice lands a moment later.
+  await expect.poll(() => stored(page)).toMatchObject({ mission: 0, map })
 }
 
 async function expectCampaign(page: Page, mission: number) {
   await expect(page.getByRole('tab', { name: /Campagna/, selected: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Missione ' + mission + ':', pressed: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: getMission(mission).name })).toBeVisible()
-  expect(await stored(page)).toMatchObject({ mission, map: getMission(mission).map })
+  await expect.poll(() => stored(page)).toMatchObject({ mission, map: getMission(mission).map })
 }
 
 for (const map of maps) {
@@ -62,7 +63,7 @@ test('the chosen sector survives a reload, a trip to the hangar and Back', async
   await expectArena(page, 'abyss')
   await button(page, 'Indietro').click()
   await expect(page.getByRole('dialog')).toBeHidden()
-  expect(await stored(page)).toMatchObject({ mission: 0, map: 'abyss' })
+  await expect.poll(() => stored(page)).toMatchObject({ mission: 0, map: 'abyss' })
 })
 
 test('creating a co-op room uses the saved arena', async ({ page }) => {
@@ -97,7 +98,7 @@ test('switching tabs commits each pane’s last choice, including keyboard navig
   await expectArena(page, 'lava')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toBeHidden()
-  expect(await stored(page)).toMatchObject({ mission: 0, map: 'lava' })
+  await expect.poll(() => stored(page)).toMatchObject({ mission: 0, map: 'lava' })
 })
 
 test('Solo keeps a saved campaign mission and reloads a newly chosen one', async ({ page }) => {
