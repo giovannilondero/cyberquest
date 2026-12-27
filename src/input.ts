@@ -31,12 +31,15 @@ function stick(parent: HTMLElement, side: 'left' | 'right') {
     knob.style.transform = 'translate(' + x * max + 'px,' + y * max + 'px)'
   }
   base.onpointerdown = (e) => {
+    if (pointer !== -1) return
     pointer = e.pointerId
     base.setPointerCapture(pointer)
     update(e)
   }
   base.onpointermove = update
-  base.onlostpointercapture = release
+  base.onlostpointercapture = (e) => {
+    if (pointer === e.pointerId) release()
+  }
   return { release, read: () => ({ x, y }) }
 }
 
@@ -74,8 +77,8 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
   })
   const left = stick(hud, 'left'),
     right = stick(hud, 'right')
+  const firing = new Set<number>()
   let weapon = 0,
-    held = false,
     tapped = false,
     hack = false,
     dash = false,
@@ -144,28 +147,21 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     (e) => {
       point(e)
       canvas.setPointerCapture(e.pointerId)
-      if (e.button === 0) held = tapped = true
-      sight.firing(held)
+      if (e.button === 0) {
+        firing.add(e.pointerId)
+        tapped = true
+      }
+      sight.firing(firing.size > 0)
       if (e.button === 2) hack = true
     },
     opts,
   )
-  canvas.addEventListener(
-    'pointerup',
-    () => {
-      held = false
-      sight.firing(false)
-    },
-    opts,
-  )
-  canvas.addEventListener(
-    'lostpointercapture',
-    () => {
-      held = false
-      sight.firing(false)
-    },
-    opts,
-  )
+  function releaseFire(e: PointerEvent) {
+    if (firing.delete(e.pointerId)) sight.firing(firing.size > 0)
+  }
+  canvas.addEventListener('pointerup', releaseFire, opts)
+  canvas.addEventListener('pointercancel', releaseFire, opts)
+  canvas.addEventListener('lostpointercapture', releaseFire, opts)
   canvas.addEventListener('contextmenu', (e) => e.preventDefault(), opts)
   canvas.addEventListener(
     'wheel',
@@ -175,7 +171,8 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
     opts,
   )
   function clear() {
-    held = tapped = hack = dash = gear = false
+    firing.clear()
+    tapped = hack = dash = gear = false
     choice = -1
     live = directional = false
     sight.firing(false)
@@ -247,7 +244,7 @@ export function input(canvas: HTMLCanvasElement, hud: HTMLElement, world: World)
         yaw,
         weapon,
         choice,
-        fire: active && (held || tapped || shooting),
+        fire: active && (firing.size > 0 || tapped || shooting),
         dash: active && (dash || actions.dash.pressed || buttons.dash.pressed),
         hack: active && (hack || actions.hack.pressed || buttons.hack.pressed),
         gear: active && (gear || actions.gear.pressed || buttons.gear.pressed),
