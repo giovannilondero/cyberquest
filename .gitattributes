@@ -1,0 +1,2 @@
+*.tape binary
+test/tapes/index.txt text eol=lf
