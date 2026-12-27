@@ -38,7 +38,8 @@ export function mapSelect(
   const selection = missionSelection(profile)
   function commit() {
     selection.apply()
-    if (!save(profile)) notify('Salvataggio locale non disponibile.')
+    // The page reports a save that did not land (src/main.ts), once per outage.
+    save(profile)
   }
   const picker = campaignPicker(profile, selection, commit)
   const campaign = el('div', 'campaign-pane')
