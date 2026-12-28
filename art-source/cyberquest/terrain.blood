@@ -1,0 +1,134 @@
+/// Broken silhouettes and strata for the Appennines, including submerged
+/// reefs, clinker, scree and glacier faces. The ridge follows a control line.
+namespace bloodshot.cyberquest
+
+priv fn contour(knots:[[f32;2]], x:f32) -> f32 {
+    for k in 1..knots.len {
+        let p = knots[k-1]
+        let q = knots[k]
+        if x <= q[0] { return mix(p[1],q[1],sat((x-p[0])/(q[0]-p[0]))) }
+    }
+    knots[knots.len-1][1]
+}
+
+priv fn ridge(mut b:Board, profile:[[f32;2]], low:u32, high:u32, crags:f32, seed:u32) {
+    let n = bloodshot.Noise { seed }
+    let a = ink(low)
+    let z = ink(high)
+    let w = b.pix.w.to_u64()
+    let h = b.pix.h.to_u64()
+    for i in 0..w {
+        let x = i.to_f32()/b.scale
+        let up = contour(profile,x)
+        let slope = (contour(profile,x+2.0)-contour(profile,x-2.0))*0.25
+        let peak = n.fbm2(x*0.018,0.539,7)
+        let edge = up+crags*(peak+0.12*n.fbm2(x*0.141,4.87,4))
+        for j in clamp_px(edge*b.scale,b.pix.h)..h {
+            let y = j.to_f32()/b.scale
+            let d = y-edge
+            let a1 = x-slope*d*0.39
+            let warp = n.fbm2(a1*0.021,y*0.02,3)
+            let strata = n.fbm2(a1*0.059+warp*0.54,y*0.017+warp,5)
+            let hit = sat(0.39 + 0.75*warp + strata*1.52 + peak*0.33 - slope*0.18)
+            let sheen = 0.19+0.81*ease(192.0,0.0,d)
+            let sun = sat((hit*0.89+0.21*ease(14.0,0.0,d))*sheen)
+            let id = j*w+i
+            b.pix.r[id] = mix(a.r,z.r,sun)
+            b.pix.g[id] = mix(a.g,z.g,sun)
+            b.pix.b[id] = mix(a.b,z.b,sun)
+        }
+    }
+}
+
+// Fan fractures down the cone. A hot inner stroke is retained at icon scale.
+priv fn vent(mut b:Board, x:f32, y:f32, u:f32, w:f32, size:f32, key:u64) {
+    let last = x
+    let prev = y
+    for j in 1..40 {
+        let t = j.to_f32()/39.0
+        let f = rnd(j+key,510)
+        let d = mix(y,w,t)+(f-0.5)*5.0+std.f32.sin(t*7.0)*3.1+std.f32.sin(t*3.14159)*21.0
+        let a = mix(x,u,t)+(rnd(j+key,515)-0.5)*14.0*(0.2+t)+std.f32.sin(t*17.0)*18.0*(rnd(key,54)-0.5)
+        let r = size*(1.0-0.634*t)*(0.67+f*0.72)
+        b.line(fade(0xff3d06,0.27),r*4.6,last,prev,a,d)
+        b.line(0xe7310b,r*1.88,last,prev,a,d)
+        b.line(0xff8311,r,last,prev,a,d)
+        if f > 0.29 { b.line(0xffed86,r*0.36,last,prev,a,d) }
+        last = a
+        prev = d
+    }
+}
+
+priv fn current(mut b:Board, spine:[[f32;2]], width:f32, y:f32, seed:u32) {
+    let n = bloodshot.Noise { seed }
+    for j in clamp_px(y*b.scale,b.pix.h)..b.pix.h.to_u64() {
+        let py = j.to_f32()/b.scale
+        let t = sat((py-y)/315.0)
+        let mid = contour(spine,py)+n.fbm2(py*0.043,4.0,4)*92.0
+        let spread = width*(0.28+t*1.7)
+        let lo = clamp_px((mid-spread*3.0)*b.scale,b.pix.w)
+        let hi = clamp_px((mid+spread*3.0)*b.scale,b.pix.w)
+        for i in lo..hi {
+            let x = i.to_f32()/b.scale
+            let f = n.fbm2(x*0.028,py*0.33,4)
+            let d = std.f32.abs(x-mid)/spread+f*1.74
+            let k = j*b.pix.w.to_u64()+i
+            if d > 1.0 {
+                lay(mut b.pix,k,ink(0xcc2505),0.49*ease(2.4,1.0,d))
+                continue
+            }
+            let g = n.fbm2(x*0.019+f,py*0.057,4)
+            let t1 = 0.62 + g*0.78 - d*0.33 + f*0.41
+            let clr = if t1 < 0.35 {
+                hue(0x9f1004,0xff5609,t1*2.83)
+            } else { hue(0xff5609,0xffff9a,t1*1.73-0.57) }
+            lay(mut b.pix,k,ink(clr),1.0)
+        }
+    }
+}
+
+priv fn eruption(mut b:Board) {
+    b.sky(0x160f1d,0xff9671,417.0,1.44,412)
+    b.halo(fade(0xff4711,0.94),651.0,150.0,405.0,319.0)
+    b.fume(0x210f1a,345.0,43.0,563.0,259.0,58)
+    b.fume(0x27131d,850.0,3.0,661.0,246.0,72)
+    b.fume(0xcf3010,606.0,100.0,291.0,231.0,519)
+    b.fume(0xff7716,631.0,151.0,186.0,191.0,519)
+    b.fume(0xffec6a,647.0,187.0,123.0,138.0,635)
+    ridge(mut b,[[0.0,172.0],[128.0,298.0],[376.0,232.0],[693.0,383.0],[1049.0,212.0],[1280.0,313.0]],0x251e2f,0x905043,179.0,54)
+    b.haze(fade(0xfe8360,0.46),363.0,161.0)
+    ridge(mut b,[[0.0,430.0],[381.0,311.0],[540.0,219.0],[591.0,161.0],[694.0,165.0],[741.0,213.0],[972.0,349.0],[1280.0,408.0]],0x140e18,0x984634,81.0,79)
+    for i in 0..11 {
+        let f = i.to_f32()/10.0
+        let x = 592.0+94.0*f
+        let a = 297.0+686.0*f+57.0*(rnd(i,884)-0.5)
+        let y = 353.0+rnd(i,783)*96.0
+        vent(mut b,x,171.0,a,y,2.1+rnd(i,194)*9.1,398*i)
+        if i%2 == 0 { vent(mut b,mix(a,x,0.48),mix(y,171.0,0.48),a-56.0,y,3.1,42*i) }
+    }
+    b.halo(fade(0xff3803,0.69),636.0,191.0,352.0,265.0)
+    b.halo(fade(0xffb923,0.81),636.0,174.0,180.0,130.0)
+    b.fume(0xffef8b,628.0,144.0,123.0,179.0,813)
+    b.fume(0xffaa26,634.0,80.0,246.0,236.0,218)
+    for i in 0..61 {
+        let f = rnd(i,881)-0.5
+        let x = 631.0+f*77.0
+        let h = 183.0-204.0*rnd(i,882)
+        let r = rnd(i,883)
+        let px = x+f*312.0
+        b.curve(fade(0xff6103,0.4),1.3+r*2.2,[x,173.0,x+f*57.0,h-11.0,px-74.0*f,h-54.0,px,h])
+        b.light(0xffac20,px,h,0.81+r*1.16)
+    }
+    b.fume(0xffffb1,637.0,165.0,99.0,37.0,687)
+    b.fume(0xff4a12,603.0,3.0,270.0,176.0,281)
+    b.fume(0x29121a,641.0,-52.0,456.0,227.0,362)
+    b.haze(fade(0xff590f,0.4),425.0,178.0)
+    b.fume(0xca3106,746.0,436.0,755.0,172.0,35)
+    ridge(mut b,[[0.0,270.0],[295.0,381.0],[435.0,396.0],[663.0,420.0],[954.0,381.0],[1280.0,225.0]],0x0c0d19,0x593337,119.0,329)
+    current(mut b,[[397.0,622.0],[442.0,800.0],[523.0,358.0],[585.0,642.0],[622.0,748.0],[720.0,501.0]],70.0,396.0,158)
+    current(mut b,[[481.0,871.0],[504.0,807.0],[539.0,993.0],[592.0,715.0],[701.0,602.0],[720.0,320.0]],25.0,481.0,215)
+    b.fume(fade(0xff7843,0.84),739.0,490.0,423.0,188.0,43)
+    ridge(mut b,[[0.0,377.0],[215.0,579.0],[334.0,661.0],[436.0,809.0],[796.0,790.0],[1030.0,557.0],[1280.0,423.0]],0x050a14,0x472631,114.0,44)
+    b.sparks(0.0,-14.0,1280.0,714.0,429,198)
+    b.sparks(395.0,-4.0,468.0,294.0,238,611)
+}

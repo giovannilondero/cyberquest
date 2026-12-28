@@ -19,13 +19,15 @@ In **Automatica** il gioco prova a ridurre la risoluzione se rallenta per più f
 
 Regola **Impostazioni → Zoom di gioco** dal 90% al 130%, anche in pausa. Il valore iniziale è 110%. Durante gli scontri con i guardiani la visuale si allarga automaticamente per mostrare le raffiche.
 
-## Confronta i modelli
+## Grafica e Officina 3D
+
+Il gioco abbina i modelli 3D di [Bloodshot](art-source/README.md) alle illustrazioni realistiche originali della copertina, dei quattro settori e delle sedici scene di **Tre colpi**. Tutti gli asset sono già inclusi.
 
 Nell’[Officina 3D](http://localhost:5173/models.html) puoi ruotare insieme le due versioni del cyborg, provare le otto armi, osservare i quattro guardiani in carica e studiare gli otto nemici comuni. Scegli **Orda** per vederne 64 insieme. **Dall’alto** imposta l’inclinazione della telecamera di gioco. Per confrontare le sagome usa **Pausa**, poi trascina o usa la rotella per ingrandire.
 
-Il gioco usa i modelli Baku di serie. Puoi [tornare agli originali](http://localhost:5173/?models=original) oppure limitare la prova al [cyborg](http://localhost:5173/?models=cyborg), alle [armi](http://localhost:5173/?models=weapons), ai [nemici comuni](http://localhost:5173/?models=enemies) o ai [boss](http://localhost:5173/?models=bosses). I giocatori nella stessa stanza possono usare varianti diverse.
+Il menu **Confronto** permette di [affiancare Baku e Bloodshot](http://localhost:5173/models.html?compare=baku) mantenendo posa e inquadratura. Puoi giocare anche con [Baku](http://localhost:5173/?models=baku) o con [gli originali](http://localhost:5173/?models=original), oppure provare Bloodshot solo sul [cyborg](http://localhost:5173/?models=cyborg), sulle [armi](http://localhost:5173/?models=weapons), sui [nemici comuni](http://localhost:5173/?models=enemies) o sui [boss](http://localhost:5173/?models=bosses). I giocatori nella stessa stanza possono usare varianti diverse.
 
-Il comando `pnpm models:bench` confronta le due versioni sul computer locale. Consulta [misure e metodo](docs/modelli.md) e [generazione dei GLB](model-source/CONTRACT.md).
+Il comando `pnpm models:bench` confronta gli originali con Bloodshot sul computer locale. Consulta [misure e metodo](docs/modelli.md) e [ricette Baku](model-source/CONTRACT.md).
 
 ## Tre colpi
 
@@ -210,6 +212,7 @@ pnpm verify
 - `pnpm e2e` avvia la build sulla porta 5188. Verifica navigazione, accessibilità di menu e settori con axe, profilo, hangar, combattimento, pausa, co-op e replay tra Node e browser. Puoi indicare un eseguibile Chromium compatibile con `CQ_BROWSER`. Su Linux viene rilevato anche Brave.
 - `pnpm format` applica Oxfmt. Per i messaggi Git usa Conventional Commits.
 - `pnpm audio:build` rigenera le tracce e gli effetti con FFmpeg. Gli asset pronti sono inclusi. Vedi [sorgenti audio](audio-source/README.md).
+- `pnpm art:build` rigenera i modelli dopo il primo `pnpm art:setup`. La [guida alla grafica](art-source/README.md) spiega anche come esportare separatamente le tavole stilizzate di Bloodshot.
 - [Combattimento](docs/combattimento.md) raccoglie i criteri di design e le prove sul primo incontro, sugli avvisi e sulle carte.
 - [Decisioni tecniche](docs/architettura.md) descrive determinismo, rete, prestazioni e limiti del prototipo.
 - [Prestazioni](docs/prestazioni.md): `pnpm bench` misura caricamento, ingresso in missione e partita sulla build di produzione, `pnpm bench:compare` confronta due risultati.

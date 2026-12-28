@@ -41,12 +41,12 @@ const family =
     ? variant
     : undefined
 const assets =
-  variant === null || variant === 'baku' || family
+  variant === null || variant === 'bloodshot' || variant === 'baku' || family
     ? import('./render/load-models.ts')
-        .then((m) => m.loadModels(family ? [family] : undefined))
+        .then((m) => m.loadModels(family ? [family] : undefined, variant === 'baku' ? 'baku' : 'bloodshot'))
         .catch((error) => {
           console.warn(error)
-          notify('Modelli Baku non disponibili. Uso i modelli originali.')
+          notify('Modelli 3D non disponibili. Uso i modelli originali.')
           return undefined
         })
     : undefined

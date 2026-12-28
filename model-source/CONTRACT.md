@@ -1,6 +1,6 @@
 # Geometrie Baku
 
-I file GLB in `public/models` contengono le singole parti nelle coordinate dei rispettivi snodi. Per vedere i modelli montati si usa [l’officina](http://localhost:5173/models.html). Gli shader, la tinta della squadra, la cinematica inversa, i punti di presa e le animazioni vivono in Three.js.
+Questa cartella genera la variante Baku, visibile [a fianco di Bloodshot](http://localhost:5173/models.html?compare=baku) o [in partita](http://localhost:5173/?models=baku). I quattro GLB direttamente in `public/models` contengono le singole parti nelle coordinate dei rispettivi snodi. La variante di serie ha [sorgenti Bloodshot](../art-source/README.md) separati e usa la sottocartella `public/models/bloodshot`. Gli shader, la tinta della squadra, la cinematica inversa, i punti di presa e le animazioni vivono in Three.js.
 
 ## Generazione locale
 
@@ -17,7 +17,7 @@ Senza argomenti il primo comando rigenera tutti e quattro i file. Per i nemici c
 
 ## Consegna
 
-I GLB restano non compressi e a precisione piena: i test di `test/baku.test.ts` controllano ancoraggi e contatti al decimo di millimetro. La build scrive accanto a ogni file una variante Brotli (`cyborg.glb.br`), servita dal server Node e dal Worker Cloudflare: 2,26 MB diventano 0,34 MB in rete. La compressione meshopt con quantizzazione è stata misurata e non riduce ulteriormente i byte dopo Brotli (344 kB in entrambi i casi), quindi non serve un decoder in gioco. Il gioco scarica i modelli a bassa priorità dopo la schermata del titolo e il service worker li tiene in cache per il gioco offline.
+I GLB conservano la piena precisione per gli ancoraggi e i contatti verificati da `test/baku.test.ts`. La build scrive accanto a ogni file una variante Brotli (`cyborg.glb.br`), servita dal server Node e dal Worker Cloudflare. I quattro file Baku passano da 2,31 MB a 344 kB in rete. Nelle prove la compressione meshopt con quantizzazione ha ottenuto gli stessi 344 kB dopo Brotli, quindi il gioco può fare a meno di un decoder aggiuntivo. Il browser carica Baku a richiesta.
 
 ## Scrivere una parte
 

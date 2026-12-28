@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from 'node:zlib'
-import { accepted, serveStatic } from '../src/net/static.ts'
+import { accepted } from '../src/net/encoding.ts'
+import { serveStatic } from '../src/net/static.ts'
 
 const script = 'console.log("cyberquest")'.repeat(40)
 const model = Buffer.alloc(4096, 7)
@@ -141,4 +142,6 @@ test('Accept-Encoding parsing', () => {
   assert.deepEqual(accepted('*;q=0, gzip'), ['gzip'])
   assert.deepEqual(accepted(undefined), [])
   assert.deepEqual(accepted('identity'), [])
+  assert.deepEqual(accepted('gzip, br;q=0'), ['gzip'])
+  assert.deepEqual(accepted('br;q=0, *'), ['gzip'])
 })

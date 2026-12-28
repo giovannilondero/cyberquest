@@ -1,0 +1,206 @@
+/// Silkscreen illustration primitives, in 1280 × 720 design coordinates.
+/// Work in display values, including for the palette and the graded stills.
+/// Color constants are RGB. The high byte stores transparency.
+namespace bloodshot.cyberquest
+
+@inline
+priv fn mix(a:f32, b:f32, t:f32) -> f32 { a+(b-a)*t }
+@inline
+priv fn sat(a:f32) -> f32 { std.f32.max(0.0,std.f32.min(a,1.0)) }
+@inline
+priv fn ease(a:f32, b:f32, x:f32) -> f32 {
+    let f = sat((x-a)/(b-a))
+    f*f*(3.0-2.0*f)
+}
+@inline
+priv fn rnd(index:u64, stream:u64) -> f32 {
+    let n = bloodshot.Noise { seed: 319u32 }
+    n.hash2(index.to_i32(),stream.to_i32())
+}
+@inline
+priv fn ink(color:u32) -> bloodshot.Rgba2D {
+    bloodshot.Rgba2D {
+        r: ((color >> 16)&255).to_f32()/255.0
+        g: ((color >> 8)&255).to_f32()/255.0
+        b: (color&255).to_f32()/255.0
+        a: 1.0-(color >> 24).to_f32()/255.0
+    }
+}
+@inline
+priv fn fade(color:u32, amount:f32) -> u32 {
+    (color&0xffffff) | (((1.0-sat(amount))*255.0+0.5).to_u32() << 24)
+}
+@inline
+priv fn hue(a:u32, b:u32, fraction:f32) -> u32 {
+    let p = ink(a)
+    let q = ink(b)
+    let f = sat(fraction)
+    ((mix(p.r,q.r,f)*255.0+0.5).to_u32() << 16) |
+        ((mix(p.g,q.g,f)*255.0+0.5).to_u32() << 8) | (mix(p.b,q.b,f)*255.0+0.5).to_u32()
+}
+
+pub struct Board {
+    priv pix: bloodshot.Color2D
+    priv scale: f32
+}
+
+priv fn paper(hires:bool) -> Board {
+    let k = if hires { 2u32 } else { 1u32 }
+    Board { pix: bloodshot.Color2D.fill(1280*k,720*k,bloodshot.Rgba2D {}), scale: k.to_f32() }
+}
+
+@inline
+priv fn clamp_px(x:f32, edge:u32) -> u64 {
+    std.f32.max(0.0,std.f32.min(x+0.5,edge.to_f32())).to_u64()
+}
+@inline
+priv fn lay(mut p:bloodshot.Color2D, id:u64, c:bloodshot.Rgba2D, a:f32) {
+    p.r[id] += a*(c.r-p.r[id])
+    p.g[id] += a*(c.g-p.g[id])
+    p.b[id] += a*(c.b-p.b[id])
+}
+
+pub fn Board.box(mut b:Board, c:u32, x:f32, y:f32, w:f32, h:f32) {
+    let color = ink(c)
+    let xl = clamp_px(x*b.scale,b.pix.w)
+    let xr = clamp_px((x+w)*b.scale,b.pix.w)
+    let yt = clamp_px(y*b.scale,b.pix.h)
+    let yb = clamp_px((y+h)*b.scale,b.pix.h)
+    for j in yt..yb {
+        let start = j*b.pix.w.to_u64()
+        for i in xl..xr { lay(mut b.pix,start+i,color,color.a) }
+    }
+}
+
+pub fn Board.line(mut b:Board, c:u32, pen:f32, x:f32, y:f32, u:f32, w:f32) {
+    let s = b.scale
+    b.pix.draw_line(bloodshot.pt2(x*s,y*s),bloodshot.pt2(u*s,w*s),pen*s,ink(c))
+}
+
+pub fn Board.path(mut b:Board, c:u32, pen:f32, nodes:[[f32;2]]) {
+    for j in 1..nodes.len {
+        let a = nodes[j-1]
+        let z = nodes[j]
+        b.line(c,pen,a[0],a[1],z[0],z[1])
+    }
+}
+
+// Even-odd fill. Sort the two to six typical edge crossings as they arrive.
+pub fn Board.shape(mut b:Board, c:u32, nodes:[[f32;2]]) {
+    if nodes.len < 3 { return }
+    let top = 720.0f32
+    let base = 0.0f32
+    for p in nodes {
+        top = std.f32.min(top,p[1])
+        base = std.f32.max(base,p[1])
+    }
+    let color = ink(c)
+    let scan = Vec.with_capacity<f32>(nodes.len)
+    for _ in 0..nodes.len { scan.push(0.0) }
+    let y0 = clamp_px(top*b.scale,b.pix.h)
+    let y1 = clamp_px(base*b.scale,b.pix.h)
+    for j in y0..y1 {
+        let y = (j.to_f32()+0.5)/b.scale
+        let n = 0u64
+        let prev = nodes[nodes.len-1]
+        for p in nodes {
+            if (p[1] > y) != (prev[1] > y) {
+                let x = mix(p[0],prev[0],(y-p[1])/(prev[1]-p[1]))
+                let k = n
+                while k > 0 && scan[k-1] > x { scan[k] = scan[k-1]; k -= 1 }
+                scan[k] = x
+                n += 1
+            }
+            prev = p
+        }
+        let offset = j*b.pix.w.to_u64()
+        for k in 0..(n/2) {
+            let xl = clamp_px(scan[k*2]*b.scale,b.pix.w)
+            let xr = clamp_px(scan[k*2+1]*b.scale,b.pix.w)
+            for i in xl..xr { lay(mut b.pix,offset+i,color,color.a) }
+        }
+    }
+}
+
+pub fn Board.dot(mut b:Board, c:u32, x:f32, y:f32, r:f32) {
+    b.pix.draw_disc(bloodshot.pt2(x*b.scale,y*b.scale),r*b.scale,ink(c))
+}
+
+pub fn Board.oval(mut b:Board, c:u32, x:f32, y:f32, rx:f32, ry:f32) {
+    let top = clamp_px((y-ry)*b.scale,b.pix.h)
+    let base = clamp_px((y+ry)*b.scale,b.pix.h)
+    let color = ink(c)
+    for j in top..base {
+        let dy = ((j.to_f32()+0.5)/b.scale-y)/ry
+        let d = std.f32.sqrt(std.f32.max(0.0,1.0-dy*dy))*rx
+        let offset = j*b.pix.w.to_u64()
+        let lo = clamp_px((x-d)*b.scale,b.pix.w)
+        let hi = clamp_px((x+d)*b.scale,b.pix.w)
+        for i in lo..hi { lay(mut b.pix,offset+i,color,color.a) }
+    }
+}
+
+pub fn Board.halo(mut b:Board, c:u32, x:f32, y:f32, rx:f32, ry:f32) {
+    let lo = clamp_px((x-rx)*b.scale,b.pix.w)
+    let hi = clamp_px((x+rx)*b.scale,b.pix.w)
+    let top = clamp_px((y-ry)*b.scale,b.pix.h)
+    let base = clamp_px((y+ry)*b.scale,b.pix.h)
+    let color = ink(c)
+    for j in top..base {
+        let dy = ((j.to_f32()+0.5)/b.scale-y)/ry
+        let offset = j*b.pix.w.to_u64()
+        for i in lo..hi {
+            let dx = ((i.to_f32()+0.5)/b.scale-x)/rx
+            let f = std.f32.max(0.0,1.0-dx*dx-dy*dy)
+            lay(mut b.pix,offset+i,color,f*f*f*color.a)
+        }
+    }
+}
+
+pub fn Board.arc(mut b:Board, c:u32, pen:f32, x:f32, y:f32, rx:f32, ry:f32, start:f32, end:f32) {
+    let count = (4.0+std.f32.sqrt(std.f32.max(rx,ry))*std.f32.abs(end-start)*1.58).to_u64()
+    let a = x+rx*std.f32.cos(start)
+    let z = y+ry*std.f32.sin(start)
+    for j in 0..count {
+        let theta = mix(start,end,(j+1).to_f32()/count.to_f32())
+        let u = x+rx*std.f32.cos(theta)
+        let w = y+ry*std.f32.sin(theta)
+        b.line(c,pen,a,z,u,w)
+        a = u
+        z = w
+    }
+}
+
+pub fn Board.ring(mut b:Board, c:u32, pen:f32, x:f32, y:f32, r:f32) {
+    b.arc(c,pen,x,y,r,r,0.0,std.f32.TAU)
+}
+
+pub fn Board.curve(mut b:Board, c:u32, pen:f32, ctrl:[f32;8]) {
+    let x = ctrl[0]
+    let y = ctrl[1]
+    for i in 1..41 {
+        let t = i.to_f32()/40.0
+        let a = 1.0-t
+        let u = ctrl[0]*a*a*a + 3.0*ctrl[2]*a*a*t + 3.0*ctrl[4]*a*t*t + ctrl[6]*t*t*t
+        let w = ctrl[1]*a*a*a + 3.0*ctrl[3]*a*a*t + 3.0*ctrl[5]*a*t*t + ctrl[7]*t*t*t
+        b.line(c,pen,x,y,u,w)
+        x = u
+        y = w
+    }
+}
+
+pub fn Board.wire(mut b:Board, c:u32, pen:f32, x:f32, y:f32, u:f32, w:f32, dip:f32) {
+    b.curve(c,pen,[x,y,mix(x,u,0.33),mix(y,w,0.33)+dip,mix(x,u,0.67),mix(y,w,0.67)+dip,u,w])
+}
+
+pub fn Board.light(mut b:Board, c:u32, x:f32, y:f32, r:f32) {
+    b.halo(fade(c,0.18),x,y,r*12.0,r*11.0)
+    b.halo(fade(c,0.4),x,y,r*6.0,r*5.0)
+    b.halo(fade(c,0.68),x,y,r*3.0,r*3.0)
+    b.dot(c,x,y,r*1.3)
+    b.dot(hue(c,0xfffce5,0.83),x,y,r*0.68)
+}
+
+pub fn Board.soften(mut b:Board, radius:f32) {
+    b.pix = b.pix.blur_gaussian(radius*b.scale,.Clamp)
+}

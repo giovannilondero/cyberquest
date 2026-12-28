@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { Mesh, Vector3 } from 'three'
 import { mobRigs } from '../src/render/monsters.ts'
 import { mobNames, groups, type Family, type Models } from '../src/render/baku.ts'
-import { decodeModels } from '../src/render/load-models.ts'
+import { decodeModels, modelPath, type ModelSource } from '../src/render/load-models.ts'
 import { createMech } from '../src/render/mech.ts'
 import { WEAPONS } from '../src/render/mech/weapons.ts'
 import { bossRig } from '../src/render/monsters/bosses.ts'
@@ -13,19 +13,31 @@ import { RIG } from '../src/render/mech/rig.ts'
 import { scratchFor } from '../src/render/monsters/rig.ts'
 import { armors, legs, maps } from '../src/game.ts'
 
-const raw = async (family: Family) =>
-  Uint8Array.from(await readFile(new URL('../public/models/' + family + '.glb', import.meta.url))).buffer
-const models: Models = new Map(
-  (
-    await Promise.all((Object.keys(groups) as Family[]).map(async (id) => decodeModels(id, await raw(id))))
-  ).flatMap((parts) => [...parts]),
-)
+const raw = async (family: Family, source: ModelSource) =>
+  Uint8Array.from(await readFile(new URL('../public' + modelPath(family, source), import.meta.url))).buffer
+const models = async (source: ModelSource): Promise<Models> =>
+  new Map(
+    (
+      await Promise.all(
+        (Object.keys(groups) as Family[]).map(async (id) => decodeModels(id, await raw(id, source))),
+      )
+    ).flatMap((parts) => [...parts]),
+  )
+const bloodshot = await models('bloodshot')
+const baku = await models('baku')
+
+function rigTest(title: string, run: (pack: Models) => void) {
+  test('Bloodshot · ' + title, () => run(bloodshot))
+  test('Baku · ' + title, () => run(baku))
+}
 
 test('rig contracts reject a GLB in the wrong slot', async () => {
-  await assert.rejects(decodeModels('cyborg', await raw('bosses')), /Invalid Baku mesh/)
+  for (const source of ['bloodshot', 'baku'] as const) {
+    await assert.rejects(decodeModels('cyborg', await raw('bosses', source)), /Invalid GLB mesh/)
+  }
 })
 
-test('baked meshes stay finite, indexed, correctly scaled and within budget', () => {
+rigTest('baked meshes stay finite, indexed, correctly scaled and within budget', (models) => {
   assert.equal(models.size, 25)
   for (const [name, pieces] of models) {
     let triangles = 0
@@ -43,14 +55,14 @@ test('baked meshes stay finite, indexed, correctly scaled and within budget', ()
   }
 })
 
-test('each rigid part forms one connected assembly across materials', () => {
+rigTest('each rigid part forms one connected assembly across materials', (models) => {
   for (const [name, surfaces] of models) assert.deepEqual(loosePieces(surfaces), [], name)
   const head = models.get('head')!
   const loose = { finish: 'steel', geometry: head[0]!.geometry.clone().translate(1, 0, 0) }
   assert.ok(loosePieces([...head, loose]).length > 0)
 })
 
-test('all eight weapons meet the muzzle plane and both grip sockets', () => {
+rigTest('all eight weapons meet the muzzle plane and both grip sockets', (models) => {
   for (const [i, spec] of WEAPONS.entries()) {
     const gun = models.get('weapon' + i)!
     const points = gun.flatMap(({ geometry }) => {
@@ -72,16 +84,18 @@ test('all eight weapons meet the muzzle plane and both grip sockets', () => {
   }
 })
 
-test('both blueprint caches coexist, survive swaps and share only identical variants', () => {
+rigTest('blueprint caches coexist, survive swaps and share only identical variants', (models) => {
   const make = (assets?: Models) => createMech('spider', 'heavy', 0x3399ff, assets)
   const a = make(),
     b = make(models),
-    c = make(models)
+    c = make(models),
+    other = make(models === bloodshot ? baku : bloodshot)
   // The rig is skinned: one merged mesh per material, shared by identical blueprints.
   const head = (mech: ReturnType<typeof make>) => (mech.root.getObjectByName('mech/paint') as Mesh).geometry
   try {
     assert.notEqual(head(a), head(b))
     assert.equal(head(b), head(c))
+    assert.notEqual(head(b), head(other))
     for (let i = 0; i < 400; i++) {
       for (const mech of [a, b]) mech.update(i / 60, 0.83, 0, Math.floor(i / 50))
       const muzzle = (m: typeof a) => m.muzzle.getWorldPosition(new Vector3())
@@ -91,11 +105,12 @@ test('both blueprint caches coexist, survive swaps and share only identical vari
     a.dispose()
     b.dispose()
     c.dispose()
+    other.dispose()
   }
 })
 
 for (const map of [...maps, ...mobNames] as const)
-  test('Baku keeps animated sockets and materials for ' + map, () => {
+  rigTest('keeps animated sockets and materials for ' + map, (models) => {
     const make = (assets?: Models) =>
       map === 'rain' || map === 'forest' || map === 'abyss' || map === 'lava'
         ? bossRig(map, assets)
@@ -144,7 +159,7 @@ for (const map of [...maps, ...mobNames] as const)
 
 for (const chassis of legs)
   for (const armor of armors)
-    test('both hands hold every gun during motion and swaps on ' + chassis + ' / ' + armor, () => {
+    rigTest('both hands hold every gun during motion and swaps on ' + chassis + ' / ' + armor, (models) => {
       const mech = createMech(chassis, armor, 0xff561c, models)
       const guns = WEAPONS.map((_, i) => mech.root.getObjectByName('weapon' + i)!)
       const hands = [mech.root.getObjectByName('handL')!, mech.root.getObjectByName('handR')!]
@@ -177,7 +192,7 @@ for (const chassis of legs)
     })
 
 test('a shot interrupts the visual swap and flashes only its actual barrel', () => {
-  for (const pack of [undefined, models]) {
+  for (const pack of [undefined, baku, bloodshot]) {
     const mech = createMech('biped', 'medium', 0xff561c, pack)
     const flashes = WEAPONS.map((_, i) => mech.root.getObjectByName('flash' + i)!)
     try {
@@ -201,6 +216,49 @@ test('a shot interrupts the visual swap and flashes only its actual barrel', () 
       assert.ok(flashes.every((f) => !f.visible))
     } finally {
       mech.dispose()
+    }
+  }
+})
+
+test('Bloodshot solids have closed oriented edges, unit normals and nonzero triangle area', () => {
+  for (const [part, surfaces] of bloodshot) {
+    for (const { finish, geometry } of surfaces) {
+      const label = part + ' / ' + finish
+      const position = geometry.getAttribute('position')
+      const normals = geometry.getAttribute('normal')
+      const indices = geometry.index!
+      const vertex = (i: number) => new Vector3().fromBufferAttribute(position, i)
+      const normal = (i: number) => new Vector3().fromBufferAttribute(normals, i)
+      assert.equal(indices.count % 3, 0, label)
+      // Flat caps and beveled faces duplicate positions at a normal split.
+      // Compare exact coordinates so a cap displaced by one float is caught.
+      const ids = new Map<string, number>()
+      const welded = Array.from({ length: position.count }, (_, i) => {
+        assert.ok(Math.abs(normal(i).length() - 1) < 0.001, label)
+        const xyz = vertex(i).toArray().join(',')
+        if (!ids.has(xyz)) ids.set(xyz, ids.size)
+        return ids.get(xyz)!
+      })
+      const edges = new Set<number>()
+      for (let i = 0; i < indices.count; i += 3) {
+        const a = indices.getX(i)
+        const b = indices.getX(i + 1)
+        const c = indices.getX(i + 2)
+        const face = vertex(b)
+          .sub(vertex(a))
+          .cross(vertex(c).sub(vertex(a)))
+        assert.ok(face.length() > 1e-10, label)
+        assert.ok(face.dot(normal(a).add(normal(b)).add(normal(c))) > 0, label)
+        for (let j = 0; j < 3; j++) {
+          const from = welded[indices.getX(i + j)]!
+          const to = welded[indices.getX(i + ((j + 1) % 3))]!
+          const edge = from * ids.size + to
+          assert.ok(!edges.has(edge), label)
+          edges.add(edge)
+        }
+      }
+      for (const edge of edges)
+        assert.ok(edges.has((edge % ids.size) * ids.size + Math.floor(edge / ids.size)), label)
     }
   }
 })

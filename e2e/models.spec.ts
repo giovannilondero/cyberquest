@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test'
 
-test('Baku comparison draws both variants, then enters a real mission', async ({ page }) => {
+test('the workshop compares Bloodshot, Baku and the original, then enters a real mission', async ({
+  page,
+}) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
@@ -13,7 +15,27 @@ test('Baku comparison draws both variants, then enters a real mission', async ({
   await page.goto('/models.html')
   const stats = page.locator('output')
   await expect(stats.last()).toContainText('triangoli')
+  // Inspect the same pose across swaps. Pausing also avoids continuous
+  // software rendering of the two crowds while waiting for the browser.
+  await page.click('#pause')
+  await expect(page.locator('#pause')).toHaveAttribute('aria-pressed', 'true')
   expect(files.size).toEqual(4)
+  expect([...files].every((url) => new URL(url).pathname.startsWith('/models/bloodshot/'))).toBe(true)
+  await expect(page.locator('h2 span')).toHaveText(['Originale', 'Bloodshot'])
+  const original = await stats.first().textContent()
+  const bloodshot = await stats.last().textContent()
+  await page.selectOption('#compare', 'baku')
+  await expect(page.locator('h2 span')).toHaveText(['Baku', 'Bloodshot'])
+  await expect(stats.first()).not.toHaveText(original!)
+  expect(files.size).toBe(8)
+  const baku = await stats.first().textContent()
+  await expect(stats.last()).toHaveText(bloodshot!)
+  await page.selectOption('#compare', 'legacy')
+  await expect(page.locator('h2 span')).toHaveText(['Originale', 'Baku'])
+  await expect(stats.last()).toHaveText(baku!)
+  await expect(page.locator('#play')).toHaveAttribute('href', '/?models=baku')
+  await page.selectOption('#compare', 'original')
+  await expect(stats.last()).toHaveText(bloodshot!)
   expect(await stats.first().textContent()).not.toEqual(await stats.last().textContent())
   for (const option of [
     'rack',
@@ -37,9 +59,8 @@ test('Baku comparison draws both variants, then enters a real mission', async ({
     await expect(stats.last()).not.toHaveText(old!)
   }
   await page.click('#top')
-  await page.click('#pause')
-  await page.getByRole('link', { name: /gioca con baku/i }).click()
-  await expect(page).toHaveURL(/\?models=baku/)
+  await page.getByRole('link', { name: /gioca con bloodshot/i }).click()
+  await expect(page).toHaveURL(/\?models=bloodshot/)
   await page.click('#settings')
   const zoom = page.getByRole('slider', { name: 'Zoom di gioco' })
   await expect(zoom).toHaveValue('110')
@@ -55,6 +76,16 @@ test('Baku comparison draws both variants, then enters a real mission', async ({
   await page.getByRole('button', { name: 'Salta scena' }).click()
   await expect(page.locator('.radar-map')).toBeVisible()
   expect(errors).toEqual([])
+})
+
+test('a failed comparison still lets the workshop open a different pair', async ({ page }) => {
+  await page.route('**/models/bloodshot/*.glb', (route) => route.fulfill({ status: 404 }))
+  await page.goto('/models.html?compare=baku')
+  await expect(page.getByRole('status').filter({ hasText: 'Confronto non disponibile' })).toBeVisible()
+  await page.selectOption('#compare', 'legacy')
+  await expect(page.locator('h2 span')).toHaveText(['Originale', 'Baku'])
+  await expect(page.locator('output').last()).toContainText('triangoli')
+  await expect(page.locator('p[role="status"]')).toBeHidden()
 })
 
 test('original mode avoids model downloads and a missing GLB falls back to the original rig', async ({
@@ -74,9 +105,10 @@ test('original mode avoids model downloads and a missing GLB falls back to the o
   await page.click('#hangar')
   await expect(page.locator('.showcase canvas')).toBeVisible()
   expect(files).toHaveLength(1)
+  expect(files[0]).toMatch(/\/models\/bloodshot\/weapons\.glb$/)
 })
 
-test('default game loads all Baku families and saves zoom across reloads', async ({ page }) => {
+test('default game loads all Bloodshot families and saves zoom across reloads', async ({ page }) => {
   const families = new Set<string>()
   page.on('response', (response) => {
     if (response.ok() && response.url().endsWith('.glb')) families.add(new URL(response.url()).pathname)
@@ -89,7 +121,15 @@ test('default game loads all Baku families and saves zoom across reloads', async
   await page.click('#settings')
   await expect(scale).toHaveValue('130')
   await expect.poll(() => families.size).toBe(4)
-  expect(families.has('/models/enemies.glb')).toBe(true)
+  expect([...families].sort()).toEqual(
+    ['bosses', 'cyborg', 'enemies', 'weapons'].map((name) => '/models/bloodshot/' + name + '.glb'),
+  )
+  families.clear()
+  await page.goto('/?models=baku')
+  await expect.poll(() => families.size).toBe(4)
+  expect([...families].sort()).toEqual(
+    ['bosses', 'cyborg', 'enemies', 'weapons'].map((name) => '/models/' + name + '.glb'),
+  )
 })
 
 test('a stalled model download cannot block the default hangar', async ({ page }) => {

@@ -3,15 +3,18 @@ import '@fontsource/barlow/latin-500.css'
 import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './gallery.css'
-import { mobNames } from '../render/baku.ts'
+import { mobNames, type Models } from '../render/baku.ts'
 import { arsenal, modules, sectors } from '../ui/labels.ts'
-import { loadModels } from '../render/load-models.ts'
+import { loadModels, type ModelSource } from '../render/load-models.ts'
 import { exhibit, lights, maps, type Spec } from './scene.ts'
 import type { MechLegs, MechArmor } from '../render/mech.ts'
 
 const canvas = document.querySelector('canvas')!
 const status = document.querySelector('p')!
 const outputs = document.querySelectorAll('output')
+const compare = document.querySelector<HTMLSelectElement>('#compare')!
+const captions = document.querySelectorAll('h2 span')
+const play = document.querySelector<HTMLAnchorElement>('#play')!
 const button = (id: string) => document.querySelector<HTMLButtonElement>('#' + id)!
 const action = button('action'),
   pause = button('pause'),
@@ -50,7 +53,54 @@ function toggle(b: HTMLButtonElement) {
   b.ariaPressed = String(b.ariaPressed !== 'true')
 }
 async function init() {
-  const models = await loadModels()
+  const url = new URL(location.href)
+  const requested = url.searchParams.get('compare')
+  if (requested === 'baku' || requested === 'legacy') compare.value = requested
+  // Fetch only the requested packs. Share the decoded templates across swaps.
+  const packs = new Map<ModelSource, Promise<Models>>()
+  function pack(source: ModelSource) {
+    const cached = packs.get(source)
+    if (cached) return cached
+    const request = loadModels(undefined, source).catch((error) => {
+      packs.delete(source)
+      throw error
+    })
+    packs.set(source, request)
+    return request
+  }
+  let selection = compare.value
+  let sides: [Models | undefined, Models] | undefined
+  async function loadSelection() {
+    compare.disabled = true
+    status.textContent = 'Caricamento modelli…'
+    status.hidden = false
+    const next = compare.value
+    const legacy = next === 'legacy'
+    try {
+      // Commit the pair together, keeping the previous view on a failed request.
+      sides = await Promise.all([
+        next === 'baku' ? pack('baku') : undefined,
+        pack(legacy ? 'baku' : 'bloodshot'),
+      ])
+    } catch (error) {
+      compare.value = selection
+      status.textContent = 'Confronto non disponibile. Scegli un’altra coppia.'
+      console.warn(error)
+      return
+    } finally {
+      compare.disabled = false
+    }
+    selection = next
+    captions[0]!.textContent = sides[0] ? 'Baku' : 'Originale'
+    captions[1]!.textContent = legacy ? 'Baku' : 'Bloodshot'
+    play.textContent = legacy ? 'Gioca con Baku ↗' : 'Gioca con Bloodshot ↗'
+    play.href = legacy ? '/?models=baku' : '/?models=bloodshot'
+    if (next === 'original') url.searchParams.delete('compare')
+    else url.searchParams.set('compare', next)
+    history.replaceState(null, '', url)
+    status.hidden = true
+    rebuild()
+  }
   const { renderer, env } = lights(canvas, true)
   let pair: ReturnType<typeof exhibit>[] = []
   let yaw = 0,
@@ -69,6 +119,7 @@ async function init() {
     top.ariaPressed = String(overhead)
   }
   function rebuild() {
+    if (!sides) return
     const value = target.value
     const kind = value.replace(/\d/g, '') as Spec['kind']
     const index = Number((kind === 'cyborg' ? gun.value : value).match(/\d/)?.[0] ?? 0)
@@ -80,12 +131,13 @@ async function init() {
       ...(kind === 'cyborg' ? { legs: chassis.value as MechLegs, armor: armor.value as MechArmor } : {}),
     }
     pair.forEach((item) => item.dispose())
-    pair = [exhibit(spec, undefined, env), exhibit(spec, models, env)]
-    time = 2
+    pair = sides.map((models) => exhibit(spec, models, env))
     poseDirty = true
   }
+  compare.onchange = loadSelection
   for (const item of [target, chassis, armor, gun])
     item.onchange = () => {
+      time = 2
       rebuild()
       if (item === target) resetView()
     }
@@ -146,12 +198,12 @@ async function init() {
     })
     poseDirty = cameraDirty = false
   }
-  rebuild()
+  await loadSelection()
   resetView()
-  status.hidden = true
   requestAnimationFrame(draw)
 }
 void init().catch((error) => {
+  status.hidden = false
   status.textContent = 'Impossibile caricare i modelli 3D.'
   console.error(error)
 })

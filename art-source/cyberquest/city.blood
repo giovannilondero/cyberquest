@@ -1,0 +1,320 @@
+/// Portovecchio's second skyline was built above the high-water mark.
+/// Towers taper into the clouds and share a suspended orbital railway.
+namespace bloodshot.cyberquest
+
+priv fn rail(mut b:Board, c:u32, x:f32, y:f32, u:f32, w:f32, rise:f32) {
+    let count = (std.f32.abs(x-u)/(rise*1.76)+1.0).to_u64()
+    b.line(c,rise*0.17,x,y,u,w)
+    b.line(c,rise*0.078,x,y-rise,u,w-rise)
+    b.line(c,rise*0.06,x,y-rise*0.45,u,w-rise*0.45)
+    for k in 0..(count+1) {
+        let f = k.to_f32()/count.to_f32()
+        let x1 = mix(x,u,f)
+        let y1 = mix(y,w,f)
+        b.line(c,rise*0.094,x1,y1,x1,y1-rise)
+    }
+}
+
+priv fn trestle(mut b:Board, c:u32, x:f32, y:f32, u:f32, w:f32, depth:f32) {
+    let count = (std.f32.abs(u-x)/(depth*1.54)+1.0).to_u64()
+    b.line(c,depth*0.29,x,y,u,w)
+    b.line(c,depth*0.17,x,y+depth,u,w+depth)
+    for k in 0..count {
+        let f = k.to_f32()/count.to_f32()
+        let t = (k+1).to_f32()/count.to_f32()
+        let a = mix(x,u,f)
+        let z = mix(y,w,f)
+        let v1 = mix(x,u,t)
+        let v2 = mix(y,w,t)
+        b.path(c,depth*0.11,[[a,z],[mix(a,v1,0.5),mix(z,v2,0.5)+depth],[v1,v2],[v1,v2+depth]])
+    }
+    rail(mut b,c,x,y-depth*0.16,u,w-depth*0.16,depth*0.39)
+    b.line(fade(0xffcc89,0.43),depth*0.052,x,y-depth*0.07,u,w-depth*0.07)
+}
+
+priv fn tower_block(mut b:Board, x:f32, y:f32, base:f32, width:f32, c:u32, seed:u64) {
+    let inset = width*0.06
+    let h = base-y
+    let light = hue(c,0xaddef1,0.27)
+    let steel = hue(c,0x93ddeb,0.102)
+    let dark = hue(c,0x041221,0.42)
+    let trim = hue(c,0x07121b,0.25)
+    let l = x-0.5*width
+    let r = x+0.5*width
+    b.box(c,l,y,width,h)
+    b.box(steel,l+0.38*width,y,0.62*width,h)
+    b.box(dark,l,y,0.22*width,h)
+    b.box(trim,l+0.53*width,y,0.19*width,h)
+    b.box(c,l+2.0*inset,y-1.42*inset,0.61*width,1.52*inset)
+    b.box(dark,l+3.0*inset,y-2.37*inset,0.29*width,1.12*inset)
+    for i in 0..9 {
+        let a = l+width*rnd(i,seed+7)
+        let k = y-2.0*inset-rnd(i,seed+19)*width*0.387
+        b.box(c,a,k,inset*(rnd(i,seed+8)+0.164),y-k)
+        b.line(c,0.65+0.086*inset,a,k,a,k-0.2*width)
+        if i%4 == 2 { b.light(0xff5824,a,k-0.2*width,0.4+0.14*inset) }
+    }
+    for i in 0..20 {
+        let f = rnd(i,seed+86)
+        let a = l+f*width
+        let k = y+h*rnd(i,seed+88)*0.81
+        let length = (base-k)*rnd(i,seed+84)
+        b.box(if i%2 == 0 { dark } else { steel },a,k,inset*(0.16+0.32*rnd(i,seed+2)),length)
+        if i%5 == 0 { b.line(trim,1.27,a,k,a,base) }
+    }
+    let bays = (h/(width*0.117)).to_u64()
+    for j in 0..bays {
+        let k = y+width*0.117*j.to_f32()
+        let tag = j*157+seed*179
+        if j%6 == 2 {
+            b.box(c,l-inset*0.37,k,width+inset*0.74,inset*0.9)
+            b.box(dark,l-inset*0.17,k+inset*0.82,width+inset*0.34,inset*0.54)
+            b.line(light,0.8,l,k,r,k)
+        }
+        let offset = rnd(tag,122)
+        for i in 0..8 {
+            let lamps = rnd(tag+i,95)
+            let a = l+inset*0.75+i.to_f32()*width*0.11
+            if lamps < 0.41 { continue }
+            let tint = if lamps > 0.856 {
+                if offset > 0.46 { 0xff9651u32 } else { 0x97e9f9u32 }
+            } else if lamps > 0.69 { light } else { dark }
+            b.box(fade(tint,0.46+rnd(tag+i,153)*0.45),a,k+inset*0.24,width*0.064,0.74+width*0.019)
+        }
+    }
+    b.box(steel,l-inset,y+width*0.29,inset*1.52,h-width*0.29)
+    b.box(dark,l-inset*0.7,y+width*0.41,inset*0.77,h-width*0.41)
+    b.box(c,r-inset*1.76,y-width*0.16,inset*2.15,h+width*0.16)
+    b.line(light,0.67+inset*0.16,r+0.2*inset,y-width*0.16,r+0.2*inset,base)
+    b.line(steel,0.54+inset*0.14,r-inset*1.5,y-width*0.16,r-inset*1.5,base)
+    if width > 50.0 {
+        let warm = if seed%3 == 0 { 0x85e2f5u32 } else { 0xff601fu32 }
+        let py = y+0.18*h
+        b.line(dark,0.088*width,l-inset,py,r+inset,py-width*0.06)
+        b.line(warm,width*0.025,l,py,x,py-width*0.03)
+        b.light(warm,x,py-0.03*width,width*0.029)
+        b.line(warm,width*0.018,l+inset*1.29,y+0.36*h,l+inset*1.29,y+0.51*h)
+        rail(mut b,trim,l-inset,py-width*0.05,r+inset,py-width*0.11,width*0.046)
+        for i in 0..5 {
+            let u = r-width*0.209
+            let k = y+0.35*h+i.to_f32()*width*0.053
+            b.line(hue(warm,c,0.32),inset*0.34,u,k,u-width*0.049,k+width*0.011)
+        }
+    }
+}
+
+priv fn skyline(mut b:Board, base:f32, average:f32, density:f32, color:u32, seed:u64) {
+    let x = -average*0.2
+    let index = 0u64
+    while x < 1280.0 {
+        let w = (0.32+0.89*rnd(index,seed))*average
+        let h = (0.47+3.14*rnd(index,seed+49))*average*density
+        tower_block(mut b,x+w*0.5,base-h,base,w,color,seed+77*index)
+        index += 1
+        x += w*(0.88+rnd(index,seed+21)*0.37)
+    }
+}
+
+priv fn orbit(mut b:Board, x:f32, y:f32, rx:f32, ry:f32, girder:f32, c:u32, front:bool) {
+    let start = if front { 0.0f32 } else { std.f32.PI }
+    let end = start+std.f32.PI
+    b.arc(c,girder*0.65,x,y,rx,ry,start,end)
+    b.arc(c,girder*0.31,x,y+girder,rx,ry,start,end)
+    b.arc(hue(c,0xefecda,0.39),1.2,x,y-girder*0.28,rx,ry,start,end)
+    b.arc(c,0.96,x,y-girder*0.58,rx,ry,start,end)
+    for i in 0..96 {
+        let a = start+std.f32.PI*i.to_f32()/96.0
+        let u = x+rx*std.f32.cos(a)
+        let z = y+ry*std.f32.sin(a)
+        let x2 = x+rx*std.f32.cos(a+0.0327)
+        let y2 = y+ry*std.f32.sin(a+0.0327)
+        b.line(c,girder*0.143,u,z-girder*0.59,u,z+girder)
+        b.line(c,girder*0.117,u,z+girder,x2,y2)
+        if i%7 == 0 {
+            b.line(c,girder*0.45,u,z-girder*0.6,u,z+girder*1.52)
+            b.light(0xff7b32,u,z+girder*0.69,girder*0.11)
+        }
+    }
+}
+
+priv fn citadel(mut b:Board, x:f32, y:f32, size:f32, base:f32, c:u32) {
+    let cy = y+1.23*size
+    orbit(mut b,x,cy,1.83*size,0.444*size,0.091*size,c,false)
+    for s in [-1.0f32,1.0f32] {
+        let a = x+s*size*0.84
+        tower_block(mut b,a,y+0.66*size,base,0.23*size,c,75)
+        trestle(mut b,c,x,cy+0.619*size,a,cy+0.569*size,0.126*size)
+        b.wire(c,1.85,x,y+size*0.12,a,y+size*0.69,size*0.36)
+        b.wire(c,0.82,x,y+size*0.33,a,y+size*0.69,size*0.33)
+    }
+    tower_block(mut b,x,y,base,size*0.71,c,35)
+    tower_block(mut b,x-size*0.36,y+0.79*size,base,size*0.331,hue(c,0x01131e,0.25),43)
+    tower_block(mut b,x+size*0.304,y+size*0.429,base,size*0.278,c,47)
+    b.line(c,size*0.038,x-size*0.128,y,x-size*0.128,y-size*0.47)
+    b.line(c,1.35,x-size*0.128,y,x-size*0.128,y-size*0.66)
+    b.light(0xff3d1c,x-size*0.128,y-size*0.66,size*0.013)
+    orbit(mut b,x,cy,1.83*size,0.444*size,0.091*size,c,true)
+    for s in [-1.0f32,1.0f32] {
+        tower_block(mut b,x+s*size*1.67,cy-0.33*size,base,size*0.207,c,83)
+        b.wire(c,1.67,x+s*1.662*size,cy+size*0.29,x,cy+size*0.514,size*0.53)
+        b.wire(c,0.91,x+s*1.674*size,cy+size*0.26,x,cy+size*0.505,size*0.43)
+    }
+}
+
+priv fn cover(mut b:Board) {
+    b.sky(0x061625,0xa7dced,523.0,1.28,952)
+    b.halo(fade(0xfff0cc,0.85),823.0,153.0,598.0,442.0)
+    b.fume(0x13263b,182.0,154.0,620.0,360.0,6362)
+    skyline(mut b,498.0,45.0,2.1,0x597789,34)
+    b.haze(fade(0xacc7cb,0.43),421.0,290.0)
+    citadel(mut b,561.0,134.0,161.0,640.0,0x2d475b)
+    tower_block(mut b,1168.0,189.0,650.0,108.0,0x243546,181)
+    b.fume(fade(0x9ab8ce,0.97),361.0,284.0,510.0,339.0,32)
+    b.halo(fade(0xfdeed4,0.94),769.0,175.0,382.0,377.0)
+    b.halo(fade(0xfef1de,0.53),810.0,120.0,352.0,293.0)
+    b.fume(0xffae51,1245.0,268.0,347.0,184.0,751)
+    skyline(mut b,654.0,71.0,1.33,0x14283b,142)
+    trestle(mut b,0x102032,-15.0,662.0,692.0,370.0,33.0)
+    tower_block(mut b,119.0,418.0,720.0,109.0,0x0c2032,398)
+    tower_block(mut b,320.0,490.0,720.0,62.0,0x1b2b3d,319)
+    b.fume(0x16344d,230.0,531.0,576.0,312.0,96)
+    b.haze(fade(0x12304a,0.69),676.0,301.0)
+    b.fume(0xfb5821,564.0,604.0,382.0,340.0,371)
+    b.fume(0xffb358,512.0,618.0,270.0,211.0,23)
+    b.fume(0xfff1a2,511.0,639.0,170.0,132.0,24)
+    b.fume(0x061625,294.0,687.0,460.0,142.0,327)
+    b.wire(0x0f2432,3.8,-10.0,10.0,426.0,-54.0,165.0)
+    b.wire(0x0f2432,1.1,-10.0,0.0,427.0,-54.0,162.0)
+    b.wire(0x0f2432,1.2,-10.0,50.0,427.0,-54.0,165.0)
+    b.halo(fade(0x021020,0.72),149.0,328.0,647.0,551.0)
+    b.rain(4600,0.63)
+    b.soften(0.82)
+}
+
+priv fn hangar(mut b:Board) {
+    b.sky(0x0d1524,0x658495,680.0,0.79,31)
+    for s in [-1.0f32,1.0f32] {
+        let x = 640.0+s*569.0
+        b.box(0x101a24,x-117.0,0.0,200.0,720.0)
+        b.line(0x1a3247,24.0,x+73.0,-20.0,x+17.0,728.0)
+        for i in 0..15 {
+            let y = i.to_f32()*58.0
+            b.line(0x07121b,30.0,x-125.0,y+23.0,x+127.0,y-23.0)
+            b.line(0x576777,3.0,x-125.0,y+13.0,x+127.0,y-33.0)
+            b.line(0xd84b12,18.0,x-35.0,y+9.0,x+35.0,y-2.0)
+        }
+        let u = 640.0+s*312.0
+        b.line(0x1d2b37,48.0,u,-30.0,x,562.0)
+        b.line(0xbb4816,33.0,u,-30.0,x,562.0)
+        b.line(0xffbf5f,6.0,u-s*16.0,-30.0,x-s*16.0,562.0)
+        b.line(0x0b1821,27.0,u+s*41.0,-30.0,x+s*41.0,562.0)
+        b.line(0x778893,7.0,u+s*41.0,-30.0,x+s*41.0,562.0)
+        for j in 0..5 {
+            let h = j.to_f32()*111.0
+            b.wire(0x091622,4.0+j.to_f32(),x-150.0,-69.0,u+67.0,-105.0,h)
+        }
+    }
+    b.fume(0x567c94,213.0,354.0,392.0,398.0,84)
+    b.halo(fade(0x86eeff,0.97),393.0,117.0,359.0,330.0)
+    b.halo(fade(0xff7928,0.75),1094.0,207.0,356.0,284.0)
+    b.sparks(4.0,-10.0,1255.0,591.0,530,13)
+    b.soften(2.42)
+}
+
+priv fn highlights(mut b:Board, close:bool) {
+    if !close {
+        b.halo(fade(0xff6a00,0.49),760.0,226.0,122.0,53.0)
+        b.halo(fade(0xff772c,0.42),761.0,226.0,237.0,5.7)
+        b.rain(1967,0.62)
+        b.sparks(28.0,421.0,705.0,356.0,272,2716)
+        b.sparks(979.0,263.0,364.0,470.0,137,862)
+        b.halo(fade(0xfd5718,0.41),466.0,728.0,422.0,207.0)
+    } else {
+        b.sparks(36.0,281.0,1180.0,433.0,194,833)
+        b.rain(611,0.56)
+    }
+}
+
+// Looking up the main logistics approach, across the flooded landing pad.
+priv fn district(mut b:Board) {
+    b.sky(0x0b243f,0xbbecf0,430.0,1.19,64)
+    b.halo(fade(0xffefd7,0.83),568.0,191.0,358.0,360.0)
+    skyline(mut b,478.0,41.0,2.52,0x59798b,57)
+    b.haze(fade(0xb9dbdd,0.58),383.0,286.0)
+    trestle(mut b,0x324855,-30.0,221.0,1302.0,337.0,16.0)
+    citadel(mut b,652.0,110.0,173.0,512.0,0x25394a)
+    b.fume(fade(0xa6c9d3,0.94),522.0,329.0,479.0,214.0,76)
+    b.haze(fade(0x8db6cd,0.63),437.0,190.0)
+    skyline(mut b,477.0,38.0,0.94,0x294556,223)
+    for s in [-1.0f32,1.0f32] {
+        let x = 640.0+s*446.0
+        tower_block(mut b,x,121.0+42.0*s,489.0,94.0,0x173248,if s < 0.0 { 25 } else { 41 })
+        tower_block(mut b,x+s*93.0,237.0,495.0,85.0,0x182940,523)
+        trestle(mut b,0x162637,x+s*217.0,336.0,x-s*210.0,392.0,23.0)
+        b.wire(0x172b3b,3.2,x+s*5.0,191.0,x+s*287.0,-71.0,155.0)
+        b.wire(0x172b3b,1.5,x+s*5.0,207.0,x+s*286.0,-40.0,152.0)
+        b.wire(0x233d4a,1.68,x,291.0,640.0,324.0,86.0)
+        b.wire(0x233d4a,0.78,x,298.0,640.0,325.0,88.0)
+        b.fume(0x6da3bb,x,404.0,240.0,161.0,31)
+    }
+    tower_block(mut b,640.0,318.0,474.0,27.0,0x294457,8)
+    b.light(0xff4a11,640.0,311.0,2.1)
+    b.haze(fade(0x42789a,0.41),463.0,116.0)
+    b.halo(fade(0xa3d4e4,0.61),600.0,438.0,332.0,113.0)
+    b.rain(5902,0.54)
+    b.soften(0.61)
+    rail(mut b,0x122330,-10.0,495.0,1290.0,495.0,23.0)
+    for i in 0..8 {
+        let x = 24.0+176.0*i.to_f32()
+        b.box(0x0e1e2e,x-14.0,454.0,28.0,42.0)
+        b.box(0x253747,x-8.0,458.0,17.0,30.0)
+        b.box(0x12171e,x-6.0,439.0,12.0,18.0)
+        b.box(0xff6122,x-6.0,443.0,12.0,8.0)
+        b.light(0xff5d1b,x,446.0,5.6)
+        b.halo(fade(0xff7121,0.23),x,446.0,123.0,5.0)
+    }
+    b.box(0x0b1321,0.0,492.0,1280.0,5.0)
+    b.sea(497.0,0x020712,0x97bdd5,0.51)
+    for s in [-1.0f32,1.0f32] {
+        for j in 0..5 {
+            let a = 34.0+71.0*j.to_f32()
+            b.line(0x081321,3.0,640.0+s*a,498.0,640.0+s*a*4.83,738.0)
+            b.line(0x537387,1.0,640.0+s*(a+2.0),498.0,640.0+s*(a+2.0)*4.83,738.0)
+        }
+        let x = 640.0+s*618.0
+        b.box(0x0b1825,x-84.0,362.0,163.0,216.0)
+        b.box(0x243546,x-82.0,384.0,153.0,18.0)
+        for j in 0..7 {
+            let y = j.to_f32()*21.0
+            b.line(0x020b11,11.0,x-s*78.0,413.0+y,x+s*82.0,425.0+y)
+        }
+        tower_block(mut b,x+s*36.0,239.0,594.0,88.0,0x0d1826,109)
+        b.line(0xe64916,4.0,x-s*98.0,357.0,x+s*178.0,352.0)
+        b.light(0xff6226,x-s*98.0,357.0,3.6)
+    }
+    for k in 0..7 {
+        let y = 504.0+5.0*std.f32.pow(k.to_f32(),2.0)
+        b.line(0x0b1c28,0.96+k.to_f32()*0.44,0.0,y,1280.0,y)
+    }
+    b.arc(fade(0xff7737,0.81),4.6,640.0,564.0,351.0,51.0,0.0,std.f32.TAU)
+    b.arc(0xff9842,3.0,640.0,564.0,338.0,48.0,0.31,2.87)
+    for i in 0..32 {
+        let a = i.to_f32()*std.f32.TAU/32.0
+        let x = 640.0+std.f32.cos(a)*346.0
+        let y = 564.0+std.f32.sin(a)*50.0
+        b.oval(0x111726,x,y,12.0,5.0)
+        b.light(0xff8c2c,x,y,2.32)
+        b.halo(fade(0xff6d22,0.49),x,y+11.0,11.0,34.0)
+    }
+    for j in 0..8 {
+        let y = j.to_f32()*26.0+523.0
+        let w = 3.0+j.to_f32()*0.92
+        b.box(fade(0xffab5f,0.78),640.0-w,y,2.0*w,13.0)
+    }
+    for i in 0..461 {
+        let x = rnd(i,1378)*1280.0
+        let y = 505.0+221.0*rnd(i,1379)
+        b.arc(fade(0xc3e6ee,0.28),0.84,x,y,8.0,1.54,0.73,3.62)
+    }
+    b.rain(1900,0.83)
+}

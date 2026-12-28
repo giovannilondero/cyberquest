@@ -105,7 +105,9 @@
       );
     }
     #cover .shade {
-      background: linear-gradient(0deg, #03070bc9 10%, #03070b99 45%, transparent 83%);
+      background:
+        linear-gradient(#040a0ee0, #040a0e99 10%, transparent 22%),
+        linear-gradient(0deg, #03070bc9 10%, #03070b99 45%, transparent 83%);
     }
   }
   @media (prefers-reduced-motion: reduce) {

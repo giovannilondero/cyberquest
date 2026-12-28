@@ -2,7 +2,7 @@ import { pitch as gameplayPitch } from '../render/framing.ts'
 import { createWorld, releaseRenderer } from '../render/world.ts'
 import { readProfile } from '../profile.ts'
 import type { Run, View } from '../game.ts'
-import { decodeModels } from '../render/load-models.ts'
+import { decodeModels, modelPath, type ModelSource } from '../render/load-models.ts'
 import { createMech } from '../render/mech.ts'
 import { bossRig } from '../render/monsters/bosses.ts'
 import { groups, type Family, type Models, type Surface } from '../render/baku.ts'
@@ -21,11 +21,11 @@ function distribution(values: number[]) {
   const pct = (n: number) => Number(sorted[Math.ceil(n * sorted.length) - 1]!.toFixed(4))
   return { p50: pct(0.5), p95: pct(0.95), p99: pct(0.99) }
 }
-async function assets() {
+async function assets(variant: ModelSource) {
   const models = new Map<string, readonly Surface[]>()
   const loads = []
   for (const family of Object.keys(groups) as Family[]) {
-    const source = await (await fetch('/models/' + family + '.glb')).arrayBuffer()
+    const source = await (await fetch(modelPath(family, variant))).arrayBuffer()
     let firstMs = 0
     const parse = []
     for (let i = 0; i < 8; i++) {
@@ -42,7 +42,7 @@ async function assets() {
 
 // Release each blueprint before the next iteration. Textures stay warm.
 // No network, shader compilation, GPU upload or GLB decoding in this timer.
-function assembly(models: Models) {
+function assembly(models: Models, source: ModelSource) {
   function measure(build: (variant: Models | undefined) => () => void) {
     const times = [[], []] as [number[], number[]]
     for (let i = 0; i < 24; i++) {
@@ -54,7 +54,7 @@ function assembly(models: Models) {
         if (i >= 4) times[variant].push(elapsed)
       }
     }
-    return { original: distribution(times[0]), baku: distribution(times[1]) }
+    return { original: distribution(times[0]), [source]: distribution(times[1]) }
   }
   return {
     pilot: measure((pack) => {
@@ -70,8 +70,8 @@ function assembly(models: Models) {
   }
 }
 
-export async function benchmark(high: boolean, samples: number) {
-  const { models, loads } = await assets()
+export async function benchmark(high: boolean, samples: number, source: ModelSource) {
+  const { models, loads } = await assets(source)
   const { renderer, env, dispose } = lights(document.createElement('canvas'), high)
   const [width, height] = [1280, 720]
   renderer.setSize(width, height, false)
@@ -142,7 +142,7 @@ export async function benchmark(high: boolean, samples: number) {
           if (ms.length !== samples) throw new Error('Incomplete GPU timings')
           return { triangles, calls, gpuMs: distribution(ms), raw: ms }
         }
-        rows.push({ label, original: result(a), baku: result(b) })
+        rows.push({ label, original: result(a), [source]: result(b) })
       } finally {
         a.view.dispose()
         b.view.dispose()
@@ -158,7 +158,7 @@ export async function benchmark(high: boolean, samples: number) {
       warmup,
       loads,
       rows,
-      assemblyMs: high ? assembly(models) : undefined,
+      assemblyMs: high ? assembly(models, source) : undefined,
     }
   } finally {
     dispose()
@@ -168,8 +168,8 @@ export async function benchmark(high: boolean, samples: number) {
 // Full game path. Reuse an identical slice of the real simulation in each
 // renderer. The readback forces completion, so this measures latency including
 // the browser/driver round trip, not the throughput of pipelined frames.
-export async function replay(run: Run, views: View[], high: boolean) {
-  const { models } = await assets()
+export async function replay(run: Run, views: View[], high: boolean, source: ModelSource) {
+  const { models } = await assets(source)
   const profile = readProfile()
   profile.quality = high ? 'high' : 'low'
   const originalRandom = Math.random
@@ -226,7 +226,7 @@ export async function replay(run: Run, views: View[], high: boolean) {
       lastTick: views.at(-1)!.tick,
       peakBullets: Math.max(...views.map((v) => v.bullets.length)),
       original: a.result(),
-      baku: b.result(),
+      [source]: b.result(),
     }
   } finally {
     a.dispose()

@@ -1,0 +1,192 @@
+/// Segmented chitin, exposed luminous seams and recessed eyes. The moving
+/// limbs, firing organs and wings still use the game's existing skeleton.
+namespace bloodshot.cyberquest
+
+pub fn Part.gem(mut p: Part, finish: str, pose: bloodshot.Transform3D, r: bloodshot.V3) {
+    p.mount(finish, bloodshot.Mesh3D.icosphere(1.0,0u32), pose.scaled(r.x,r.y,r.z))
+}
+
+pub fn Part.orb(mut p: Part, finish: str, pose: bloodshot.Transform3D, r: bloodshot.V3) {
+    p.mount(finish, bloodshot.Mesh3D.icosphere(1.0,1u32), pose.scaled(r.x,r.y,r.z))
+}
+
+// The tallest point sits aft of centre. Neighbouring shields slide under the beak.
+pub fn Part.scute(mut p: Part, finish: str, pose: bloodshot.Transform3D, r: bloodshot.V3) {
+    let m = hull([
+        [0.0,0.12,-1.0,0.67,0.32], [0.0,0.16,-0.41,1.0,0.89]
+        [0.0,0.0,0.39,0.88,0.74], [0.0,-0.18,1.0,0.23,0.22]
+    ], 8, 0.81)
+    p.mount(finish,m,pose.scaled(r.x,r.y,r.z))
+}
+
+pub fn Part.spur(mut p: Part, finish: str, a: bloodshot.V3, b: bloodshot.V3, r: f32) {
+    p.tube(finish,a,b,[r,r*0.055,6.0])
+}
+
+priv fn hunter() -> Part {
+    let p = Part {}
+    p.shell("flesh",[
+        [0.0,0.402,-0.74,0.106,0.116],[0.0,0.364,-0.41,0.278,0.173]
+        [0.0,0.35,0.174,0.286,0.156],[0.0,0.315,0.604,0.125,0.102]
+    ],10,0.83)
+    for i in 0..4 {
+        let f = i.to_f32()
+        let z = 0.276-0.246*f
+        let w = 0.375-0.027*f
+        let y = 0.469+0.009*f
+        p.scute("shell",at(0.0,y,z),v(w,0.12,0.217))
+        p.gem("core",at(0.0,y+0.07,z+0.031),v(0.052,0.058,0.09))
+        for s in [-1.0f32,1.0f32] {
+            p.spur("rim",v(s*w*0.81,y,z-0.05),v(s*(w+0.11),y+0.068,z-0.206),0.045)
+        }
+    }
+    p.scute("shell",at(0.0,0.361,0.484),v(0.228,0.106,0.217))
+    for s in [-1.0f32,1.0f32] {
+        p.gem("core",at(s*0.089,0.365,0.588),v(0.057,0.049,0.067))
+    }
+    p
+}
+
+priv fn acid() -> Part {
+    let p = Part {}
+    p.shell("flesh",[
+        [0.0,0.575,-0.284,0.272,0.133],[0.0,0.566,-0.082,0.301,0.177]
+        [0.0,0.593,0.201,0.274,0.192],[0.0,0.671,0.382,0.144,0.111]
+    ],10,0.83)
+    p.scute("vein",at(0.0,0.682,0.133),v(0.289,0.128,0.294))
+    for s in [-1.0f32,1.0f32] {
+        p.scute("shell",tilt(at(s*0.148,0.72,0.082).yaw(-s*0.288),-s*0.41),v(0.151,0.122,0.331))
+        p.spur("rim",v(s*0.206,0.728,0.152),v(s*0.406,0.856,0.089),0.068)
+        for z in [-0.207f32,0.217] {
+            p.scute("shell",tilt(at(s*0.235,0.544,z),-s*0.67),v(0.147,0.098,0.137))
+            p.gem("core",at(s*0.318,0.538,z),v(0.056,0.045,0.049))
+        }
+    }
+    p
+}
+
+priv fn bull() -> Part {
+    let p = Part {}
+    p.orb("flesh",at(0.0,1.048,0.023),v(0.652,0.553,0.731))
+    p.scute("basalt",at(0.0,1.26,0.12),v(0.734,0.362,0.821))
+    for i in 0..3 {
+        let f = i.to_f32()
+        let z = 0.412-0.327*f
+        p.scute("shell",at(0.0,1.398-f*0.014,z),v(0.614-0.045*f,0.242,0.328))
+        p.spur("rim",v(0.0,1.503,z),v(0.0,1.872-f*0.046,z-0.26),0.133)
+    }
+    p.scute("shell",at(0.0,1.158,0.708),v(0.421,0.267,0.486))
+    p.orb("core",at(0.0,0.958,0.627),v(0.193,0.215,0.174))
+    p.gem("core",at(0.0,1.654,0.298),v(0.156,0.098,0.106))
+    for s in [-1.0f32,1.0f32] {
+        p.scute("shell",tilt(at(s*0.624,1.296,0.242),-s*0.56),v(0.375,0.27,0.483))
+        p.spur("rim",v(s*0.622,1.364,0.227),v(s*0.992,1.742,0.128),0.148)
+        p.gem("core",at(s*0.21,1.196,1.007),v(0.093,0.072,0.074))
+        p.spur("shell",v(s*0.251,1.113,0.824),v(s*0.524,1.44,1.278),0.151)
+        p.tube("vein",v(s*0.343,1.33,0.193),v(s*0.716,1.47,0.21),[0.128,0.083,7.0])
+    }
+    p
+}
+
+priv fn lantern() -> Part {
+    let p = Part {}
+    p.orb("core",at(0.0,0.0,0.0),v(0.186,0.196,0.186))
+    p.tube("shell",v(0.0,-0.198,0.0),v(0.0,-0.125,0.0),[0.086,0.197,8.0])
+    p.tube("shell",v(0.0,0.13,0.0),v(0.0,0.23,0.0),[0.16,0.067,8.0])
+    for i in 0..5 {
+        let frame = bloodshot.Transform3D {}.yaw(i.to_f32()*std.f32.TAU/5.0)
+        let a = frame.point(v(0.0,-0.157,0.129))
+        let b = frame.point(v(0.048,0.0,0.201))
+        p.tube("shell",a,b,[0.037,0.024,5.0])
+        p.tube("shell",b,frame.point(v(0.0,0.18,0.106)),[0.029,0.036,5.0])
+        p.spur("rim",b,frame.point(v(0.218,0.104,0.324)),0.051)
+    }
+    p
+}
+
+priv fn mantis() -> Part {
+    let p = Part {}
+    p.orb("shell",at(0.0,0.925,-0.04),v(0.201,0.144,0.19))
+    p.tube("flesh",v(0.0,0.937,-0.055),v(0.0,1.441,0.131),[0.105,0.226,8.0])
+    for i in 0..3 {
+        let f = i.to_f32()
+        p.scute("shell",at(0.0,1.155+0.107*f,0.049+0.062*f).pitch(0.22),v(0.189+0.035*f,0.081,0.254))
+    }
+    p.orb("core",at(0.0,1.542,0.399),v(0.138,0.14,0.156))
+    p.scute("shell",at(0.0,1.625,0.273).pitch(0.157),v(0.228,0.164,0.37))
+    for s in [-1.0f32,1.0f32] {
+        p.scute("basalt",tilt(at(s*0.22,1.474,0.17),-s*0.52),v(0.149,0.143,0.249))
+        p.spur("rim",v(s*0.117,1.659,0.298),v(s*0.316,1.855,-0.297),0.094)
+        p.gem("core",tilt(at(s*0.075,1.58,0.554),s*0.389),v(0.065,0.026,0.033))
+        p.spur("shell",v(s*0.159,1.589,0.343),v(s*0.09,1.318,0.566),0.07)
+        p.spur("shell",v(s*0.23,1.503,0.119),v(s*0.392,1.651,-0.237),0.086)
+    }
+    p
+}
+
+priv fn siege() -> Part {
+    let p = Part {}
+    p.shell("flesh",[
+        [0.0,0.672,-0.7,0.266,0.168],[0.0,0.627,-0.393,0.559,0.262]
+        [0.0,0.625,0.296,0.568,0.263],[0.0,0.638,0.666,0.249,0.194]
+    ],12,0.75)
+    p.scute("shell",at(0.0,0.743,-0.032),v(0.632,0.211,0.738))
+    p.disc("rim",at(0.0,0.896,-0.06).pitch(1.5708),0.342,0.124)
+    p.disc("shell",at(0.0,0.939,-0.06).pitch(1.5708),0.286,0.098)
+    for s in [-1.0f32,1.0f32] {
+        for j in 0..3 {
+            let z = 0.386-j.to_f32()*0.377
+            p.scute("basalt",tilt(at(s*0.43,0.682,z),-s*0.53),v(0.251,0.173,0.293))
+            p.gem("core",at(s*0.592,0.629,z-0.064),v(0.081,0.074,0.105))
+            p.spur("shell",v(s*0.51,0.66,z),v(s*0.776,0.741,z-0.176),0.074)
+        }
+    }
+    p
+}
+
+priv fn sentinel() -> Part {
+    let p = Part {}
+    p.orb("flesh",at(0.0,0.789,-0.058),v(0.253,0.174,0.319))
+    p.scute("shell",at(0.0,0.876,-0.04),v(0.268,0.139,0.355))
+    p.gem("vein",at(0.0,0.677,-0.132),v(0.14,0.083,0.213))
+    for s in [-1.0f32,1.0f32] {
+        p.scute("shell",tilt(at(s*0.117,0.91,-0.264).pitch(0.34),-s*0.34),v(0.113,0.096,0.274))
+        p.spur("rim",v(s*0.119,0.939,-0.214),v(s*0.248,1.152,-0.663),0.061)
+        for z in [-0.14f32,0.14] {
+            p.gem("shell",at(s*0.178,0.751,z),v(0.098,0.085,0.102))
+            p.gem("core",at(s*0.244,0.771,z),v(0.04,0.044,0.05))
+        }
+    }
+    p
+}
+
+priv fn hornet() -> Part {
+    let p = Part {}
+    p.shell("shell",[
+        [0.0,0.0,-0.113,0.052,0.048],[0.0,0.0,-0.033,0.119,0.091]
+        [0.0,0.015,0.092,0.089,0.077],[0.0,0.006,0.193,0.042,0.047]
+    ],8,0.8)
+    p.gem("vein",at(0.0,0.065,0.055),v(0.049,0.041,0.111))
+    for s in [-1.0f32,1.0f32] {
+        p.gem("core",at(s*0.064,0.021,0.147),v(0.048,0.066,0.069))
+        p.spur("shell",v(s*0.04,0.051,0.127),v(s*0.08,0.122,0.255),0.015)
+        for j in 0..3 {
+            let z = 0.054-j.to_f32()*0.053
+            p.tube("shell",v(s*0.043,-0.049,z),v(s*0.091,-0.177,z-0.065),[0.012,0.002,4.0])
+        }
+    }
+    p
+}
+
+priv fn fauna() -> Pack {
+    let enemies = Pack.new()
+    enemies.push("crawler",hunter())
+    enemies.push("spitter",acid())
+    enemies.push("brute",bull())
+    enemies.push("wisp",lantern())
+    enemies.push("reaper",mantis())
+    enemies.push("mortar",siege())
+    enemies.push("sniper",sentinel())
+    enemies.push("swarm",hornet())
+    enemies
+}

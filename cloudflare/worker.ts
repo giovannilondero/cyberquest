@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
+import { accepted } from '../src/net/encoding.ts'
 import { createHub } from '../src/net/hub.ts'
 import { path } from '../src/net/protocol.ts'
 import { createSimulation } from '../src/sim/index.ts'
@@ -62,10 +63,16 @@ export class Rooms extends DurableObject<Env> {
 
 /**
  * Cloudflare does not compress `model/gltf-binary` on the fly: serve the Brotli file the
- * build writes next to each model (2.3 MB -> 0.34 MB), or the plain one.
+ * build writes next to each model, or the plain one.
  */
-async function model(request: Request, env: Env, url: URL): Promise<Response> {
-  if (/\bbr\b/i.test(request.headers.get('Accept-Encoding') ?? '')) {
+async function model(
+  request: Request<unknown, IncomingRequestCfProperties>,
+  env: Env,
+  url: URL,
+): Promise<Response> {
+  // Cloudflare rewrites Accept-Encoding to "br, gzip" even for identity-only clients.
+  const accept = request.cf?.clientAcceptEncoding ?? request.headers.get('Accept-Encoding') ?? ''
+  if (accepted(accept).includes('br')) {
     const response = await env.ASSETS.fetch(new Request(new URL(url.pathname + '.br', url), request))
     if (response.status === 200 || response.status === 304) {
       const headers = new Headers(response.headers)

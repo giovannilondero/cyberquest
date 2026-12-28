@@ -1,0 +1,206 @@
+/// Large shells leave clearance for the claws, legs and charging mechanisms.
+/// The brood sac and the rotating mantle have independent local origins.
+namespace bloodshot.cyberquest
+
+priv fn archon() -> Part {
+    let p = Part {}
+    p.shell("flesh",[
+        [0.0,1.31,-1.56,0.598,0.256],[0.0,1.23,-0.77,1.47,0.618]
+        [0.0,1.263,0.28,1.705,0.594],[0.0,1.179,1.13,1.051,0.454]
+        [0.0,1.154,1.537,0.445,0.27]
+    ],16,0.88)
+    p.scute("shell",at(0.0,1.552,-0.084),v(1.992,0.532,1.498))
+    p.scute("basalt",at(0.0,1.975,-0.484),v(0.683,0.316,1.062))
+    for j in 0..4 {
+        let f = j.to_f32()
+        let z = 0.771-0.541*f
+        let w = 0.913-0.085*std.f32.abs(f-1.0)
+        let y = 1.922-0.033*f
+        p.scute("shell",at(0.0,y,z),v(w,0.287,0.451))
+        p.gem("core",at(0.0,y+0.221,z+0.06), v(0.189,0.103,0.192))
+    }
+    for s in [-1.0f32,1.0f32] {
+        for j in 0..4 {
+            let f = j.to_f32()
+            let z = 0.869-f*0.567
+            let x = 1.155-0.095*std.f32.abs(f-1.39)
+            let carapace = tilt(at(s*x,1.665,z).yaw(-s*0.39),-s*0.321)
+            p.scute("shell",carapace,v(0.852,0.363,0.668))
+            p.scute("rim",carapace.compose(at(0.0,-0.119,0.03)),v(0.875,0.239,0.66))
+            p.spur("shell",v(s*(x+0.405),1.497,z),v(s*(x+1.013),1.569,z-0.235),0.17)
+            p.gem("core",carapace.compose(at(s*0.487,0.245,-0.133)),v(0.087,0.102,0.21))
+        }
+        // Three armoured cradles for each bank of animated coils.
+        for point in [[0.6f32,1.97,0.35],[1.05,1.75,-0.25],[0.45,1.97,-0.75]] {
+            let base = tilt(at(s*point[0],point[1],point[2]),-s*0.35).pitch(1.23)
+            p.disc("rim",base,0.312,0.236)
+            p.disc("shell",base.compose(at(0.0,0.0,-0.133)),0.263,0.122)
+        }
+        p.tube("shell",v(s*0.319,1.249,1.121),v(s*0.562,1.935,1.419),[0.156,0.105,9.0])
+        p.orb("rim",at(s*0.562,1.937,1.419),v(0.215,0.254,0.216))
+        p.orb("core",at(s*0.565,1.98,1.535),v(0.162,0.149,0.131))
+        p.scute("shell",at(s*0.586,2.079,1.36),v(0.248,0.159,0.278))
+        p.spur("shell",v(s*0.451,1.267,1.392),v(s*0.715,0.952,1.931),0.123)
+        for i in 0..3 {
+            let x = s*(0.068+i.to_f32()*0.13)
+            p.spur("rim",v(x,1.177,1.461),v(x*1.09,0.825,1.728),0.078)
+        }
+    }
+    p.scute("shell",at(0.0,1.579,1.111),v(0.561,0.338,0.668))
+    p.orb("core",at(0.0,1.247,1.539),v(0.336,0.112,0.127))
+    p
+}
+
+priv fn caldera() -> Part {
+    let p = Part {}
+    p.shell("basalt",[
+        [0.0,0.563,-3.28,0.102,0.121],[0.0,1.372,-2.083,0.371,0.331]
+        [0.0,1.798,-1.32,0.984,0.662],[0.0,1.962,-0.54,1.374,0.981]
+        [0.0,1.942,0.662,1.455,1.019],[0.0,1.834,1.476,0.935,0.701]
+        [0.0,1.703,2.121,0.501,0.407]
+    ],16,0.78)
+    for j in 0..5 {
+        let f = j.to_f32()
+        let z = 1.271-0.593*f
+        let y = 2.811-0.115*std.f32.abs(f-2.0)
+        let w = 1.171-0.122*std.f32.abs(f-2.0)
+        p.scute("vein",at(0.0,y,z-0.095),v(w*0.895,0.255,0.475))
+        p.scute("shell",at(0.0,y+0.061,z),v(w,0.341,0.446))
+        for s in [-1.0f32,1.0f32] {
+            p.scute("basalt",tilt(at(s*w,2.244,z),-s*0.734),v(0.642,0.408,0.564))
+            p.spur("shell",v(s*w*0.49,y+0.08,z),v(s*w*0.742,y+0.64,z-0.375),0.166)
+            p.spur("rim",v(s*w*1.066,2.334,z),v(s*w*1.589,2.76,z-0.284),0.216)
+        }
+    }
+    for i in 0..4 {
+        let f = i.to_f32()
+        p.scute("shell",at(0.0,1.952-f*0.256,-1.798-f*0.33).pitch(-0.54),v(0.641-f*0.121,0.19,0.41))
+    }
+    p.orb("basalt",at(0.0,1.786,1.893),v(0.76,0.635,0.763))
+    p.scute("shell",at(0.0,2.164,1.857).pitch(0.25),v(0.83,0.353,0.805))
+    p.orb("core",at(0.0,1.516,2.422),v(0.489,0.159,0.235))
+    for s in [-1.0f32,1.0f32] {
+        p.scute("shell",tilt(at(s*1.063,2.26,1.058),-s*0.593),v(0.721,0.476,0.803))
+        p.orb("core",tilt(at(s*0.339,1.931,2.476),s*0.257),v(0.18,0.09,0.117))
+        p.spur("rim",v(s*0.45,1.544,2.116),v(s*0.727,1.897,3.126),0.217)
+        p.tube("shell",v(s*0.318,2.255,1.871),v(s*0.758,2.689,1.651),[0.271,0.157,7.0])
+        p.spur("rim",v(s*0.73,2.658,1.675),v(s*0.94,3.237,1.936),0.167)
+        for j in 0..4 {
+            let x = 0.065+j.to_f32()*0.097
+            p.spur("shell",v(s*x,1.678,2.485),v(s*x*1.19,1.395,2.657),0.058)
+        }
+    }
+    for vent in [[0.0f32,3.05,0.25],[0.78,2.8,-0.55],[-0.78,2.8,-0.55]] {
+        let base = at(vent[0],vent[1],vent[2]).pitch(-1.5708)
+        p.disc("rim",base,0.423,0.397)
+        p.disc("basalt",base.compose(at(0.0,0.0,0.161)),0.398,0.225)
+        p.disc("vein",base.compose(at(0.0,0.0,0.27)),0.282,0.044)
+    }
+    p
+}
+
+priv fn widow() -> Part {
+    let p = Part {}
+    p.shell("flesh",[
+        [0.0,1.672,-1.082,0.188,0.122],[0.0,1.59,-0.516,0.633,0.392]
+        [0.0,1.606,0.033,0.843,0.575],[0.0,1.521,0.661,0.816,0.481]
+        [0.0,1.483,1.079,0.459,0.324]
+    ],14,0.82)
+    p.scute("shell",at(0.0,1.896,0.27),v(0.88,0.405,1.007))
+    p.orb("shell",at(0.0,1.463,1.343),v(0.611,0.521,0.597))
+    p.scute("basalt",at(0.0,1.795,1.176),v(0.648,0.254,0.621))
+    for s in [-1.0f32,1.0f32] {
+        for j in 0..4 {
+            let f = j.to_f32()
+            let z = 0.784-0.393*f
+            let x = 0.631-0.051*std.f32.abs(f-1.5)
+            p.scute("shell",tilt(at(s*x,1.678,z).yaw(-s*0.414),-s*0.628),v(0.428,0.262,0.361))
+            p.spur("rim",v(s*(x-0.24),1.931,z),v(s*(x+0.055),2.49-f*0.047,z-0.34),0.152)
+        }
+        for eye in [[0.193f32,1.578,1.844,0.139],[0.43,1.547,1.686,0.099],[0.122,1.799,1.677,0.085],[0.321,1.787,1.599,0.067]] {
+            let r = eye[3]
+            p.orb("core",at(s*eye[0],eye[1],eye[2]),v(r,r,r))
+        }
+        p.spur("shell",v(s*0.269,1.919,1.245),v(s*0.556,2.441,1.02),0.134)
+        p.tube("shell",v(s*0.365,1.351,1.496),v(s*0.662,1.024,1.947),[0.126,0.082,7.0])
+        p.spur("rim",v(s*0.662,1.024,1.947),v(s*0.477,0.682,2.151),0.089)
+    }
+    p.gem("core",at(0.0,2.208,0.362),v(0.186,0.133,0.487))
+    p
+}
+
+priv fn brood() -> Part {
+    let p = Part {}
+    p.shell("flesh",[
+        [0.0,0.069,-3.316,0.192,0.193],[0.0,0.201,-2.872,0.906,0.703]
+        [0.0,0.173,-2.227,1.279,1.062],[0.0,0.215,-1.302,1.343,1.105]
+        [0.0,0.249,-0.51,0.993,0.764],[0.0,0.087,0.123,0.261,0.263]
+    ],18,0.93)
+    for j in 0..6 {
+        let f = j.to_f32()
+        let z = -0.371-0.475*f
+        let a = (z+1.632)/1.724
+        let w = std.f32.sqrt(1.0-a*a)
+        let y = 0.193+1.038*w
+        p.scute("shell",at(0.0,y,z).pitch(-0.665*a),v(1.311*w,0.239,0.458))
+        for s in [-1.0f32,1.0f32] {
+            p.spur("rim",v(s*0.531*w,y,z),v(s*0.881*w,y+0.361,z-0.345),0.127)
+            p.scute("shell",tilt(at(s*1.048*w,0.505,z).pitch(-0.247*a),-s*0.95),v(0.475,0.25,0.373))
+            let r = if j%2 == 0 { 0.19f32 } else { 0.264f32 }
+            p.orb("core",at(s*1.282*w,0.162,z),v(r,r*0.925,r*1.16))
+            p.gem("vein",at(s*1.187*w,-0.165,z-0.129),v(0.166,0.186,0.164))
+        }
+    }
+    p.orb("core",at(0.0,0.067,-3.185),v(0.268,0.266,0.267))
+    p
+}
+
+priv fn leviathan() -> Part {
+    let p = Part {}
+    p.mount("flesh",bloodshot.Mesh3D.icosphere(1.0,2u32),at(0.0,0.0,0.0).scaled(1.047,0.933,0.97))
+    p.mount("core",bloodshot.Mesh3D.icosphere(1.0,2u32),at(0.0,0.0,0.817).scaled(0.683,0.631,0.262))
+    p.orb("flesh",at(0.0,0.0,1.032),v(0.131,0.467,0.083))
+    p.orb("vein",at(0.0,0.0,1.113),v(0.031,0.268,0.037))
+    p.mount("rim",bloodshot.mesh_torus(0.686,0.082,24,6),at(0.0,0.0,0.729).pitch(1.5708))
+    for s in [-1.0f32,1.0f32] {
+        let lid = tilt(at(0.0,s*0.574,-0.037).pitch(s*0.278),if s > 0.0 { 0.0 } else { std.f32.PI })
+        p.scute("shell",lid,v(1.16,0.411,1.043))
+        for j in 0..5 {
+            let a = std.f32.PI*(0.12+j.to_f32()*0.19)
+            let x = std.f32.cos(a)
+            let y = std.f32.sin(a)*s
+            p.spur("shell",v(0.797*x,0.731*y,0.401),v(1.202*x,1.264*y,0.684),0.152)
+            p.gem("core",at(0.807*x,0.784*y,0.557),v(0.067,0.067,0.077))
+        }
+    }
+    p
+}
+
+priv fn mantle() -> Part {
+    let p = Part {}
+    p.mount("shell",bloodshot.mesh_torus(1.234,0.184,32,8),at(0.0,0.0,0.0))
+    p.mount("core",bloodshot.mesh_torus(1.079,0.079,32,5),at(0.0,-0.112,0.0))
+    p.orb("flesh",at(0.0,-0.528,0.0),v(0.857,0.438,0.857))
+    for j in 0..12 {
+        let a = std.f32.TAU*j.to_f32()/12.0
+        let f = bloodshot.Transform3D {}.yaw(a)
+        let l = if j%2 == 0 { 2.141f32 } else { 1.881f32 }
+        p.spur("shell",f.point(v(0.0,0.0,1.253)),f.point(v(0.348,0.336,l)),0.169)
+        p.gem("vein",f.compose(at(0.0,0.185,1.341)),v(0.106,0.126,0.178))
+        if j%2 == 0 {
+            p.tube("rim",f.point(v(0.0,-0.623,0.486)),f.point(v(0.0,-0.061,1.224)),[0.157,0.112,7.0])
+        }
+    }
+    p
+}
+
+priv fn guardians() -> Pack {
+    let bosses = Pack.new()
+    bosses.push("rain0",archon())
+    bosses.push("lava0",caldera())
+    bosses.push("forest0",widow())
+    bosses.push("forest1",brood())
+    bosses.push("abyss0",leviathan())
+    bosses.push("abyss1",mantle())
+    bosses
+}

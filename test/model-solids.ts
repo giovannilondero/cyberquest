@@ -8,7 +8,7 @@ interface Solid {
 }
 
 // GLB splits vertices at hard normals. Weld identical coordinates within
-// a surface, then recover the disconnected solids that Blender batched.
+// a surface, then recover the individual solids batched by the exporter.
 function solids({ geometry, finish }: Surface): Solid[] {
   const position = geometry.getAttribute('position')
   const points = new Map<string, Vector3>()

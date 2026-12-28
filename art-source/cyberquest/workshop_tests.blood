@@ -1,0 +1,28 @@
+namespace bloodshot.cyberquest
+
+test "cyberquest: a tapered strut keeps smooth sides and exactly coincident cap vertices" {
+    let p = Part {}
+    p.tube("gun",v(-0.15,0.27,0.46),v(0.82,1.04,-0.43),[0.156,0.109,12.0])
+    let tube = p.layers[0].mesh
+    assert tube.indices.len() == 12*12
+    assert tube.positions.len() == tube.normals.len()
+    let corners = 0u64
+    for i in 0..tube.positions.len() {
+        for j in 0..i {
+            if tube.positions[i].distance(tube.positions[j]) == 0.0 && tube.normals[i].dot(tube.normals[j]) < 0.5 {
+                corners += 1
+                break
+            }
+        }
+    }
+    assert corners == 24
+}
+
+test "cyberquest: the press clips polygons on all four sides" {
+    let b = Board { pix: bloodshot.Color2D.fill(8,8,bloodshot.Rgba2D {}), scale: 1.0 }
+    b.shape(0x2070cc,[[-6.0,-3.0],[42.0,-3.0],[42.0,12.0],[-6.0,12.0]])
+    b.shape(fade(0xff0000,0.5),[[0.0,0.0],[8.0,0.0],[8.0,4.0],[0.0,4.0]])
+    assert b.pix.r[0] > 0.53 && b.pix.r[0] < 0.58
+    assert b.pix.b[24] < 0.42
+    assert b.pix.b[63] == 0.8
+}

@@ -7,6 +7,7 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { extname, join, relative, resolve, sep } from 'node:path'
+import { accepted } from './encoding.ts'
 
 export const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -116,19 +117,6 @@ export async function serveStatic(
   const stream = createReadStream(file.path)
   stream.on('error', () => response.destroy())
   stream.pipe(response)
-}
-
-/** Encodings with precompressed files the client accepts, best first. */
-export function accepted(header: string | string[] | undefined): ('br' | 'gzip')[] {
-  const q = new Map<string, number>()
-  for (const part of String(header ?? '').split(',')) {
-    const [name = '', ...params] = part.trim().toLowerCase().split(';')
-    const weight = params.map((p) => p.trim()).find((p) => p.startsWith('q='))
-    q.set(name.trim(), weight ? Number(weight.slice(2)) || 0 : 1)
-  }
-  const wildcard = q.get('*')
-  const quality = (name: string) => q.get(name) ?? wildcard ?? 0
-  return (['br', 'gzip'] as const).filter((name) => quality(name) > 0).sort((a, b) => quality(b) - quality(a))
 }
 
 const digests = new Map<string, { size: number; mtime: number; hash: Promise<string> }>()

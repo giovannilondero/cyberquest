@@ -19,7 +19,7 @@ const precachePublic = [
   /^\/(mark|title)\.svg$/,
   /^\/icons\//,
   /^\/cover(-portrait)?\.avif$/,
-  /^\/models\/\w+\.glb$/,
+  /^\/models\/bloodshot\/\w+\.glb$/,
 ]
 const toBrotli = promisify(brotliCompress)
 const toGzip = promisify(gzip)
