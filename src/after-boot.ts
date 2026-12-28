@@ -14,6 +14,8 @@ export function afterBoot(): void {
         .register('/sw.js', { scope: '/', updateViaCache: 'none' })
         .catch((error: unknown) => console.warn('service worker:', error))
     if ((navigator as Navigator & { connection?: Connection }).connection?.saveData) return
+    // A worker from an earlier visit restores the files its cache lost since (src/sw.ts).
+    if (import.meta.env.PROD) navigator.serviceWorker?.controller?.postMessage('repair')
     // Errors surface again, with their own handling, when the player opens a scene.
     void import('./session.ts').catch(() => undefined)
     void import('./render/studio.ts').catch(() => undefined)

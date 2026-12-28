@@ -89,17 +89,31 @@ export function get<T extends HTMLElement = HTMLElement>(id: string) {
   return target as T
 }
 let timer = 0
-export function notify(text: string) {
+export function notify(text: string, inline?: HTMLElement) {
   const message = get('message')
   message.textContent = text
   message.hidden = false
-  message.setAttribute('popover', 'manual')
-  message.showPopover()
+  if (inline) {
+    // Let the first announcement occupy the same space as the persistent notice.
+    message.removeAttribute('popover')
+    inline.before(message)
+  } else {
+    message.closest('main')!.append(message)
+    message.setAttribute('popover', 'manual')
+    message.showPopover()
+  }
   clearTimeout(timer)
-  timer = window.setTimeout(() => {
-    message.hidePopover()
+  // A resolved warning may be withdrawn early, without closing a newer toast.
+  function hide() {
+    if (timer !== id) return
+    clearTimeout(id)
+    timer = 0
+    if (!inline) message.hidePopover()
     message.hidden = true
-  }, 3500)
+  }
+  const id = window.setTimeout(hide, Math.max(3500, text.length * 65))
+  timer = id
+  return hide
 }
 export function mountIcons() {
   for (const [name, glyph] of Object.entries(icons)) {

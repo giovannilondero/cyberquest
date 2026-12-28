@@ -1,10 +1,11 @@
 import './campaign.css'
 import './armory.css'
 import { armory, gunStrip } from './armory.ts'
-import { campaignPicker, chooseMission, completedSet, selectedMission } from './campaign.ts'
+import { campaignPicker } from './campaign.ts'
+import { missionSelection } from './selection.ts'
 import { missions } from '../campaign.ts'
 import { maps, legs, armors, classes, type Loadout } from '../game.ts'
-import type { Profile } from '../profile.ts'
+import { save, type Profile } from '../profile.ts'
 import { stats } from '../sim/catalog.ts'
 import { codeLength, parseCode } from '../net/protocol.ts'
 import { button, el, icon, notify } from './elements.ts'
@@ -34,24 +35,31 @@ export function mapSelect(
   const tabs = el('div', 'campaign-tabs')
   tabs.setAttribute('role', 'tablist')
   tabs.ariaLabel = 'Modalità'
-  const picker = campaignPicker(profile)
+  const selection = missionSelection(profile)
+  function commit() {
+    selection.apply()
+    // The page reports a save that did not land (src/main.ts), once per outage.
+    void save()
+  }
+  const picker = campaignPicker(profile, selection, commit)
   const campaign = el('div', 'campaign-pane')
   campaign.append(picker.root)
   const arena = el('div', 'campaign-pane')
   const grid = el('div', 'sectors')
   const info = el('p', 'brief')
-  function selectSector() {
-    maps.forEach((map, i) => grid.children[i]?.setAttribute('aria-pressed', String(profile.map === map)))
-    info.textContent = sectors[profile.map].info
+  function showSector() {
+    maps.forEach((map, i) => grid.children[i]?.setAttribute('aria-pressed', String(selection.sector === map)))
+    info.textContent = sectors[selection.sector].info
   }
   for (const [i, id] of maps.entries()) {
     const data = sectors[id]
     const sector = button(
       '',
       () => {
-        profile.map = id
-        chooseMission(profile, 0)
-        selectSector()
+        if (!selection.arena) return
+        selection.sector = id
+        commit()
+        showSector()
       },
       'sector',
     )
@@ -85,31 +93,34 @@ export function mapSelect(
     tabs.append(tab)
     return tab
   })
-  if (completedSet(profile).size) {
+  if (selection.done.size) {
     const done = el(
       'span',
       'meta campaign-count',
-      completedSet(profile).size + '/' + missions.length + ' completate',
+      selection.done.size + '/' + missions.length + ' completate',
     )
     tabButtons[0]!.append(done)
   }
-  let mode = -1
   function go(index: number) {
-    if (index !== mode) navigate(() => show(index), index ? 'tab' : 'tab-back')
+    const toArena = index === 1
+    if (selection.arena === toArena) return
+    // Switching tabs commits the destination pane's choice before the transition.
+    selection.arena = toArena
+    commit()
+    navigate(show, index ? 'tab' : 'tab-back')
   }
-  function show(index: number) {
-    mode = index
+  function show() {
+    const index = selection.arena ? 1 : 0
     tabButtons.forEach((tab, i) => {
       tab.setAttribute('aria-selected', String(i === index))
       tab.tabIndex = i === index ? 0 : -1
       panes[i]!.hidden = i !== index
     })
     heading.textContent = index ? 'Scegli il settore' : 'Scegli la missione'
-    if (index) chooseMission(profile, 0)
-    else picker.activate()
-    selectSector()
+    if (index) showSector()
+    else picker.reveal()
   }
-  show(selectedMission(profile) === 0 ? 1 : 0)
+  show()
 
   const bottom = el('div', 'actions campaign-actions')
   const { role, legs: drive, armor, chip } = profile.loadout

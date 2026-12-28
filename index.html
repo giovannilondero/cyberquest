@@ -216,6 +216,12 @@
               ><strong id="alias">Hacker_01</strong><small><b></b>Connesso</small></span
             >
           </button>
+          <div id="save-notice" hidden>
+            <p id="save-text" role="status"></p>
+            <button id="dismiss-save" class="tool" aria-label="Chiudi avviso" hidden>
+              <i data-icon="check"></i>
+            </button>
+          </div>
           <div class="tools">
             <button class="tool" id="sound" aria-label="Disattiva audio"><i data-icon="volume"></i></button>
             <button class="tool" id="fullscreen" aria-label="Schermo intero">
@@ -242,7 +248,7 @@
       <canvas id="world" hidden aria-label="Campo di gioco 3D"></canvas>
       <div id="hud" hidden></div>
       <dialog id="panel" aria-labelledby="heading"></dialog>
-      <output id="message" hidden></output>
+      <output id="message" role="status" hidden></output>
     </main>
     <!-- A separate entry keeps the game's CSS off the critical path of this first frame. -->
     <script type="module">

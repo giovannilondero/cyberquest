@@ -11,20 +11,33 @@ import { afterBoot } from './after-boot.ts'
 import './ui/panel.css'
 import './ui/hud.css'
 import { get, mountIcons, button, icon, notify, el } from './ui/elements.ts'
-import { readProfile, save } from './profile.ts'
+import {
+  flush,
+  onPersistence,
+  openProfile,
+  persistence,
+  recovery,
+  refresh,
+  resume,
+  save,
+  type Persistence,
+} from './profile.ts'
 import { help, settings, promptName, closePanel, openPanel } from './ui/panel.ts'
 import { garage, mapSelect, networkMenu } from './ui/setup.ts'
 import { connect, type Connection } from './net/client.ts'
 import { createAudio } from './audio/index.ts'
 import { getMission } from './campaign.ts'
-import type { Command, Run } from './game.ts'
+import type { Run } from './game.ts'
 import type { startSession } from './session.ts'
 import type { Phase } from './render/world.ts'
 
 mountIcons()
 const scene = livingTitle(get('cover'))
 scene.active(true)
-const profile = readProfile()
+const { found, profile } = openProfile()
+// A first visit creates the profile now, so that later saves only write changes.
+// A damaged one is copied and replaced now, so that the player knows before playing.
+if (found === 'absent' || found === 'invalid') void save()
 const audio = createAudio()
 const sound = get('sound'),
   fullscreen = get('fullscreen')
@@ -32,9 +45,8 @@ let session: ReturnType<typeof startSession> | undefined
 let connection: Connection | undefined
 let lobbyScreen: ReturnType<typeof import('./ui/lobby.ts').room> | undefined
 let loading = 0
-// The card between the menu and the first frame, and co-op frames that arrive before the session exists.
+// The card between the menu and the first frame.
 let deploying: Deploy | undefined
-let queued: [Command[], number[]][] | undefined
 const variant = new URLSearchParams(location.search).get('models')
 const family =
   variant === 'cyborg' || variant === 'weapons' || variant === 'bosses' || variant === 'enemies'
@@ -76,13 +88,70 @@ function sync() {
 }
 function changed() {
   sync()
-  if (!save(profile)) notify('Salvataggio locale non disponibile.')
+  void save()
+}
+/** Shows what other tabs saved, but only on the bare title: never under a match or an open menu. */
+function adopt() {
+  const busy = deploying || session || connection || get<HTMLDialogElement>('panel').open
+  if (busy || get('home').hidden) return
+  refresh()
+  sync()
+}
+const outages: Record<Exclude<Persistence, 'ready' | 'recovered' | 'saving'>, string> = {
+  unreadable: 'Salvataggio locale non leggibile. I progressi non vengono salvati.',
+  foreign:
+    'Salvataggio di una versione più recente o sconosciuta del gioco. Non viene modificato e i progressi non vengono salvati.',
+  conflict:
+    'Salvataggio locale danneggiato. Non è stato possibile farne una copia: non viene modificato e i progressi non vengono salvati.',
+  unwritable: 'Salvataggio locale non disponibile.',
+}
+const notice = get('save-notice')
+const saveText = get('save-text')
+const dismiss = get('dismiss-save')
+let warned: Persistence = 'ready'
+let withdraw: (() => void) | undefined
+let copied: string | undefined
+let dismissed: string | undefined
+function dismissCopy() {
+  if (dismiss.hidden) return
+  dismissed = copied
+  withdraw?.()
+  notice.hidden = true
+}
+dismiss.onclick = dismissCopy
+get('panel').addEventListener('beforetoggle', (event) => {
+  if (event.newState === 'open') dismissCopy()
+})
+/** One announcement per outage and per damaged save. Keep its text on the title. */
+function warn() {
+  const state = persistence()
+  if (state !== warned) withdraw?.()
+  if (state === 'ready' || state === 'saving') {
+    notice.hidden = true
+    if (state === 'ready') warned = state
+    return
+  }
+  if (document.hidden) return
+  const copy = recovery()
+  const recovered = state === 'recovered'
+  const announce = recovered ? copy !== copied : state !== warned
+  const text = recovered
+    ? `Salvataggio locale danneggiato: copia conservata nel browser come ${copy}. I progressi vengono salvati.`
+    : outages[state]
+  if (recovered) copied = copy
+  warned = state
+  notice.hidden = recovered && copy === dismissed
+  dismiss.hidden = !recovered
+  if (saveText.textContent !== text) saveText.textContent = text
+  if (announce) {
+    const onTitle = !get('home').hidden && !get<HTMLDialogElement>('panel').open
+    withdraw = notify(text, onTitle ? saveText : undefined)
+  }
 }
 function dispose() {
   loading++
   deploying?.cancel()
   deploying = undefined
-  queued = undefined
   lobbyScreen?.dispose()
   lobbyScreen = undefined
   connection?.close()
@@ -91,10 +160,12 @@ function dispose() {
   session = undefined
 }
 function title(active: boolean) {
+  if (!active) dismissCopy()
   get('home').hidden = get('cover').hidden = !active
   scene.active(active)
 }
-// Menu navigation runs inside a View Transition. Save first: a reload may follow at once.
+// Menu navigation runs inside a View Transition. Save first: a reload may follow at once,
+// and `flush` then writes a save still waiting for its turn.
 const forward = (go: () => void) => () => navigate(go, 'forward')
 const backTo = (go: () => void) => () => {
   changed()
@@ -105,6 +176,7 @@ function home() {
   dispose()
   title(true)
   closePanel()
+  adopt()
   changed()
   audio.track('menu')
 }
@@ -250,17 +322,14 @@ async function solo() {
     if (request === loading) fail(e)
   }
 }
+/** Builds the session of a co-op run. The connection holds the frames that arrive until this resolves. */
 async function launch(create: typeof startSession, models: Awaited<typeof assets>, run: Run, id: number) {
   const request = loading
-  queued = []
   const card = mission(run, run.pilots.length)
   deploying = card
   await build(card)
   if (request !== loading) return card.cancel()
   start(create, models, run, id, card)
-  const early = queued ?? []
-  queued = undefined
-  for (const [commands, removed] of early) void session?.advance(commands, removed)
 }
 async function lobby(code: string) {
   const request = ++loading
@@ -283,11 +352,8 @@ async function lobby(code: string) {
       },
       {
         lobby: (data) => lobbyScreen?.update(data),
-        start: (run, id) => void launch(startSession, models, run, id),
-        frame: (commands, removed) => {
-          if (session) return session.advance(commands, removed)
-          queued?.push([commands, removed])
-        },
+        start: (run, id) => launch(startSession, models, run, id),
+        frame: (commands, removed) => session?.advance(commands, removed),
         error: (message) => {
           home()
           coop()
@@ -367,5 +433,24 @@ document.addEventListener(
 document.addEventListener('pointerover', (e) => {
   if (e.target instanceof Element && e.target.matches('button')) audio.ui('hover')
 })
+window.addEventListener('pagehide', flush)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) flush()
+})
+window.addEventListener('storage', adopt)
 sync()
-void ready().then(afterBoot)
+void ready().then(() => {
+  // The title is on screen: from here on the player can read a notice.
+  warn()
+  onPersistence((state) => {
+    warn()
+    if (state === 'ready' || state === 'recovered') adopt()
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return
+    resume()
+    adopt()
+    warn()
+  })
+  afterBoot()
+})

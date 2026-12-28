@@ -14,7 +14,7 @@ import { DRAFT_INTRO, DRAFT_SECONDS } from './sim/catalog.ts'
 import { createWorld, type Progress } from './render/world.ts'
 import { createPresenter } from './render/interpolate.ts'
 import { FixedStep, FrameTimer, Playout, presentAt, SnapshotRing } from './render/playout.ts'
-import { input } from './input.ts'
+import { attention, input } from './input.ts'
 import { button, el, get, notify } from './ui/elements.ts'
 import { hud } from './ui/hud.ts'
 import { finale, FINALE_SECONDS, type Finale } from './render/finale.ts'
@@ -63,7 +63,8 @@ export function startSession({
   const overlay = get('hud')
   const simulation = createSimulation(run)
   const world = createWorld(canvas, run, id, profile, models, preparing ? { onProgress: preparing } : {})
-  const controls = input(canvas, overlay, world)
+  const focus = attention((here) => (here ? back() : away()))
+  const controls = input(canvas, overlay, world, focus)
   controls.weapon(profile.weapon)
   const nav = run.mission ? navigation(getMission(run.mission)) : undefined
   const display = hud(
@@ -77,13 +78,14 @@ export function startSession({
     profile.runs < 3 && !profile.wins,
     nav,
     openMap,
+    profile,
   )
   let firstDraw = true
   let stopStory: (() => void) | undefined
   let recovered: number | undefined
   let waiting: HTMLElement | undefined
   let view = simulation.view()
-  let paused = false,
+  let paused: false | 'menu' | 'panel' = false,
     finished = false,
     disposed = false
   let frame = 0,
@@ -116,14 +118,14 @@ export function startSession({
       local().hp <= 0
     )
       return
-    paused = true
+    paused = 'panel'
     controls.clear()
     online?.send({ ...neutral, weapon: local().weapon })
     mapPanel = tacticalMap(getMission(view.expedition.mission), nav, !!online, resume, view, local())
   }
   function openInventory() {
     if (view.phase !== 'fight' || finished || waiting || local().hp <= 0) return
-    paused = true
+    paused = 'panel'
     controls.clear()
     online?.send({ ...neutral, weapon: local().weapon })
     bag = inventory(local(), !!online, resume, (slot, gun) => {
@@ -146,7 +148,7 @@ export function startSession({
   }
   function pause() {
     if (view.phase !== 'fight' || finished) return
-    paused = true
+    paused = 'menu'
     controls.clear()
     online?.send({ ...neutral, weapon: local().weapon })
     const panel = openPanel(
@@ -161,18 +163,36 @@ export function startSession({
       ...(view.expedition && view.expedition.stage !== 'boss' && local().hp > 0
         ? [button('Mappa tattica', openMap, 'row', 'target')]
         : []),
-      button('Comandi', () => help(pause), 'row', 'keyboard'),
-      button('Impostazioni', () => settings(profile, changed, pause), 'row', 'settings'),
+      button('Comandi', () => subpanel(() => help(pause)), 'row', 'keyboard'),
+      button('Impostazioni', () => subpanel(() => settings(profile, changed, pause)), 'row', 'settings'),
       button('Abbandona partita', exit, 'flat', 'back'),
     )
   }
-  function blur() {
-    if (stopStory || waiting) return
-    // Preserve a draft selection until the next sample, even when focus moves away.
-    if (view.phase !== 'fight' || finished) return
-    controls.clear()
-    if (!paused && !finished && !online && view.phase === 'fight') pause()
-    online?.send({ ...neutral, weapon: local().weapon })
+  function subpanel(open: () => void) {
+    paused = 'panel'
+    controls.drain()
+    open()
+  }
+  /** The page is no longer visible and focused: once per loss, in any order of its events. */
+  function away() {
+    controls.lose()
+    settle()
+  }
+  /** Leaves the match safe while the player is away, also when it starts like that. */
+  function settle() {
+    // Stories pause themselves. Before the first tick and after the last there is nothing to stop.
+    if (focus.here() || stopStory || waiting || finished) return
+    if (online) {
+      // No later frame may come: the neutral state goes out now, with a draft choice not sampled yet.
+      const { weapon, choice } = controls.sample(local(), false).controls
+      online.send({ ...neutral, weapon, choice }, true)
+    } else if (view.phase === 'fight' && !paused) pause()
+  }
+  /** The player is at the game again. A paused fight stays paused. */
+  function back() {
+    controls.drain()
+    clock.reset()
+    last = 0
   }
   function dismiss() {
     clearCue?.()
@@ -190,6 +210,8 @@ export function startSession({
     if (view.phase === 'fight') {
       resume()
       audio.track(view.wave === 4 ? 'boss' : 'battle')
+      // The squad already has the neutral state; a solo fight must not start unattended.
+      if (!online) settle()
       return
     }
     closePanel()
@@ -254,6 +276,7 @@ export function startSession({
       waiting.remove()
       waiting = undefined
       controls.clear()
+      settle()
     }
     for (const removedId of removed) {
       const player = view.players.find((p) => p.id === removedId)
@@ -337,7 +360,7 @@ export function startSession({
       if (view.events.some((e) => e.kind === 'chain')) notify('Breccia concatenata  ·  +50% raggio')
     }
     if (view.phase !== phase) transition(previous)
-    progress?.(Math.min(view.draftSeconds, DRAFT_SECONDS))
+    progress?.update(Math.min(view.draftSeconds, DRAFT_SECONDS))
     return view
   }
   let announced = false
@@ -370,6 +393,15 @@ export function startSession({
     last = now
     if (bag) controls.menu(bag.navigate)
     else if (mapPanel) controls.menu(mapPanel.navigate)
+    else if (paused) {
+      if (controls.dialog() === 'close') {
+        if (paused === 'menu') resume()
+        else pause()
+      }
+    } else if (progress) {
+      const intent = controls.dialog()
+      if (intent && intent !== 'close') progress.navigate(intent)
+    }
     if (!paused && !finished && !waiting) {
       if (!online) clock.accumulate(dt)
       // Consume pressed edges only when the simulation can accept them.
@@ -385,8 +417,10 @@ export function startSession({
         if (requested) pause()
         else if (refit) openInventory()
         else if (plan && nav && view.expedition?.stage !== 'boss') openMap()
-        else if (online) online.send(state)
-        else {
+        else if (online) {
+          // Away, the squad already has the neutral state: only a draft choice may follow it.
+          if (focus.here() || state.choice >= 0) online.send(state)
+        } else {
           const command = { ...state, ...fitting, id }
           fitting = undefined
           // Sampled input feeds the ticks right away, then the frame is drawn.
@@ -399,13 +433,14 @@ export function startSession({
               clock.reset()
               return false
             }
-            return !finished
+            return !finished && !paused
           })
         }
       }
       if (!online && interpolation) clock.settle()
     }
-    if (!paused || online) {
+    // A fight that starts paused still needs its first frame behind the dialog.
+    if (!paused || online || !hudShown) {
       const shown = present(time, Math.min(0.1, timer.dt))
       const p = shown.players.find((player) => player.id === id)!
       const seconds = Math.max(0, (now - startedAt) / 1000)
@@ -423,8 +458,9 @@ export function startSession({
         const remaining = view.draftSeconds > 0 ? view.draftSeconds - DRAFT_SECONDS : DRAFT_INTRO - seconds
         if (remaining <= revealSeconds) {
           dismiss()
+          controls.drain()
           progress = draft(p, view.wave, controls.choose, exit, view.expedition?.level)
-          progress(Math.min(view.draftSeconds, DRAFT_SECONDS))
+          progress.update(Math.min(view.draftSeconds, DRAFT_SECONDS))
         }
       }
       if (ending && seconds >= FINALE_SECONDS) {
@@ -477,7 +513,6 @@ export function startSession({
   }
   canvas.tabIndex = -1
   canvas.hidden = false
-  window.addEventListener('blur', blur)
   function beginFight() {
     stopStory = undefined
     // Shown with the first frame of the world, which may still be preparing.
@@ -492,6 +527,7 @@ export function startSession({
       waiting.setAttribute('role', 'status')
       overlay.after(waiting)
     }
+    settle()
   }
   const mission = run.mission
   if (mission && profile.scenes && !profile.introduced.includes(mission)) {
@@ -519,7 +555,7 @@ export function startSession({
       waiting?.remove()
       dismiss()
       cancelAnimationFrame(frame)
-      window.removeEventListener('blur', blur)
+      focus.dispose()
       controls.dispose()
       world.dispose()
       canvas.hidden = overlay.hidden = true
