@@ -1,24 +1,40 @@
 #!/usr/bin/env sh
-# Re-encode the WebP art in public/ as AVIF next to it (the WebP stays as the fallback),
-# plus a portrait crop of the cover for phones. Needs avifenc (libavif) and ImageMagick. Run after changing art.
+# With a Bloodshot PNG directory, encode both formats from the same masters.
+# Without arguments, refresh public AVIFs from their WebP fallbacks and update icons.
 set -eu
-cd "$(dirname "$0")/../public"
+cd "${1:-$(dirname "$0")/../public}"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-encode() { # src.webp dst.avif quality [magick operations...]
+source_ext=webp
+cover_quality=60
+sheet_quality=60
+if [ "$#" -gt 0 ]; then
+  source_ext=png
+  cover_quality=54
+  sheet_quality=56
+  for source in cover.png sectors.png story/*.png; do
+    magick "$source" -strip -quality 84 -define webp:method=6 "${source%.png}.webp"
+  done
+fi
+encode_avif() {
   src=$1 dst=$2 q=$3
   shift 3
+  # Preserve the color metadata of the original WebP artwork.
+  if [ "$source_ext" = png ]; then set -- "$@" -strip -depth 8; fi
   magick "$src" "$@" "$tmp/in.png"
   avifenc -q "$q" -s 4 -j all "$tmp/in.png" "$dst" >/dev/null
 }
-encode cover.webp cover.avif 60
-# Portrait screens (aspect <= 1) show only this square of the cover: at background-position
-# 66% (base.css) a square from x = (1672 - 941) * 0.66 frames exactly what the full image shows,
-# at the same pixels per CSS px.
-encode cover.webp cover-portrait.avif 60 -crop 941x941+482+0 +repage
-encode sectors.webp sectors.avif 60
-for f in story/*.webp; do encode "$f" "${f%.webp}.avif" 60; done
+cover="cover.$source_ext"
+encode_avif "$cover" cover.avif "$cover_quality"
+# Same visible area as the full cover with background-position: 66% center.
+width=$(magick identify -format '%w' "$cover")
+height=$(magick identify -format '%h' "$cover")
+left=$(( ((width - height) * 66 + 50) / 100 ))
+encode_avif "$cover" cover-portrait.avif "$cover_quality" -crop "${height}x${height}+${left}+0" +repage
+encode_avif "sectors.$source_ext" sectors.avif "$sheet_quality"
+for f in story/*."$source_ext"; do encode_avif "$f" "${f%.*}.avif" "$sheet_quality"; done
 ls -l cover*.avif sectors.avif story/*.avif
+if [ "$#" -gt 0 ]; then exit 0; fi
 
 # App icons for the web app manifest and iOS, from the brand mark on the boot background.
 icon() { # size mark% file

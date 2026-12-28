@@ -1,5 +1,5 @@
 // Weapon pickups: the real gun model floating and turning over a lilac holo pad.
-// Gun meshes reuse the mech kit (or Baku plates) and the shared mech materials;
+// Gun meshes reuse the mech kit (or imported GLB parts) and the shared mech materials;
 // the pad is two additive vertex-coloured meshes whose geometry every drop shares.
 import * as THREE from 'three'
 import { plate, type Models } from './baku.ts'

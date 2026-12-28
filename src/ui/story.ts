@@ -9,15 +9,22 @@ import './story.css'
 
 type Mode = 'solo' | 'squad' | 'archive'
 
-function panel(art: Artwork) {
+/** Share one sheet and its browser-selected format between the radio archive and playback. */
+export function setArtwork(still: HTMLElement, art: Artwork) {
   const index = artworks.indexOf(art)
-  const still = el('div', 'story-art')
-  still.dataset.art = art
   const sheet = '/story/' + Math.floor(index / 4)
   // Browsers without image-set() keep the WebP.
   still.style.backgroundImage = `url(${sheet}.webp)`
   still.style.backgroundImage = `image-set(url(${sheet}.avif) type('image/avif'), url(${sheet}.webp) type('image/webp'))`
-  still.style.backgroundPosition = (index % 2 ? '99%' : '1%') + ' ' + (index % 4 < 2 ? '1%' : '99%')
+  const column = index % 2 ? 'right' : 'left'
+  const row = index % 4 < 2 ? 'top' : 'bottom'
+  still.style.backgroundPosition = `${column} var(--art-inset, 1%) ${row} 1%`
+}
+
+function panel(art: Artwork) {
+  const still = el('div', 'story-art')
+  still.dataset.art = art
+  setArtwork(still, art)
   return still
 }
 

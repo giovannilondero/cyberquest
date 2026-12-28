@@ -1,8 +1,8 @@
 import { recordings } from '../recordings.ts'
 import type { Profile } from '../profile.ts'
-import { acts, artworks } from '../story.ts'
+import { acts } from '../story.ts'
 import { button, el, icon } from './elements.ts'
-import { playRecording } from './story.ts'
+import { playRecording, setArtwork } from './story.ts'
 import './radio.css'
 
 /** Keep the picker mounted so the selected mission, scroll and focus survive playback. */
@@ -35,11 +35,7 @@ export function radio(profile: Profile) {
         el('strong', '', found ? track.title : 'Segnale assente'),
       )
       const art = el('span', 'radio-art')
-      if (found) {
-        const index = artworks.indexOf(track.scene[0][0])
-        art.style.backgroundImage = 'url(/story/' + Math.floor(index / 4) + '.webp)'
-        art.style.backgroundPosition = (index % 2 === 0 ? '1%' : '99%') + (index % 4 < 2 ? ' 1%' : ' 99%')
-      }
+      if (found) setArtwork(art, track.scene[0][0])
       play.append(art, meta, icon(found ? 'play' : 'radio'))
       tracks.append(play)
     }

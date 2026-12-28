@@ -1,0 +1,82 @@
+namespace bloodshot.cyberquest
+
+priv fn illustrate(dir:str, name:str, hires:bool) needs { std.sys.Fs, bloodshot.Host } fails { bloodshot.Error } {
+    let b = paper(hires)
+    match name {
+        "cover" | "cyborg" => {
+            let close = name == "cyborg"
+            if close { hangar(mut b) } else { cover(mut b) }
+            hero(mut b,dir,close)?
+            highlights(mut b,close)
+        }
+        "rain" => district(mut b)
+        "lava" => eruption(mut b)
+        "forest" => selva(mut b)
+        "abyss" => abyssal(mut b)
+        "harbor" => harbor(mut b)
+        "pilot" => pilot(mut b)
+        "pipe" => knocks(mut b)
+        "door" => bulkhead(mut b)
+        "forge" => smelter(mut b)
+        "wood" => cloister(mut b)
+        "core" => custodian(mut b)
+        "ada" => ada(mut b)
+        "station" => terminus(mut b)
+        "dawn" => dawn(mut b)
+        "bell" => belfry(mut b)
+        "ice" => frost(mut b)
+        "tower" => lighthouse(mut b)
+        "geode" => grotto(mut b)
+        "archive" => archive(mut b)
+        _ => fail bloodshot.err(.InvalidInput,"Unknown illustration: $name")
+    }
+    finish(mut b)
+    bloodshot.save_rgba_png("$dir/$name.png",b.pix.w,b.pix.h,b.pix.to_linear_rgba8())?
+}
+
+priv fn plate(path:str, board:Board) -> bloodshot.Color2D needs { bloodshot.Host } fails { bloodshot.Error } {
+    let src = bloodshot.decode_image_rgba(path)?
+    if src.width != board.pix.w || src.height != board.pix.h {
+        fail bloodshot.err(.InvalidInput,"Unexpected dimensions in $path")
+    }
+    bloodshot.Color2D.from_linear_rgba8(src.width,src.height,src.rgba)?
+}
+
+// Recombine the two exposures. The cyan bounce and scuffed paint are
+// restricted to the ceramic panels, leaving the amber LEDs clean.
+priv fn hero(mut b:Board, dir:str, close:bool) needs { bloodshot.Host } fails { bloodshot.Error } {
+    let still = plate(if close { "$dir/f2.png" } else { "$dir/f0.png" },b)?
+    let matte = plate(if close { "$dir/f3.png" } else { "$dir/f1.png" },b)?
+    let w = b.pix.w.to_u64()
+    let h = b.pix.h.to_u64()
+    let n = bloodshot.Noise { seed: 768u32 }
+    let stride = b.scale.to_u64()
+    for j in 0..h {
+        for i in 0..w {
+            let x = i.to_f32()/b.scale
+            let y = j.to_f32()/b.scale
+            let k = j*w+i
+            let dx = if i+stride < w { stride } else { 0u64 }
+            let dy = if j+stride < h { stride*w } else { 0u64 }
+            let a = ease(0.06,0.94,matte.r[k])
+            if a <= 0.003 { continue }
+            let edge = std.f32.max(std.f32.abs(still.g[k]-still.g[k+dx]),std.f32.abs(still.g[k]-still.g[k+dy]))
+            let r = still.r[k]
+            let g = still.g[k]
+            let z = still.b[k]
+            let chip = n.fbm2(x*0.154,y*0.171,4)
+            let scratch = n.fbm2(x*0.061,y*0.36-x*0.168,3)
+            let ceramic = ease(0.12,0.69,g)*ease(-0.2,0.0,z-r)
+            let wear = sat((chip*0.93+scratch*0.34+edge*0.23-0.259)*9.0)
+            let shade = (0.881+0.19*g+0.26*chip+0.13*scratch)*(1.0-wear*ceramic*0.81)
+            let shade_ink = 1.0-sat(edge*2.7-0.11)*0.62*sat(2.2-r*1.6)
+            let depth = shade_ink*shade
+            let color = bloodshot.Rgba2D {
+                r: (r-0.06)*depth*1.17+0.041
+                g: (g-0.045)*depth*1.16+0.071
+                b: (z-0.053)*depth*1.12+0.105
+            }
+            lay(mut b.pix,k,color,a)
+        }
+    }
+}

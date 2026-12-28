@@ -69,7 +69,7 @@ test('after one online visit the game installs and plays solo offline', async ({
   await action(page, /hangar/i).click()
   await expect(page.locator('.showcase canvas')).toBeVisible()
   await action(page, /conferma/i).click()
-  // The Baku models came from the cache: no fallback notice.
+  // The Bloodshot models came from the cache: no fallback notice.
   await expect(page.locator('#message')).not.toContainText('modelli originali')
 
   await action(page, /gioca in solo/i).click()
@@ -110,6 +110,9 @@ test('the worker caches exactly the current build', async ({ page }) => {
     files: Record<string, string>
     precache: string[]
   }
+  expect(build.precache.filter((path) => path.endsWith('.glb')).sort()).toEqual(
+    ['bosses', 'cyborg', 'enemies', 'weapons'].map((name) => '/models/bloodshot/' + name + '.glb'),
+  )
   for (const path of build.precache)
     expect(cached).toContain(path.startsWith('/assets/') ? path : `${path}?rev=${build.files[path]}`)
   const known = new Set(

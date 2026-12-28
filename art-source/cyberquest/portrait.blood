@@ -1,0 +1,285 @@
+/// Two photographs of the same CQ-07. Each is paired with an unlit
+/// silhouette from its own camera for the painted backgrounds.
+namespace bloodshot.cyberquest
+
+priv fn assemble(mut subject: Part, part: Part, joint: bloodshot.Transform3D) {
+    for layer in part.layers { subject.mount(layer.finish, layer.mesh, joint) }
+}
+
+priv fn scarf() -> Part {
+    let c = Part {}
+    // The scarf is gathered below the ear joint. Diagonally biased compression
+    // folds bunch at the clasp and sag over the chest's front edge.
+    let cloth = bloodshot.Mesh3D {}
+    for j in 0..50 {
+        let t = (j.to_f32()-5.0)/44.0
+        for i in 0..162 {
+            let a = i.to_f32()*std.f32.TAU/162.0
+            let x = std.f32.cos(a)
+            let z = std.f32.sin(a)
+            let seam = std.f32.sin(2.0*a+t*3.1)
+            let fold = t*18.6+seam*1.3+x*4.4-t*t*3.1
+            let gather = 0.006*std.f32.sin(7.0*a+t*4.2) + 0.004*std.f32.sin(13.0*a-t*6.4)
+            let front = std.f32.max(0.0,0.84*z-0.537*x)
+            let tuck = std.f32.max(0.0,-t)*8.8
+            let width = std.f32.max(0.0,1.0-t)
+            let r = 0.152 + width*(0.092+0.10*front*front)-0.115*tuck*tuck
+                + 0.017*std.f32.sin(fold) + 0.005*std.f32.sin(fold*1.93) + gather
+            let y = 0.622-width*(0.086+0.146*front*front*front)+0.01*seam-0.02*z+0.003*x
+                + 0.04*tuck*tuck
+            cloth.vertex(v(x*r,y,0.014+z*r),v(x,0.0,z),a,t)
+            if j > 0 {
+                let b = (j-1)*162+i
+                let d = (j-1)*162+(i+1)%162
+                cloth.triangle(b,b+162,d)
+                cloth.triangle(d,b+162,d+162)
+            }
+        }
+    }
+    bloodshot.mesh_recompute_normals(mut cloth)
+    c.mount("cloth",cloth,bloodshot.Transform3D {})
+    // A longer cloth panel and a torn tail caught in the crosswind.
+    for j in 0..2 {
+        let rag = bloodshot.Mesh3D {}
+        let f = j.to_f32()
+        let cols = 27u64
+        for i in 0..89 {
+            let t = i.to_f32()/88.0
+            for k in 0..cols {
+                let w = k.to_f32()/26.0
+                let fray = bloodshot.Noise { seed: 39 }.signed(k.to_i32(),j.to_i32(),0,0)
+                let s = t + fray*std.f32.pow(t,13.0)*0.041
+                let x = 0.072+1.24*s
+                let y = 0.512+0.615*s-0.427*s*f+0.062*std.f32.sin(14.0*s+f)
+                    + (w-0.5)*(0.116+0.047*std.f32.sin(s*8.0))*(1.0-f*0.34)
+                let z = -0.097-0.216*s+0.093*std.f32.sin(11.0*s+w*0.9+f)
+                    + 0.046*std.f32.sin(10.0*w+7.0*s)+0.01*std.f32.sin(21.0*w-11.0*s)
+                rag.vertex(v(x,y,z),v(0.0,0.0,1.0),s,w)
+                if i > 0 && k > 0 {
+                    let a = (i-1)*cols+k-1
+                    rag.triangle(a,a+cols,a+cols+1)
+                    rag.triangle(a,a+cols+1,a+1)
+                }
+            }
+        }
+        c.mount("cloth",rag.creased_normals(87.0),bloodshot.Transform3D {})
+    }
+    c
+}
+
+priv fn sleeves() -> Part {
+    let sleeve = Part {}
+    sleeve.tube("gun",v(0.0,0.0,0.0),v(0.0,-0.432,0.0),[0.104,0.086,16.0])
+    sleeve.panel("white2",at(0.051,-0.226,0.016).pitch(-0.11),v(0.158,0.248,0.19),0.035)
+    for i in 0..3 {
+        sleeve.disc("black",at(0.0,-0.11-i.to_f32()*0.027,0.0).pitch(1.5708),0.128,0.018)
+    }
+    sleeve.tube("steel",v(0.058,-0.074,0.104),v(0.076,-0.337,0.116),[0.025,0.023,12.0])
+    sleeve.disc("dsteel",at(0.0,-0.406,0.0).yaw(1.5708),0.126,0.247)
+    sleeve.disc("rubber",at(0.128,-0.406,0.0).yaw(1.5708),0.094,0.035)
+    sleeve
+}
+
+priv fn portrait() -> Part {
+    let subject = Part {}
+    let chest = at(0.0,0.0,0.0).yaw(-0.568)
+    assemble(mut subject,cuirass(),chest)
+    assemble(mut subject,scarf(),bloodshot.Transform3D {})
+    let neck = tilt(at(-0.032,0.532,0.069).yaw(-0.848).pitch(0.374),-0.027)
+    let close_up = helmet()
+    details(mut close_up)
+    assemble(mut subject,close_up,neck)
+    for s in [-1.0f32,1.0f32] {
+        let shoulder_pose = chest.compose(tilt(at(s*0.348,0.284,-0.029).pitch(-0.059).scaled(s,1.0,1.0),s*0.16))
+        assemble(mut subject,shoulder(),shoulder_pose)
+        assemble(mut subject,sleeves(),shoulder_pose)
+    }
+    subject.panel("gun",at(0.0,-0.089,0.0),v(0.452,0.373,0.335),0.066)
+    for i in 0..4 {
+        let y = -0.024-i.to_f32()*0.066
+        subject.panel("dsteel",chest.compose(at(0.0,y,0.107).pitch(-0.139)),v(0.384,0.058,0.186),0.019)
+        subject.panel("white2",chest.compose(at(0.0,y,0.193).pitch(-0.139)),v(0.186,0.052,0.044),0.012)
+    }
+    subject.tube("gun",v(0.281,-0.073,0.177),v(0.259,-0.097,0.399),[0.10,0.13,12.0])
+    let sling = at(0.161,0.018,0.453).yaw(-1.458).pitch(0.348)
+    assemble(mut subject,rifle(),sling)
+    assemble(mut subject,hands(),sling)
+    subject
+}
+
+priv struct Cast {
+    priv finish: str
+    priv id: bloodshot.MeshId
+}
+priv struct Studio {
+    priv subject: Vec<Cast>
+    priv panel: bloodshot.MeshId
+}
+
+priv fn wet_plate(finish: str) -> bloodshot.Material3D {
+    let surface = lacquer(finish)
+    if finish == "cloth" {
+        return bloodshot.Material3D {
+            albedo: v(0.84,0.038,0.003), roughness: 0.83, grain: .Knit
+            texture_scale: 264.0, texture_strength: 0.61, diffuse_transmission: 0.24
+        }
+    }
+    if finish == "lens" { return bloodshot.Material3D { clearcoat: 0.69, roughness: 0.124, ..surface } }
+    if finish == "glow" { return bloodshot.Material3D { emission: v(12.0,1.58,0.009), ..surface } }
+    let paint = finish == "white" || finish == "white2" || finish == "accent"
+    bloodshot.Material3D {
+        grain: if paint { .Enamel } else { .Tarnish }, texture_scale: 71.0
+        texture_strength: 0.72, wear: 0.52, clearcoat: if paint { 0.4 } else { 0.17 }
+        coat_roughness: 0.21, ..surface
+    }
+}
+
+priv fn photograph(studio: Studio, frame: u64, mut scene: bloodshot.Scene3D) {
+    let matte = frame%2 == 1
+    let close = frame >= 2
+    let eye = if close { v(-0.34,0.394,1.247) } else { v(-0.15,0.251,2.82) }
+    let target = if close { v(-0.092,0.694,0.044) } else { v(-0.439,0.399,0.04) }
+    let camera = bloodshot.Camera3D {
+        eye, target, focus_distance: eye.distance(target)
+        fov_y_deg: if close { 22.0 } else { 26.4 }, roll_deg: if close { -8.0 } else { 2.7 }
+    }
+    let settings = if matte {
+        bloodshot.Trace3D { spp: 4u32, bounces: 1u32, sample_key: .Some(71u64) }
+    } else {
+        bloodshot.Trace3D {
+            spp: 64u32, bounces: 4u32, denoise_passes: 3u32, sample_key: .Some(71u64)
+            coverage_filter: 0.51, filter_glossy: 0.63, firefly_limit: 19.0
+            environment: v(0.014,0.02,0.031), exposure: 0.83
+        }
+    }
+    scene.begin(camera,settings)
+    for piece in studio.subject {
+        let material = if matte {
+            bloodshot.Material3D { albedo: v(0.0,0.0,0.0), emission: v(8.0,8.0,8.0) }
+        } else { wet_plate(piece.finish) }
+        scene.instance(piece.id,bloodshot.Transform3D {},material)
+    }
+    if matte { return }
+    let aim = v(0.0,0.589,0.0)
+    let up = v(0.0,1.0,0.0)
+    scene.area_light(studio.panel,v(-1.82,1.982,0.19),aim,up,0.862,1.36,v(46.0,61.0,72.0))
+    scene.area_light(studio.panel,v(1.076,0.878,-1.067),aim,up,0.435,1.123,v(164.0,30.0,3.8))
+    scene.area_light(studio.panel,v(-0.72,1.24,-1.425),aim,up,0.35,1.074,v(72.0,96.0,127.0))
+    scene.area_light(studio.panel,v(1.05,0.649,1.57),aim,up,0.268,1.011,v(2.07,5.23,9.11))
+}
+
+impl bloodshot.Painter for Studio {
+    fn draw(r: Studio, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+        view.stack("CQ-07", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            photograph(r,sample.frame,mut stage.scene3d)
+            if sample.frame%2 == 0 {
+                stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
+                    log_contrast: 1.08, bloom_threshold: 1.16, bloom_intensity: 0.096, bloom_radius_px: 24.0
+                })
+            }
+        }
+    }
+}
+
+priv fn studio_scene() -> bloodshot.Scene<Studio> fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let suit = portrait()
+    let props: Vec<Cast> = []
+    for layer in suit.layers {
+        props.push(Cast { finish: layer.finish.clone(), id: g.add(layer.mesh.clone()) })
+    }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("CQ-07")
+    seq.seek(bloodshot.ms(66))
+    bloodshot.Scene<Studio> {
+        title: "Cyberquest", spec: bloodshot.CanvasSpec.hd1080p60(), duration_ns: bloodshot.ms(66)
+        rig: Studio { subject: move props, panel: g.add(bloodshot.Mesh3D.panel()) }
+        geometry: move g, tl: seq.compile_timeline()?, audio: []
+        cuts: [bloodshot.ms(16),bloodshot.ms(33),bloodshot.ms(50)]
+    }
+}
+
+// The close camera resolves the screws, transducer grille and signal cable.
+priv fn details(mut h: Part) {
+    for s in [-1.0f32,1.0f32] {
+        let ear = at(s*0.165,0.177,-0.028).yaw(s*1.5708)
+        h.mount("steel",bloodshot.mesh_torus(0.049,0.0017,58,8),ear.compose(at(0.0,0.0,0.006).pitch(1.5708)))
+        h.mount("gun",bloodshot.mesh_torus(0.067,0.0025,58,8),ear.compose(at(0.0,0.0,-0.003).pitch(1.5708)))
+        for j in 0..8 {
+            let axle = tilt(ear,std.f32.TAU*(j.to_f32()+0.5)/8.0)
+            h.disc("gun",axle.compose(at(0.0,0.056,0.0)),0.0047,0.005)
+            h.disc("steel",axle.compose(at(0.0,0.056,0.002)),0.0031,0.0025)
+            h.block("black",axle.compose(at(0.0,0.056,0.0033)),v(0.005,0.001,0.0007))
+        }
+        for j in 0..20 {
+            let dial = tilt(ear,std.f32.TAU*j.to_f32()/20.0)
+            h.block("dsteel",dial.compose(at(0.0,0.041,0.005)),v(0.004,0.009,0.003))
+        }
+        h.profile("gun",s*0.135,0.013,[
+            [-0.102,0.212],[-0.049,0.249],[0.051,0.236],[0.098,0.205],[0.048,0.203],[-0.03,0.222]
+        ])
+        h.profile("white2",s*0.134,0.017,[
+            [-0.109,0.241],[-0.065,0.272],[0.025,0.278],[0.077,0.252],[0.12,0.22],[0.064,0.216],[-0.03,0.237]
+        ])
+        for j in 0..3 {
+            h.block("gun",at(s*0.142,0.254,-0.013+j.to_f32()*0.011).pitch(0.45),v(0.005,0.017,0.005))
+        }
+        for z in [0.071f32,-0.067] {
+            h.disc("black",at(s*0.143,0.238,z).yaw(1.5708),0.005,0.005)
+            h.disc("steel",at(s*0.146,0.238,z).yaw(1.5708),0.0032,0.002)
+        }
+        let cable = bloodshot.Mesh3D {}
+        cable.sweep([
+            bloodshot.section3d(v(s*0.127,0.179,-0.113),0.012,0.012)
+            bloodshot.section3d(v(s*0.138,0.081,-0.142),0.012,0.012)
+            bloodshot.section3d(v(s*0.101,0.017,-0.121),0.011,0.011)
+            bloodshot.section3d(v(s*0.08,-0.054,-0.046),0.009,0.009)
+        ],v(1.0,0.0,0.0),12,8)
+        h.mount("rubber",cable,bloodshot.Transform3D {})
+        h.profile("gun",s*0.123,0.013,[
+            [-0.076,0.117],[-0.008,0.124],[0.076,0.137],[0.053,0.084],[-0.029,0.066]
+        ])
+        h.profile("white2",s*0.129,0.012,[
+            [-0.034,0.117],[0.063,0.128],[0.043,0.089],[0.005,0.077]
+        ])
+        h.disc("gun",at(s*0.135,0.103,0.023).yaw(1.5708),0.008,0.004)
+        h.disc("steel",at(s*0.137,0.103,0.023).yaw(1.5708),0.004,0.003)
+    }
+}
+
+priv fn hands() -> Part {
+    let a = Part {}
+    a.panel("rubber",at(0.052,0.005,0.012),v(0.082,0.123,0.139),0.018)
+    a.panel("dgrey",at(0.081,0.014,-0.013),v(0.038,0.119,0.106),0.012)
+    a.panel("white2",at(0.106,0.009,-0.016),v(0.021,0.107,0.084),0.011)
+    for i in 0..4 {
+        let f = i.to_f32()
+        let y = 0.045-f*0.03
+        a.panel("gun",at(0.062,y,0.058-f*0.007),v(0.069,0.029,0.061),0.007)
+        a.disc("steel",at(0.096,y,0.068-f*0.007).yaw(1.5708),0.011,0.008)
+        a.panel("black",at(0.006,y,0.066-f*0.007).yaw(0.078),v(0.093,0.027,0.051),0.009)
+        a.panel("dsteel",at(-0.03,y,0.036-f*0.007),v(0.029,0.028,0.059),0.01)
+        let z = 0.441+f*0.037
+        a.panel("dsteel",at(0.039,0.015,z),v(0.054,0.077,0.035),0.012)
+        a.panel("gun",at(0.052,0.055,z).pitch(-0.053),v(0.035,0.051,0.036),0.009)
+        a.panel("steel",at(0.07,0.061,z),v(0.008,0.028,0.025),0.007)
+        a.disc("black",at(0.065,0.02,z).yaw(1.5708),0.013,0.009)
+        a.disc("steel",at(0.07,0.021,z).yaw(1.5708),0.007,0.006)
+    }
+    a.panel("rubber",at(-0.021,-0.005,0.473),v(0.137,0.096,0.159),0.022)
+    a.panel("dgrey",at(-0.019,-0.052,0.473),v(0.128,0.022,0.147),0.01)
+    a.tube("gun",v(-0.184,0.041,0.601),v(-0.048,0.006,0.493),[0.119,0.07,10.0])
+    a.panel("white2",at(-0.17,0.041,0.576).yaw(-0.86),v(0.168,0.182,0.17),0.034)
+    a.tube("gun",v(-0.43,0.171,0.669),v(-0.154,0.049,0.574),[0.112,0.094,12.0])
+    a.panel("dgrey",at(-0.279,0.114,0.628).yaw(-1.23).pitch(0.41),v(0.202,0.186,0.269),0.042)
+    a.tube("dsteel",v(0.062,-0.027,-0.009),v(-0.104,-0.227,-0.249),[0.072,0.134,12.0])
+    let gauntlet = tilt(at(0.039,-0.127,-0.162).yaw(0.42).pitch(-0.58),0.215)
+    a.panel("white",gauntlet,v(0.152,0.226,0.309),0.036)
+    a.panel("black",gauntlet.compose(at(0.077,0.0,0.0)),v(0.017,0.145,0.244),0.029)
+    a.panel("white2",gauntlet.compose(at(0.086,0.0,0.036)),v(0.024,0.112,0.176),0.019)
+    a.block("accent",gauntlet.compose(at(0.096,0.0,0.066)),v(0.012,0.112,0.024))
+    for j in 0..3 {
+        a.block("gun",gauntlet.compose(at(0.099,0.028-j.to_f32()*0.03,0.012)),v(0.009,0.017,0.051))
+    }
+    a
+}

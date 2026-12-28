@@ -19,18 +19,25 @@ function capture() {
   }
   const bot = expeditionBot(mission),
     sim = createSimulation(run)
-  let view = sim.view(),
-    bossTick
+  let view = sim.view()
+  // Keep the last four seconds of the fight and 24 warm-up ticks. The
+  // pilot can now win before the old fixed offset of 800 ticks.
+  const length = 240 + 24
   const views = []
-  while (view.tick < 36000 && view.phase !== 'lost' && view.phase !== 'won' && views.length < 264) {
+  while (view.tick < 36000 && view.phase !== 'lost' && view.phase !== 'won') {
     view = sim.step([bot(view, 1)])
-    if (!bossTick && view.enemies.some((e) => e.kind === 'boss')) bossTick = view.tick
-    if (bossTick && view.tick >= bossTick + 800) views.push(structuredClone(view))
+    if (view.enemies.some((e) => e.kind === 'boss')) {
+      views.push(structuredClone(view))
+      if (views.length > length) views.shift()
+    } else if (views.length) break
   }
-  if (views.length !== 264) throw new Error('Mission 1 replay window missing')
+  if (views.length !== length) throw new Error('Mission 1 replay window missing')
   return { run, views }
 }
 
+const source = process.argv[2] ?? 'bloodshot'
+if (process.argv.length > 3 || !['bloodshot', 'baku'].includes(source))
+  throw new Error('Usage: pnpm models:bench [bloodshot | baku]')
 const samples = Number(process.env.SAMPLES ?? 120)
 if (!Number.isInteger(samples) || samples < 10 || samples > 2000)
   throw new Error('SAMPLES must be in [10,2000]')
@@ -68,21 +75,25 @@ try {
     const url = new URL(route.request().url())
     if (url.pathname === '/')
       return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Lab</title>' })
-    if (/^\/models\/(cyborg|weapons|bosses|enemies)\.glb$/.test(url.pathname))
+    if (/^\/models\/(bloodshot\/)?(cyborg|weapons|bosses|enemies)\.glb$/.test(url.pathname))
       return route.fulfill({ path: resolve('public' + url.pathname) })
     return route.abort()
   })
   await page.goto('http://localhost/')
   await page.addScriptTag({ content: bundle })
   const runs = []
+  console.log('A = original, B =', source)
   for (const high of [true, false]) {
-    const run = await page.evaluate(([high, samples]) => window.Lab.benchmark(high, samples), [high, samples])
+    const run = await page.evaluate(
+      ({ high, samples, source }) => window.Lab.benchmark(high, samples, source),
+      { high, samples, source },
+    )
     if (errors.length) throw new Error(errors.join('\n'))
     runs.push(run)
     console.log(run.gpu, high ? 'High' : 'Low', run.samples, 'samples per variant')
     if (run.assemblyMs) console.log('CPU assembly in ms', run.assemblyMs)
     console.table(
-      run.rows.map(({ label, original: a, baku: b }) => ({
+      run.rows.map(({ label, original: a, [source]: b }) => ({
         label,
         triA: a.triangles,
         triB: b.triangles,
@@ -97,21 +108,26 @@ try {
   }
   const { run, views } = capture()
   for (const entry of runs) {
-    entry.mission = await page.evaluate(({ run, views, high }) => window.Lab.replay(run, views, high), {
-      run,
-      views,
-      high: entry.high,
-    })
+    entry.mission = await page.evaluate(
+      ({ run, views, high, source }) => window.Lab.replay(run, views, high, source),
+      {
+        run,
+        views,
+        high: entry.high,
+        source,
+      },
+    )
     console.log(
       'Mission 1, sync latency in ms',
       entry.high,
       entry.mission.original.latencyMs,
-      entry.mission.baku.latencyMs,
+      entry.mission[source].latencyMs,
     )
     if (errors.length) throw new Error(errors.join('\n'))
   }
   await mkdir('.local', { recursive: true })
-  await writeFile('.local/benchmark.json', JSON.stringify({ browser: browser.version(), runs }, null, 2))
+  const file = source === 'baku' ? '.local/benchmark.json' : '.local/benchmark-bloodshot.json'
+  await writeFile(file, JSON.stringify({ browser: browser.version(), source, runs }, null, 2))
 } finally {
   await browser.close()
 }

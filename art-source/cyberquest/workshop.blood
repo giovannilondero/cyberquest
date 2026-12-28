@@ -1,0 +1,175 @@
+/// Metres, Y up. Orient each rigid surface in its joint's rest space.
+/// The exporter groups by finish so a new rivet never costs a new draw.
+namespace bloodshot.cyberquest
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+priv fn at(x: f32, y: f32, z: f32) -> bloodshot.Transform3D { bloodshot.Transform3D.at(v(x,y,z)) }
+priv fn tilt(p: bloodshot.Transform3D, radians: f32) -> bloodshot.Transform3D {
+    p.rotated_about(p.z, radians)
+}
+
+priv struct Coating {
+    priv finish: str
+    priv mesh: bloodshot.Mesh3D
+}
+pub struct Part { priv layers: Vec<Coating> = [] }
+
+pub fn Part.mount(mut part: Part, finish: str, mesh: bloodshot.Mesh3D, xf: bloodshot.Transform3D) {
+    for layer in mut part.layers {
+        if layer.finish == finish {
+            layer.mesh.push_mesh(mesh, xf)
+            return
+        }
+    }
+    let surface = bloodshot.Mesh3D {}
+    surface.push_mesh(mesh, xf)
+    part.layers.push(Coating { finish: finish.clone(), mesh: move surface })
+}
+
+pub fn Part.block(mut part: Part, finish: str, pose: bloodshot.Transform3D, size: bloodshot.V3) {
+    let m = bloodshot.Mesh3D {}
+    m.push_box_xform(size, pose, 1.0)
+    part.mount(finish, m, bloodshot.Transform3D {})
+}
+
+// Clipped corners in the XY plane. The long cap edges have a narrow, flat bevel.
+pub fn Part.panel(mut part: Part, finish: str, pose: bloodshot.Transform3D, size: bloodshot.V3, cut: f32) {
+    let path = bloodshot.rounded_rect_pts(size.x, size.y, cut, 1)
+    let mesh = bloodshot.Mesh3D.extrude_polygon(path, [], bloodshot.ExtrudeOptions {
+        depth: size.z, bevel: std.f32.min(cut*0.32, size.z*0.22)
+    })
+    part.mount(finish, mesh, pose)
+}
+
+pub fn Part.tube(mut part: Part, finish: str, a: bloodshot.V3, b: bloodshot.V3, spec: [f32; 3]) {
+    let m = bloodshot.Mesh3D {}
+    m.push_tube(a, b, bloodshot.TubeOptions { r0: spec[0], r1: spec[1], segments: spec[2].to_u64() })
+    // Cap and side normals intentionally split. The two radial formulas can
+    // round differently in f32. Match positions within this primitive only.
+    for i in 0..m.positions.len() {
+        let p = m.positions[i]
+        for j in 0..i {
+            if p.distance(m.positions[j]) < 0.000001 {
+                m.positions[i] = m.positions[j]
+                break
+            }
+        }
+    }
+    part.mount(finish, m, bloodshot.Transform3D {})
+}
+
+pub fn Part.disc(mut part: Part, finish: str, pose: bloodshot.Transform3D, radius: f32, depth: f32) {
+    let d = pose.z.mul(depth*0.5)
+    part.tube(finish, pose.origin.sub(d), pose.origin.add(d), [radius,radius,12.0])
+}
+
+priv fn round_power(x: f32, power: f32) -> f32 {
+    if std.f32.abs(x) < 0.000001 { return 0.0 }
+    let a = std.f32.pow(std.f32.abs(x),power)
+    if x < 0.0 { -a } else { a }
+}
+
+// A stack of closed superellipses. Stations hold centre XYZ and the two
+// radii in increasing Z. Weld the seam before splitting at sharp folds.
+priv fn hull(stations: [[f32; 5]], sides: u64, power: f32) -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for j in 0..stations.len {
+        let p = stations[j]
+        for i in 0..sides {
+            let a = i.to_f32() * std.f32.TAU / sides.to_f32()
+            let x = round_power(std.f32.cos(a), power)
+            let y = round_power(std.f32.sin(a), power)
+            m.vertex(v(p[0]+p[3]*x,p[1]+p[4]*y,p[2]), v(x,y,0.0).unit(), i.to_f32()/sides.to_f32(), p[2])
+            if j > 0 {
+                let k = (j-1)*sides + i
+                let l = (j-1)*sides + (i+1)%sides
+                m.triangle(k,l,l+sides)
+                m.triangle(k,l+sides,k+sides)
+            }
+        }
+    }
+    let last = (stations.len - 1)*sides
+    for i in 1..(sides-1) {
+        m.triangle(0,i+1,i)
+        m.triangle(last,last+i,last+i+1)
+    }
+    m.creased_normals(if power < 0.75 { 29.0 } else { 58.0 })
+}
+
+pub fn Part.shell(mut part: Part, finish: str, stations: [[f32; 5]], sides: u64, power: f32) {
+    part.mount(finish, hull(stations, sides, power), bloodshot.Transform3D {})
+}
+
+priv fn lacquer(finish: str) -> bloodshot.Material3D {
+    let color = match finish {
+        "white" => v(0.79,0.80,0.74), "white2" => v(0.47,0.51,0.52)
+        "grey" => v(0.22,0.265,0.29), "dgrey" => v(0.06,0.09,0.12)
+        "frame" => v(0.038,0.05,0.059), "black" => v(0.008,0.012,0.016)
+        "steel" => v(0.4,0.49,0.56), "dsteel" => v(0.1,0.15,0.19)
+        "chrome" => v(0.73,0.78,0.82), "gun" => v(0.064,0.083,0.11)
+        "rubber" => v(0.012,0.018,0.021), "brass" => v(0.58,0.24,0.055)
+        "lens" => v(0.003,0.005,0.009), "accent" => v(0.99,0.092,0.008)
+        "glow" => v(1.0,0.19,0.02), "amber" => v(1.0,0.45,0.04)
+        "cyan" => v(0.035,0.77,1.0), "blue" => v(0.16,0.15,1.0)
+        "cloth" => v(0.52,0.024,0.007), "basalt" => v(0.038,0.017,0.024)
+        "shell" => v(0.045,0.119,0.155), "flesh" => v(0.16,0.012,0.069)
+        "vein" => v(0.95,0.055,0.001), "core" => v(1.0,0.35,0.018)
+        "rim" => v(0.44,0.085,0.021)
+        _ => v(1.0,0.0,1.0)
+    }
+    let light = match finish {
+        "glow" => 9.0f32, "cyan" | "amber" | "blue" | "core" => 3.2f32
+        "vein" => 1.5f32, _ => 0.0f32
+    }
+    let metal = match finish {
+        "steel" | "dsteel" | "chrome" | "gun" | "brass" => 0.87f32
+        "frame" | "lens" => 0.53f32, _ => 0.12f32
+    }
+    bloodshot.Material3D {
+        albedo: color, metallic: metal
+        roughness: if finish == "lens" { 0.18 } else if finish == "cloth" { 0.8 } else { 0.39 }
+        emission: color.mul(light)
+    }
+}
+
+pub struct Pack {
+    priv g: bloodshot.Geometry3D = bloodshot.Geometry3D {}
+    priv s: bloodshot.Scene3D = bloodshot.Scene3D {}
+}
+
+pub fn Pack.push(mut pack: Pack, name: str, part: Part) {
+    for layer in part.layers {
+        let id = pack.g.add(layer.mesh.clone())
+        pack.s.instance(id, bloodshot.Transform3D {}, lacquer(layer.finish))
+        let label = name.clone()
+        label.push("__")
+        label.push(layer.finish)
+        label.push("__0")
+        pack.s.set_instance_name(label)
+    }
+}
+
+pub fn Pack.save(pack: Pack, path: str) needs { std.sys.Fs } fails { bloodshot.Error } {
+    let bytes = bloodshot.export_scene_glb(pack.g, pack.s)?
+    try { std.sys.Fs.write(path, bytes)? } catch {
+        std.sys.IoError { .. } => fail bloodshot.err(.Io, "Cannot write $path")
+    }
+}
+
+// A side elevation in (z,y), extruded along X. Used for fins, stocks and ribs.
+pub fn Part.profile(mut part: Part, finish: str, x: f32, thickness: f32, outline: [[f32; 2]]) {
+    let path: Vec<bloodshot.Point2> = []
+    for p in outline { path.push(bloodshot.pt2(p[0],p[1])) }
+    let mesh = bloodshot.Mesh3D.extrude_polygon(path, [], bloodshot.ExtrudeOptions {
+        depth: thickness, bevel: std.f32.min(thickness*0.18,0.004)
+    })
+    part.mount(finish, mesh, at(x,0.0,0.0).yaw(-1.5707963))
+}
+
+pub fn Pack.new() -> Pack {
+    let pack = Pack {}
+    pack.s.begin(bloodshot.Camera3D {
+        eye: v(0.0,0.0,5.0), target: v(0.0,0.0,0.0), focus_distance: 5.0, fov_y_deg: 30.0
+    }, bloodshot.Trace3D {})
+    pack
+}

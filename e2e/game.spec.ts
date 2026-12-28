@@ -371,6 +371,8 @@ test('a returning pilot equips a permanent chip, inspects the recipe and starts 
 }) => {
   const messages = errors(page)
   await prepare(page)
+  // The transition back to the title saves the current profile when the panel closes.
+  await expect(page.locator('#panel')).toBeHidden()
   await page.evaluate(() => {
     const key = 'cyberquest.pilot.v1'
     const profile = JSON.parse(localStorage.getItem(key)!)

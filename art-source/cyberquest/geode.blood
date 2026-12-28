@@ -1,0 +1,120 @@
+/// Broad prismatic cuts, caustic seams and narrow silhouettes against
+/// the flooded tramway. Every crystal has a dark core and a crown.
+namespace bloodshot.cyberquest
+
+priv fn crystal(mut b:Board, x:f32, y:f32, u:f32, z:f32, width:f32, c:u32, key:u64) {
+    let len = std.f32.sqrt((u-x)*(u-x)+(z-y)*(z-y))
+    let tx = (y-z)/len*width
+    let ty = (u-x)/len*width
+    let edge = hue(c,0xffffff,0.79)
+    let lit = hue(c,0xd4faff,0.46)
+    let dark = hue(c,0x040a24,0.84)
+    let base = hue(c,0x1e0e45,0.61)
+    let apex = 0.62+0.21*rnd(key,420)
+    let a = mix(x,u,apex)-tx
+    let d = mix(y,z,apex)-ty
+    let r = mix(x,u,apex+0.082)+tx*0.77
+    let h = mix(y,z,apex+0.082)+ty*0.77
+    let k = mix(x,u,apex-0.09)+tx*0.12
+    let q = mix(y,z,apex-0.09)+ty*0.12
+    b.shape(dark,[[x-tx,y-ty],[a,d],[u,z],[r,h],[x+tx,y+ty]])
+    b.shape(base,[[x-0.77*tx,y-0.77*ty],[a,d],[k,q],[x+0.3*tx,y+0.3*ty]])
+    b.shape(hue(c,dark,0.23),[[x+tx*0.36,y+ty*0.36],[k,q],[r,h],[x+0.91*tx,y+0.91*ty]])
+    b.shape(lit,[[a,d],[u,z],[k,q]])
+    b.shape(c,[[k,q],[u,z],[r,h]])
+    b.shape(fade(lit,0.53),[[a,d],[mix(k,x,0.39),mix(q,y,0.39)],[k,q]])
+    b.shape(fade(0x0d102e,0.64),[[x+tx,y+ty],[r,h],[mix(k,x,0.43),mix(q,y,0.43)]])
+    b.shape(fade(c,0.68),[[x-0.81*tx,y-0.81*ty],[k,q],[mix(k,x,0.57)+0.4*tx,mix(q,y,0.57)+0.4*ty]])
+    b.path(lit,width*0.031,[[x-tx,y-ty],[a,d],[u,z],[r,h]])
+    b.line(edge,width*0.043,u,z,k,q)
+    b.line(lit,width*0.021,k,q,x+0.29*tx,y+0.29*ty)
+    for i in 0..11 {
+        let f = rnd(key+i,87)
+        let g = rnd(key+i,91)-0.5
+        let px = mix(x,k,f)+tx*g
+        let py = mix(y,q,f)+ty*g
+        b.line(fade(edge,rnd(key+i,99)*0.46),0.72,px,py,px+0.19*tx,py+0.19*ty-3.0)
+        if i%4 == 2 { b.dot(lit,px,py,width*0.031) }
+    }
+    b.light(c,k,q,width*0.091)
+    b.halo(fade(c,0.37),k,q,width*2.43,width*2.12)
+}
+
+priv fn grotto(mut b:Board) {
+    b.sky(0x060b25,0x367194,433.0,0.82,772)
+    b.halo(fade(0x87ceeb,0.84),576.0,72.0,386.0,427.0)
+    for i in 0..164 {
+        let x = rnd(i,273)*1280.0
+        let h = 77.0+182.0*rnd(i,496)
+        let r = 9.0+22.0*rnd(i,498)
+        b.shape(hue(0x080c26,0x377ca4,rnd(i,499)),[[x-r,515.0],[x+r,516.0],[x+r*0.67,512.0-h],[x+2.0,493.0-h],[x-r,522.0-h]])
+    }
+    b.haze(fade(0x499dc7,0.75),386.0,197.0)
+    b.soften(1.34)
+    for i in 0..69 {
+        let x = rnd(i,981)*1317.0-27.0
+        let d = std.f32.abs(x-634.0)*0.48
+        let a = 0.56+0.44*rnd(i,984)
+        b.shape(hue(0x06081e,0x20244c,rnd(i,986)),[[x-96.0,-29.0],[x+61.0,-32.0],
+            [x+29.0,a*d*0.76],[x-8.0,a*d],[x-36.0,a*d*0.79]])
+    }
+    for i in 0..42 {
+        let s = if i%2 == 0 { -1.0f32 } else { 1.0f32 }
+        let x = 660.0+s*(183.0+496.0*rnd(i,815))
+        let dx = s*(221.0*rnd(i,816))
+        let y = 479.0+rnd(i,817)*138.0
+        let size = 0.23+rnd(i,819)*0.84
+        let c = if i%5 == 0 { 0x3cddfa } else if s > 0.0 { 0xc049ff } else { 0x5c82ed }
+        crystal(mut b,x,y,x-dx,y-52.0-size*(184.0+0.39*std.f32.abs(x-651.0)),size*53.0,c,756*i)
+    }
+    b.fume(0x5997f4,596.0,427.0,564.0,387.0,805)
+    crystal(mut b,914.0,486.0,753.0,107.0,86.0,0xae4afa,28)
+    crystal(mut b,1033.0,534.0,1149.0,48.0,69.0,0x612fff,37)
+    crystal(mut b,405.0,531.0,310.0,173.0,57.0,0x33cce7,38)
+    crystal(mut b,921.0,533.0,1009.0,214.0,56.0,0xf26aff,44)
+    crystal(mut b,861.0,515.0,675.0,277.0,39.0,0x6a7cfe,229)
+    rays(mut b,555.0,-29.0,34.0,736.0,0xc0e1ff,0.066)
+    b.halo(fade(0xdefeff,0.83),568.0,19.0,158.0,213.0)
+    b.haze(fade(0x9b85fa,0.51),462.0,121.0)
+    trestle(mut b,0x141129,-195.0,226.0,926.0,442.0,42.0)
+    for i in 0..8 {
+        let x = -17.0+i.to_f32()*113.0
+        let y = 259.0+x*0.193
+        b.line(0x070b1f,18.0,x,y+12.0,x,570.0)
+        b.line(0x733e76,3.1,x+8.0,y+14.0,x+8.0,561.0)
+        b.line(0x090e26,11.0,x,y+89.0,x+52.0,y+45.0)
+        b.line(0x0a1028,9.0,x,y+88.0,x-43.0,y+31.0)
+        b.line(0x0a0c1a,6.0,x,y+32.0,x,y-72.0)
+        b.light(0xff9a34,x,y-68.0,5.1)
+        if i > 0 { b.wire(0x111526,2.5,x-113.0,y-87.0,x,y-65.0,46.0) }
+    }
+    b.box(0x181e3b,861.0,378.0,119.0,148.0)
+    b.oval(0x171630,919.0,377.0,59.0,67.0)
+    b.arc(0x5c4688,11.0,919.0,378.0,55.0,59.0,3.1416,6.284)
+    b.oval(0x0b1021,920.0,377.0,40.0,42.0)
+    b.box(0x0b1021,880.0,377.0,80.0,67.0)
+    b.line(0x17132e,15.0,775.0,419.0,930.0,445.0)
+    b.line(0x512250,4.0,773.0,426.0,938.0,452.0)
+    b.light(0xff7621,914.0,343.0,5.6)
+    b.light(0xffba39,887.0,413.0,4.2)
+    crystal(mut b,978.0,535.0,1017.0,343.0,41.0,0x6451c8,44)
+    crystal(mut b,1034.0,528.0,1177.0,263.0,86.0,0x8935ba,92)
+    b.box(0x090d21,889.0,449.0,54.0,81.0)
+    b.line(0x4a5185,5.0,889.0,451.0,889.0,533.0)
+    b.halo(fade(0x62e6ff,0.43),436.0,472.0,174.0,83.0)
+    b.sea(519.0,0x0a092b,0xa9d6ff,0.86)
+    for i in 0..46 {
+        let s = if i%2 == 0 { 1.0f32 } else { -1.0f32 }
+        let x = 640.0+s*(319.0+399.0*rnd(i,319))
+        let y = 705.0+rnd(i,311)*82.0
+        let h = 65.0+std.f32.abs(x-640.0)*0.41*rnd(i,367)
+        let c = if i%3 == 0 { 0x7854fa } else { 0x22b4fc }
+        crystal(mut b,x,y,x-s*h*0.314,y-h,h*0.174,c,169*i)
+    }
+    for i in 0..519 {
+        let x = rnd(i,925)*1280.0
+        let y = rnd(i,926)*720.0
+        if i%13 == 0 { b.light(0x74fafe,x,y,rnd(i,944)*2.18) }
+        else { b.dot(0x9deef7,x,y,0.42+rnd(i,933)*0.84) }
+    }
+}

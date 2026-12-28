@@ -10,9 +10,14 @@
     <header>
       <img src="/title.svg" alt="Cyberquest" />
       <h1>Officina 3D</h1>
-      <a href="/?models=baku">Gioca con Baku ↗</a>
+      <a href="/?models=bloodshot" id="play">Gioca con Bloodshot ↗</a>
     </header>
     <nav aria-label="Ispezione">
+      <select id="compare" aria-label="Confronto">
+        <option value="original">Originale / Bloodshot</option>
+        <option value="baku">Baku / Bloodshot</option>
+        <option value="legacy">Originale / Baku</option>
+      </select>
       <select id="target" aria-label="Soggetto"></select>
       <select id="chassis" aria-label="Telaio"></select>
       <select id="armor" aria-label="Corazza"></select>
@@ -28,7 +33,7 @@
         <output></output>
       </section>
       <section>
-        <h2>B <span>Baku</span></h2>
+        <h2>B <span>Bloodshot</span></h2>
         <output></output>
       </section>
       <canvas aria-label="Confronto 3D. Trascina per ruotare, usa la rotella per lo zoom."></canvas>

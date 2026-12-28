@@ -82,7 +82,11 @@ test('Canale 3 keeps undiscovered recordings secret and opens recovered ones wit
   await expect(page.locator('.radio-track:enabled')).toHaveCount(0)
   await expect(page.locator('.radio-archive')).not.toContainText('Il cucchiaino')
   await page.keyboard.press('Escape')
+  await expect(page.locator('.radio-archive')).toBeHidden()
   await page.keyboard.press('Escape')
+  // The return transition saves the current pilot again when it closes the
+  // campaign. Seed the recovered recordings after that last write.
+  await expect(page.locator('#panel')).toBeHidden()
   await page.evaluate(() => {
     const key = 'cyberquest.pilot.v1'
     const p = JSON.parse(localStorage.getItem(key)!)
@@ -100,7 +104,11 @@ test('Canale 3 keeps undiscovered recordings secret and opens recovered ones wit
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze()
   expect(violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
+  const thumbnail = tracks.first().locator('.radio-art')
+  await expect(thumbnail).toHaveCSS('background-image', /0\.avif/)
+  const image = await thumbnail.evaluate((el) => getComputedStyle(el).backgroundImage)
   await tracks.first().click()
+  await expect(page.locator('.story-art').first()).toHaveCSS('background-image', image)
   await expect(page.locator('.story-line')).toContainText('mensa')
   await page.keyboard.press('ArrowRight')
   await expect(page.locator('.story-line')).toContainText('cucina')

@@ -69,6 +69,9 @@
       width: 50px;
     }
     .radio-track:enabled .radio-art {
+      /* A cell spans 170% of a narrow thumbnail. Center the 70% overhang
+         by moving 35% of the thumbnail within the sheet's 240% of travel. */
+      --art-inset: 14.5833%;
       background-size: 340% 210%;
     }
   }

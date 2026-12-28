@@ -1,0 +1,404 @@
+/// Riveted pipework in the service tunnels. Specular strips run along the
+/// length of the pipe. Each flange has a dark rubber collar and steel band.
+namespace bloodshot.cyberquest
+
+priv fn pipework(mut b:Board, x:f32, y:f32, u:f32, z:f32, width:f32, lit:u32, key:u64) {
+    let len = std.f32.sqrt((u-x)*(u-x)+(z-y)*(z-y))
+    let tx = (u-x)/len
+    let ty = (z-y)/len
+    let rx = ty*width
+    let ry = -tx*width
+    let metal = hue(0x162638,lit,0.27)
+    for k in 0..28 {
+        let f = k.to_f32()/27.0
+        let hit = 0.26*ease(0.0,0.39,f)+0.57*ease(0.73,0.91,f)*ease(1.0,0.91,f)+0.13*rnd(key+k,662)
+        let a = 0.5-f
+        b.line(hue(0x050d18,metal,hit),width*0.058+0.57,x+a*rx,y+a*ry,u+a*rx,z+a*ry)
+    }
+    for k in 0..81 {
+        let a = rnd(k+key,663)-0.5
+        let f = rnd(k+key,668)
+        let t = f+rnd(k+key,664)*0.041
+        let c = hue(0x02101c,lit,0.47*rnd(k+key,673))
+        b.line(fade(c,0.48),width*0.019+0.46,mix(x,u,f)+a*rx,mix(y,z,f)+a*ry,mix(x,u,t)+a*rx,mix(y,z,t)+a*ry)
+    }
+    b.line(metal,0.108*width,x+0.306*rx,y+0.306*ry,u+0.306*rx,z+0.306*ry)
+    b.line(hue(lit,0xfffcde,0.24),0.024*width,x+0.34*rx,y+0.34*ry,u+0.34*rx,z+0.34*ry)
+    b.line(hue(0x303a44,lit,0.35),0.051*width,x-0.42*rx,y-0.42*ry,u-0.42*rx,z-0.42*ry)
+    let bands = 1+(len/(width*4.0)).to_u64()
+    for j in 0..bands {
+        let f = (0.34+0.28*rnd(j+key,671)+j.to_f32())/bands.to_f32()
+        let px = mix(x,u,f)
+        let py = mix(y,z,f)
+        for k in [-0.152f32,0.152f32] {
+            let a = px+tx*width*k
+            let d = py+ty*width*k
+            b.line(0x060e17,width*0.25,a-0.594*rx,d-0.594*ry,a+0.594*rx,d+0.594*ry)
+            b.line(metal,width*0.17,a-0.571*rx,d-0.571*ry,a+0.571*rx,d+0.571*ry)
+            b.line(lit,width*0.121,a+0.27*rx,d+0.27*ry,a+0.41*rx,d+0.41*ry)
+            b.dot(0x101925,a,d,width*0.084)
+            b.dot(metal,a,d-width*0.011,width*0.062)
+        }
+    }
+}
+
+priv fn bolt(mut b:Board, x:f32, y:f32, r:f32) {
+    b.dot(0x0b121a,x,y,r*1.13)
+    b.dot(0x616365,x,y-0.16*r,r*0.84)
+    b.arc(0xe4ccb1,r*0.18,x,y,r*0.84,r*0.84,3.55,5.25)
+    b.line(0x101921,r*0.26,x-0.45*r,y+0.29*r,x+0.45*r,y-0.43*r)
+}
+
+priv fn hatchway(mut b:Board, x:f32, y:f32, r:f32, lit:u32) {
+    for k in 0..4 {
+        let w = r-k.to_f32()*0.051*r
+        b.arc(0x080e17,0.043*r,x,y,w,w,3.14,6.2832)
+        b.arc(hue(0x14293d,lit,0.23),0.014*r,x,y,w,w,3.14,6.28)
+        for s in [-1.0f32,1.0f32] {
+            b.line(0x0a1620,r*0.052,x+s*w,y,x+s*w,798.0)
+            b.line(0x425369,r*0.009,x+s*w,y,x+s*w,793.0)
+        }
+    }
+    for j in 0..32 {
+        let d = 3.14159+j.to_f32()*0.0982
+        let u = std.f32.cos(d)*r
+        let z = std.f32.sin(d)*r
+        b.line(0x213341,r*0.028,x+u,y+z,x+u*0.843,y+z*0.843)
+        bolt(mut b,x+u*0.923,y+z*0.923,0.018*r)
+    }
+    b.line(0x202c39,r*0.121,x-0.231*r,y-r*0.82,x+0.231*r,y-r*0.82)
+    b.line(lit,r*0.035,x-0.206*r,y-r*0.818,x+0.206*r,y-r*0.818)
+    b.halo(fade(lit,0.61),x,y-r*0.81,r*0.55,r*0.251)
+}
+
+priv fn gallery(mut b:Board, x:f32, seed:u32) {
+    b.sky(0x050f1f,0x327393,638.0,0.68,seed)
+    for i in 0..4 {
+        hatchway(mut b,x,462.0,145.0+153.0*i.to_f32(),0x8be4f3)
+    }
+    b.halo(fade(0x719cb8,0.57),x,471.0,469.0,419.0)
+    for s in [-1.0f32,1.0f32] {
+        let a = 640.0+s*617.0
+        for i in 0..3 {
+            let y = 86.0+136.0*i.to_f32()
+            pipework(mut b,a-158.0,y-76.0,a+219.0,y+54.0,86.0,0xb57754,135*i)
+        }
+        pipework(mut b,a,-113.0,a,796.0,107.0,0x86a8b7,66)
+        pipework(mut b,a-s*115.0,-163.0,a-s*118.0,784.0,54.0,0xd18c52,114)
+        for j in 0..9 {
+            let k = j.to_f32()
+            b.wire(0x030916,4.0+rnd(j,617)*7.0,a,-31.0-k*12.0,736.0+s*k*37.0,-130.0,317.0+k*19.0)
+        }
+    }
+    for i in 0..67 {
+        let u = rnd(i,12)*1280.0
+        let z = rnd(i,168)*658.0
+        let c = if i%3 == 0 { 0xff7629u32 } else { 0x6da6bd }
+        b.light(c,u,z,1.34+rnd(i,122)*4.0)
+    }
+    b.fume(fade(0x6e9db5,0.71),x-30.0,489.0,416.0,271.0,62)
+    b.soften(2.83)
+}
+
+priv fn handwheel(mut b:Board, x:f32, y:f32, r:f32) {
+    b.ring(0x090d19,r*0.184,x+0.12*r,y+0.186*r,r)
+    for i in 0..5 {
+        let a = std.f32.TAU*i.to_f32()/5.0-1.89
+        let u = x+r*std.f32.cos(a)
+        let z = y+r*std.f32.sin(a)
+        b.line(0x090f17,r*0.171,x+0.09*r,y+0.146*r,u+0.09*r,z+0.146*r)
+        b.line(0x4e2020,r*0.14,x,y,u,z)
+        b.line(0xd24716,r*0.091,x,y,u,z)
+        b.line(0xff9a41,r*0.026,x,y-r*0.043,u,z-r*0.043)
+    }
+    b.ring(0x471f1a,r*0.191,x,y,r)
+    b.ring(0xcf481b,r*0.13,x,y-r*0.015,r)
+    b.ring(0xff842a,r*0.046,x,y-r*0.045,r)
+    b.arc(0xffd791,r*0.021,x,y,r*1.065,r*1.065,3.54,5.92)
+    b.dot(0x5c261f,x,y,0.256*r)
+    b.dot(0xff7121,x,y-r*0.036,0.223*r)
+    bolt(mut b,x,y-0.032*r,r*0.177)
+}
+
+priv fn bulkhead(mut b:Board) {
+    gallery(mut b,640.0,730)
+    b.halo(fade(0x55a7c7,0.4),593.0,102.0,564.0,355.0)
+    b.dot(0x081422,640.0,352.0,337.0)
+    b.ring(0x41586a,21.0,640.0,352.0,306.0)
+    b.arc(0x90acb8,5.0,640.0,352.0,319.0,319.0,3.51,5.25)
+    b.arc(0x7d3527,6.0,640.0,352.0,293.0,293.0,4.71,6.14)
+    b.dot(0x283749,640.0,352.0,269.0)
+    b.halo(fade(0x71899a,0.84),525.0,207.0,323.0,307.0)
+    b.fume(fade(0x783c25,0.73),734.0,432.0,249.0,198.0,569)
+    b.ring(0x0c1928,7.0,640.0,352.0,239.0)
+    b.ring(0x506579,3.0,640.0,354.0,228.0)
+    for i in 0..72 {
+        let a = i.to_f32()/72.0*std.f32.TAU
+        let dx = std.f32.cos(a)
+        let dy = std.f32.sin(a)
+        bolt(mut b,640.0+303.0*dx,352.0+303.0*dy,6.4)
+        if i%2 == 0 { bolt(mut b,640.0+218.0*dx,352.0+218.0*dy,4.7) }
+        if i%9 == 0 {
+            let tx = 640.0+dx*193.0
+            let ty = 352.0+dy*193.0
+            let x = 640.0+dx*311.0
+            let y = 352.0+dy*311.0
+            b.line(0x090e18,56.0,x,y,tx,ty)
+            b.line(0x384556,40.0,x,y-4.0,tx,ty-4.0)
+            b.line(0x9ca7a9,6.0,x+dy*13.0,y-dx*13.0,tx+dy*13.0,ty-dx*13.0)
+            b.line(0x121e2c,20.0,x,y,tx,ty)
+            b.line(0x76513e,11.0,x,y,tx,ty)
+            bolt(mut b,tx,ty-6.0,14.0)
+        }
+    }
+    b.line(0x080d19,10.0,643.0,114.0,643.0,641.0)
+    b.line(0x8192a1,3.0,636.0,115.0,636.0,631.0)
+    for s in [-1.0f32,1.0f32] {
+        let x = 640.0+34.0*s
+        b.box(0x273446,x-18.0,135.0,36.0,440.0)
+        b.line(0x0a1422,4.0,x+17.0,137.0,x+17.0,572.0)
+        for i in 0..12 {
+            bolt(mut b,x,146.0+i.to_f32()*38.0,6.93)
+        }
+        let left = 640.0+335.0*s
+        let end = 640.0+792.0*s
+        for i in 0..4 {
+            let y = 191.0+109.0*i.to_f32()
+            let light = if s > 0.0 { 0xff743au32 } else { 0x7cbbd5 }
+            pipework(mut b,left,y,end,y+(y-401.0)*0.84,84.0,light,59*i)
+            b.oval(0x101925,left,y,37.0,56.0)
+            b.arc(0x65727c,4.0,left,y,34.0,53.0,3.54,5.63)
+            b.oval(0x435467,left-6.0*s,y,25.0,42.0)
+            b.oval(0x080f18,left-11.0*s,y,20.0,35.0)
+            bolt(mut b,left,y-42.0,5.7)
+            bolt(mut b,left,y+41.0,5.7)
+            for k in 0..5 {
+                let d = y-23.0+12.0*k.to_f32()
+                b.line(0x243546,4.0,left-23.0,d,left+23.0,d)
+            }
+        }
+        rail(mut b,0x0a1321,left,568.0,end,712.0,93.0)
+        b.wire(0x060b15,11.0,left,62.0,end,64.0,82.0)
+        b.wire(0x172736,9.0,left,48.0,end,82.0,76.0)
+    }
+    b.dot(0x06121c,640.0,352.0,93.0)
+    b.dot(0x455565,640.0,352.0,79.0)
+    b.dot(0x121d2b,640.0,352.0,67.0)
+    handwheel(mut b,640.0,352.0,125.0)
+    b.line(0x1e2d38,38.0,513.0,51.0,757.0,51.0)
+    b.line(0xc9f9ff,12.0,538.0,53.0,737.0,53.0)
+    b.halo(fade(0xbde9ef,0.51),614.0,49.0,309.0,137.0)
+    b.shape(fade(0xa6eaff,0.092),[[531.0,58.0],[743.0,58.0],[913.0,604.0],[334.0,604.0]])
+    b.box(0x13182a,982.0,86.0,75.0,83.0)
+    b.dot(0x831122,1019.0,126.0,27.0)
+    b.light(0xff2a0a,1019.0,126.0,15.2)
+    b.halo(fade(0xff2016,0.41),1019.0,126.0,214.0,147.0)
+    b.halo(fade(0xff4711,0.49),1019.0,126.0,245.0,8.0)
+    b.box(0x101b23,288.0,584.0,709.0,25.0)
+    for j in 0..26 {
+        let x = 303.0+j.to_f32()*26.0
+        b.line(0xe57526,14.0,x,585.0,x+9.0,604.0)
+    }
+    b.haze(fade(0x95c1cb,0.29),596.0,72.0)
+    b.sea(611.0,0x020712,0x6ab4c9,0.62)
+    b.sparks(30.0,349.0,430.0,279.0,45,158)
+}
+
+priv fn smelter(mut b:Board) {
+    b.sky(0x211727,0xff9459,374.0,1.21,797)
+    b.halo(fade(0xffc478,0.84),505.0,181.0,479.0,368.0)
+    for i in 0..24 {
+        let w = 27.0+30.0*rnd(i,316)
+        let x = -9.0+i.to_f32()*56.0
+        let y = 31.0+rnd(i,321)*246.0
+        tower_block(mut b,x,y,516.0,w,0x42343b,178*i)
+        b.line(0x322332,11.0,x+5.0,y,x-5.0,441.0)
+        if i%3 == 2 { b.fume(0x302536,x+84.0,y-54.0,181.0,131.0,64+i.to_u32()) }
+    }
+    trestle(mut b,0x392937,0.0,81.0,953.0,233.0,38.0)
+    b.haze(fade(0xd48458,0.83),359.0,368.0)
+    b.fume(0x84585c,228.0,201.0,488.0,263.0,661)
+    b.soften(0.79)
+    for i in 0..6 {
+        let x = -73.0+i.to_f32()*234.0
+        let y = if i%2 == 0 { 0.0f32 } else { 216.0f32 }
+        tower_block(mut b,x,28.0+y,600.0,105.0,0x282133,244*i)
+        pipework(mut b,x+57.0,y-58.0,x+59.0,679.0,37.0,0xe56c34,i+176)
+        pipework(mut b,x+98.0,y-81.0,x+95.0,682.0,24.0,0xb46632,i+491)
+        if i%2 == 1 { b.fume(0xffd5ab,x+36.0,163.0,169.0,171.0,1864+i.to_u32()) }
+    }
+    trestle(mut b,0x211a23,-13.0,339.0,1311.0,285.0,41.0)
+    b.haze(fade(0x9c5043,0.51),436.0,173.0)
+    b.fume(0xff7c1f,615.0,376.0,509.0,412.0,582)
+    b.haze(fade(0xff6515,0.68),509.0,157.0)
+    for k in 0..3 {
+        let x = 686.0+k.to_f32()*57.0
+        b.line(0x161624,16.0,x,-12.0,x,187.0)
+        b.line(0x8e573d,3.6,x-5.0,-12.0,x-5.0,188.0)
+    }
+    // A refractory ladle tips over the pouring channel.
+    b.shape(0x141521,[[491.0,157.0],[785.0,79.0],[875.0,247.0],[648.0,318.0],[538.0,266.0]])
+    b.shape(0x38313b,[[510.0,165.0],[783.0,94.0],[847.0,227.0],[651.0,295.0],[551.0,263.0]])
+    for i in 0..12 {
+        let f = i.to_f32()/12.0
+        let x = 540.0+236.0*f
+        let y = 162.0-57.0*f
+        b.line(0x161421,8.0,x,y,x+44.0,y+115.0)
+        b.line(0x8a4c34,3.5,x+6.0,y,x+49.0,y+118.0)
+    }
+    b.line(0x0d1523,41.0,518.0,188.0,810.0,109.0)
+    b.line(0xcb6835,7.0,513.0,182.0,807.0,103.0)
+    b.line(0x0d1620,28.0,594.0,289.0,851.0,215.0)
+    b.line(0xd64e1b,5.0,599.0,296.0,855.0,222.0)
+    b.dot(0x0a1020,751.0,163.0,56.0)
+    b.ring(0x775042,13.0,751.0,163.0,43.0)
+    bolt(mut b,751.0,163.0,23.0)
+    b.line(0x241e24,46.0,749.0,159.0,893.0,-56.0)
+    b.line(0x9f4d28,9.0,761.0,152.0,908.0,-43.0)
+    b.oval(0x8d270e,570.0,277.0,85.0,45.0)
+    b.oval(0xff6410,565.0,284.0,78.0,34.0)
+    for i in 0..111 {
+        let f = rnd(i,815)-0.5
+        let x = 565.0+99.0*f
+        let end = 536.0+78.0*f
+        let c = hue(0xff6804,0xffffac,rnd(i,818))
+        b.curve(c,3.0+7.0*rnd(i,817),[x,277.0,x-41.0,329.0,end-21.0,447.0,end,542.0])
+    }
+    b.halo(fade(0xff5d00,0.59),551.0,399.0,320.0,347.0)
+    b.halo(fade(0xffcc24,0.76),544.0,424.0,141.0,344.0)
+    b.halo(fade(0xffffb1,0.86),536.0,437.0,59.0,242.0)
+    b.fume(0xffca71,418.0,313.0,323.0,187.0,743)
+    b.fume(0xff5414,780.0,422.0,215.0,151.0,753)
+    b.box(0x381622,0.0,527.0,1280.0,241.0)
+    current(mut b,[[518.0,528.0],[581.0,645.0],[679.0,645.0],[720.0,489.0]],269.0,517.0,392)
+    b.halo(fade(0xffe26b,0.84),545.0,529.0,366.0,89.0)
+    ridge(mut b,[[0.0,410.0],[317.0,527.0],[441.0,774.0],[770.0,830.0],[1025.0,517.0],[1280.0,469.0]],0x110e1c,0x6a2b29,64.0,278)
+    trestle(mut b,0x0a111c,-41.0,389.0,390.0,496.0,54.0)
+    trestle(mut b,0x0a111c,913.0,492.0,1327.0,429.0,61.0)
+    b.line(0x0a1421,18.0,1010.0,518.0,1010.0,648.0)
+    b.line(0x0a1421,18.0,339.0,518.0,339.0,637.0)
+    b.line(0xc03c13,5.0,1016.0,520.0,1016.0,609.0)
+    b.line(0x0b121d,73.0,1177.0,409.0,1078.0,255.0)
+    b.line(0xba4520,49.0,1178.0,408.0,1079.0,252.0)
+    b.line(0x0a111b,46.0,1078.0,255.0,895.0,331.0)
+    b.line(0xdc6621,27.0,1078.0,255.0,894.0,331.0)
+    for x in [895.0f32,1078.0,1177.0] {
+        let y = if x < 1000.0 { 331.0f32 } else if x < 1100.0 { 255.0f32 } else { 409.0f32 }
+        b.dot(0x0f1723,x,y,41.0)
+        b.ring(0x654032,8.0,x,y,33.0)
+        bolt(mut b,x,y,16.0)
+    }
+    b.path(0x0a1220,23.0,[[885.0,351.0],[841.0,413.0],[856.0,458.0]])
+    b.path(0x0a1220,23.0,[[905.0,351.0],[936.0,411.0],[907.0,454.0]])
+    b.halo(fade(0xff4311,0.35),886.0,461.0,161.0,143.0)
+    b.light(0xff732c,1187.0,396.0,5.0)
+    b.sparks(0.0,0.0,1280.0,720.0,441,51)
+    b.sparks(324.0,225.0,401.0,380.0,246,74)
+}
+
+priv fn custodian(mut b:Board) {
+    b.sky(0x072031,0x37849f,559.0,1.21,196)
+    for i in 0..24 {
+        let x = -26.0+62.0*i.to_f32()
+        b.line(0x102f45,23.0,x,-41.0,x,600.0)
+        b.line(0x215469,5.6,x-7.0,-29.0,x-8.0,577.0)
+    }
+    hatchway(mut b,642.0,454.0,485.0,0x8bf5f5)
+    b.halo(fade(0x81efff,0.88),514.0,89.0,386.0,611.0)
+    b.haze(fade(0x1e6985,0.76),434.0,216.0)
+    town(mut b,566.0,74.0,0.0,1280.0,0x133142,236)
+    b.haze(fade(0x277489,0.84),505.0,222.0)
+    b.soften(1.13)
+    for s in [-1.0f32,1.0f32] {
+        let x = 640.0+471.0*s
+        campanile(mut b,x,209.0+59.0*s,92.0,562.0,0x244458,false)
+        for i in 0..10 {
+            let f = i.to_f32()
+            let ax = x+s*(258.0-48.0*f)
+            let y = -93.0-61.0*rnd(i,743)
+            let u = 640.0+s*(142.0+113.0*rnd(i,717))
+            let z = 84.0+184.0*rnd(i,761)
+            let drop = 94.0+192.0*rnd(i,732)
+            let w = 3.0+26.0*rnd(i,751)
+            b.curve(0x061625,w,[ax,y,ax+s*41.0,y+drop*1.41,u+s*169.0,z+drop,u,z])
+            b.curve(0x264758,w*0.16,[ax-3.0,y,ax+s*41.0,y+drop*1.41,u+s*169.0,z+drop-6.0,u,z-6.0])
+        }
+    }
+    rays(mut b,437.0,-10.0,-206.0,793.0,0x76ebff,0.043)
+    b.fume(0x35aac1,551.0,417.0,425.0,242.0,62)
+    b.fume(0x08203a,1087.0,206.0,253.0,355.0,37)
+    b.halo(fade(0x1ab6d3,0.43),628.0,541.0,468.0,192.0)
+    let cx = 646.0f32
+    for i in 0..21 {
+        let x = 640.0+392.0*(rnd(i,743)-0.5)
+        let d = 38.0+rnd(i,729)*138.0
+        b.curve(0x0b1626,4.0+rnd(i,717)*28.0,[x,-41.0,x-17.0,23.0,x+18.0,112.0,x,d])
+        let a = 587.0+121.0*rnd(i,745)
+        let f = 333.0+143.0*rnd(i,732)
+        b.curve(0x0a1525,2.1+rnd(i,731)*4.0,[a,331.0,a+27.0,367.0,a-22.0,f*0.91,a,f])
+        b.light(0xff3d22,a,f,1.8)
+    }
+    b.dot(0x051521,cx,213.0,203.0)
+    b.arc(0x4d9ba4,6.0,cx,213.0,205.0,205.0,2.96,4.54)
+    b.halo(fade(0x397284,0.81),554.0,113.0,169.0,139.0)
+    for j in 0..15 {
+        let f = j.to_f32()/14.0
+        let w = std.f32.sqrt(1.0-(2.0*f-1.0)*(2.0*f-1.0))*201.0
+        let y = 55.0+f*304.0
+        b.arc(0x1e3547,4.3,cx,y,w,54.0*f+14.0,0.0,3.1416)
+        b.arc(0x020e1a,3.0,cx,y+4.0,w,54.0*f+14.0,0.0,3.1416)
+    }
+    for i in 0..26 {
+        let t = -1.0+i.to_f32()*0.08
+        let a = 640.0+t*219.0
+        let x = 640.0+t*125.0
+        let y = 350.0-49.0*t*t
+        b.curve(0x0a1422,13.4,[x,32.0,a,76.0,a,287.0,x,y])
+        b.curve(0x265065,3.8,[x-4.0,31.0,a-6.0,76.0,a-6.0,287.0,x-4.0,y])
+        if i%2 == 1 { b.light(0xed391b,x,y+14.0,3.9) }
+    }
+    for j in 0..4 {
+        let cy = 125.0+j.to_f32()*66.0
+        let r = 244.0-32.0*j.to_f32()
+        b.oval(0x0c1726,cx,cy,r,57.0)
+        b.arc(0x020c16,31.0,cx,cy,r,47.0,0.0,3.1416)
+        b.arc(0x234355,11.0,cx,cy-10.0,r,43.0,0.0,3.1416)
+        b.arc(0x457186,3.0,cx,cy-22.0,r,51.0,0.0,3.1416)
+        b.arc(0x233d4d,3.0,cx,cy+21.0,r,43.0,0.0,3.1416)
+        for i in 0..44 {
+            let t = std.f32.PI*i.to_f32()/43.0
+            let x = cx+std.f32.cos(t)*r
+            let y = cy+std.f32.sin(t)*45.0
+            b.line(0x142738,4.0,x,y-19.0,x,y+14.0)
+            if i%5 == 2 {
+                let w = if j == 1 { 7.1f32 } else { 2.45f32 }
+                b.dot(0x602133,x,y,w*1.91)
+                b.light(0xff251a,x,y,w)
+            }
+        }
+    }
+    b.dot(0x05101f,646.0,240.0,81.0)
+    b.ring(0x203445,12.0,646.0,240.0,72.0)
+    b.ring(0x526372,1.8,646.0,240.0,77.0)
+    b.ring(0x831620,6.0,646.0,240.0,52.0)
+    for i in 0..20 {
+        let t = i.to_f32()*0.314159
+        bolt(mut b,646.0+66.0*std.f32.cos(t),240.0+66.0*std.f32.sin(t),3.7)
+    }
+    b.dot(0x6a1125,646.0,240.0,42.0)
+    b.dot(0xa21c21,646.0,240.0,33.0)
+    b.light(0xff160a,646.0,240.0,22.0)
+    b.halo(fade(0xff4029,0.75),646.0,240.0,211.0,5.0)
+    b.halo(fade(0xff2616,0.21),646.0,240.0,403.0,41.0)
+    b.haze(fade(0x0f5169,0.37),414.0,128.0)
+    town(mut b,556.0,76.0,-11.0,319.0,0x0e2131,786)
+    town(mut b,556.0,61.0,925.0,1278.0,0x102234,873)
+    b.sea(549.0,0x020818,0x3a9cbb,1.11)
+    b.halo(fade(0xef281f,0.34),643.0,648.0,57.0,194.0)
+    for i in 0..220 {
+        let x = 640.0+(rnd(i,723)-0.5)*163.0
+        let y = rnd(i,746)*165.0+555.0
+        b.line(fade(0xff4539,0.48),1.2,x,y,x+12.0*rnd(i,722),y+0.46)
+    }
+    b.rain(1213,0.49)
+}

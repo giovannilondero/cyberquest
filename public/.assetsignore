@@ -3,3 +3,4 @@
 *.gz
 *.br
 !models/*.glb.br
+!models/bloodshot/*.glb.br

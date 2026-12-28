@@ -44,7 +44,7 @@ Effect Schema valida il protocollo nelle due direzioni e il profilo locale. Effe
 
 Three.js carica il renderer su richiesta. Il modello articolato è condiviso fra hangar e combattimento. Le parti dei nemici e i proiettili usano instancing, gli effetti transitori hanno capacità fissa e i dettagli di ciascun terreno sono uniti in geometrie condivise. Il profilo grafico automatico riduce la risoluzione se i fotogrammi rallentano a lungo. Il profilo Prestazioni riduce i dettagli e disattiva ombre dinamiche e bloom.
 
-Modelli, materiali e movimenti sono generati in codice. La copertina e le illustrazioni dei settori sono immagini generate e convertite in WebP. Le immagini del gioco nel README sono catture del renderer con comandi di test. Le tracce e gli effetti sono sintetizzati dai sorgenti del progetto e riprodotti con Howler.
+[Bloodshot](../art-source/README.md) esporta i pezzi rigidi in quattro GLB. Three.js applica materiali, colori e animazioni ai pezzi caricati. La copertina, i settori e le scene del racconto usano le illustrazioni realistiche originali di `public`. Al primo avvio il service worker salva i modelli Bloodshot e la copertina per il gioco offline. Le tavole dei settori e della storia entrano in cache al primo utilizzo. Il browser sceglie AVIF o WebP. Le immagini del gioco nel README sono catture del renderer con comandi di test. Le tracce e gli effetti sono sintetizzati dai sorgenti del progetto e riprodotti con Howler.
 
 ## Dove intervenire
 
@@ -54,4 +54,5 @@ Modelli, materiali e movimenti sono generati in codice. La copertina e le illust
 | Attacchi, danni, Breccia          | [Combattimento](../src/sim/battle.ts)                                 | [Test di simulazione](../test/sim.test.ts)                               |
 | Stanze e trasporto                | [Stanza](../src/net/room.ts) e [server WebSocket](../src/net/coop.ts) | [Quattro client](../test/sync.test.ts) e [replay](../e2e/parity.spec.ts) |
 | Camera, ambienti e modelli        | [Scena](../src/render/world.ts) e [hangar](../src/render/studio.ts)   | [Test browser](../e2e/game.spec.ts) e controllo visivo                   |
+| Geometrie e illustrazioni         | [Modelli e tavole](../art-source/README.md)                           | [Ancoraggi](../test/baku.test.ts) e [tavole](../e2e/art.spec.ts)         |
 | Controlli, audio e interfaccia    | [Sessione](../src/session.ts)                                         | [Test browser](../e2e/game.spec.ts) e [mix audio](../test/audio.test.ts) |
